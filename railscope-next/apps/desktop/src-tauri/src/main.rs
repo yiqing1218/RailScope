@@ -2,7 +2,8 @@
 
 use anyhow::{Context, Result, ensure};
 use railscope_next_core::{
-    Engine, catalog, exchange, external_data, graph, operations as rail_ops, pack, workspace,
+    Engine, catalog, exchange, external_data, graph, line_display, line_history,
+    operations as rail_ops, pack, workspace,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -341,6 +342,7 @@ struct Inspection {
     entity: catalog::Entity,
     workspace: workspace::State,
     workspace_stations: Vec<catalog::Summary>,
+    map_service_group: Vec<catalog::Summary>,
 }
 
 #[tauri::command]
@@ -360,8 +362,14 @@ async fn get_entity(snapshot: String, id: String, engine: Core<'_>) -> AppResult
             } else {
                 Vec::new()
             };
+            let map_service_group = if entity.summary.kind == "line" {
+                line_display::service_group(&pack.connection()?, &entity.summary.id)?
+            } else {
+                Vec::new()
+            };
             Ok(Inspection {
                 entity,
+                map_service_group,
                 workspace,
                 workspace_stations,
             })
@@ -373,7 +381,51 @@ async fn get_entity(snapshot: String, id: String, engine: Core<'_>) -> AppResult
 #[tauri::command]
 async fn get_geometry(snapshot: String, id: String, engine: Core<'_>) -> AppResult<Option<Value>> {
     let engine = Arc::clone(engine.inner());
-    background(move || catalog::geometry(&engine.for_snapshot(&snapshot)?.connection()?, &id)).await
+    background(move || line_display::geometry(&engine.for_snapshot(&snapshot)?.connection()?, &id))
+        .await
+}
+
+#[tauri::command]
+async fn get_line_history(snapshot: String, id: String, engine: Core<'_>) -> AppResult<Value> {
+    let engine = Arc::clone(engine.inner());
+    background(move || {
+        let value = engine.with_workspace(&snapshot, |db, _| {
+            Ok(workspace::state(db, &snapshot, &id)?.value)
+        })?;
+        line_history::read(
+            &engine.for_snapshot(&snapshot)?.connection()?,
+            &snapshot,
+            &id,
+            value,
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+async fn get_admin_boundary(
+    snapshot: String,
+    region: String,
+    id: Option<i64>,
+    engine: Core<'_>,
+) -> AppResult<Value> {
+    let engine = Arc::clone(engine.inner());
+    background(move || engine.for_snapshot(&snapshot)?.admin_boundary(&region, id)).await
+}
+
+#[tauri::command]
+async fn get_export_station_labels(
+    snapshot: String,
+    bounds: [f64; 4],
+    engine: Core<'_>,
+) -> AppResult<Value> {
+    let engine = Arc::clone(engine.inner());
+    background(move || {
+        engine
+            .for_snapshot(&snapshot)?
+            .export_station_labels(bounds)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -683,6 +735,9 @@ fn main() {
             catalog_page,
             get_entity,
             get_geometry,
+            get_line_history,
+            get_admin_boundary,
+            get_export_station_labels,
             get_osm_source,
             update_workspace,
             replay_workspace,

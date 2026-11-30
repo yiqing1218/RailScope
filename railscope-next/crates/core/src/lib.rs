@@ -4,6 +4,8 @@ pub mod catalog;
 pub mod exchange;
 pub mod external_data;
 pub mod graph;
+pub mod line_display;
+pub mod line_history;
 pub mod operations;
 pub mod pack;
 pub mod precision;

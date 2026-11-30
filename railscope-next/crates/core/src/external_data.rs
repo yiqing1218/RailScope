@@ -99,18 +99,28 @@ pub struct Profile {
     gauge_mm: Option<u32>,
     electrification: Option<String>,
     track_type: Option<String>,
-    sections: Vec<Section>,
+    pub(crate) sections: Vec<Section>,
     extra: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
-struct Section {
-    code: String,
-    name: String,
+pub(crate) struct Section {
+    pub(crate) code: String,
+    pub(crate) name: String,
     status: String,
-    opened_on: Option<String>,
-    edge_ids: Vec<String>,
+    pub(crate) opened_on: Option<String>,
+    pub(crate) edge_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) events: Vec<SectionEvent>,
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SectionEvent {
+    pub(crate) date: String,
+    pub(crate) status: String,
+    pub(crate) label: Option<String>,
 }
 
 fn text(value: &str, limit: usize) -> Result<()> {
@@ -293,6 +303,31 @@ impl Profile {
                     && (1..=20000).contains(&section.edge_ids.len()),
                 "区段编号重复、状态无效或物理边数量超限"
             );
+            ensure!(section.events.len() <= 16, "每个区段最多记录 16 个建设事件");
+            let mut dates = HashSet::new();
+            for event in &section.events {
+                date(Some(&event.date))?;
+                ensure!(
+                    dates.insert(&event.date)
+                        && matches!(
+                            event.status.as_str(),
+                            "planned" | "construction" | "operating" | "disused" | "unknown"
+                        ),
+                    "区段事件日期重复或状态无效"
+                );
+                if let Some(label) = &event.label {
+                    text(label, 120)?;
+                }
+            }
+            if let Some(opened) = &section.opened_on {
+                ensure!(
+                    !section
+                        .events
+                        .iter()
+                        .any(|event| &event.date == opened && event.status != "operating"),
+                    "开通日期与同日区段事件状态冲突"
+                );
+            }
             let mut edges = HashSet::new();
             for edge in &section.edge_ids {
                 ensure!(

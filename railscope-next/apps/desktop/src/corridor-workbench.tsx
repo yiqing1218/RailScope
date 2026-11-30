@@ -1,5 +1,5 @@
 import { t } from './i18n'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type SelectHTMLAttributes } from 'react'
 import type { Geometry } from 'geojson'
 import { api, type Entity, type Summary } from './api'
 import { corridorKey, describeError, opsApi, type ControlPoint, type ControlStep, type Corridor, type CorridorPreview } from './operations-api'
@@ -27,7 +27,18 @@ export function ControlCorridorEditor({snapshot,mode,corridors,selection,prefill
     setSteps(old=>old.map((step,index)=>index===i?{...step,...value}:step));invalidate()
   }
   const choosePoint=(i:number,point:ControlPoint)=>{
-    setLabels(old=>({...old,[point.id]:point.name}));setStep(i,{node_id:point.id,line_id:null,via_edge:null});locate(point.point)
+    setLabels(old=>({...old,[point.id]:point.name}))
+    if(steps[i].node_id===point.id)return
+    setSteps(old=>old.map((step,index)=>index<i?step:index===i?{...row(),node_id:point.id}:row()))
+    setSource(old=>Object.fromEntries(Object.entries(old).filter(([index])=>Number(index)<i || Number(index)===i+1&&!steps[i+1]?.node_id)))
+    invalidate()
+    locate(point.point)
+  }
+  const chooseLine=(i:number,id:string)=>{
+    if((steps[i].line_id??'')===id)return
+    setSteps(old=>old.map((step,index)=>index<i?step:index===i?{...step,line_id:id||null,via_edge:null}:row()))
+    setSource(old=>Object.fromEntries(Object.entries(old).filter(([index])=>Number(index)<=i)))
+    invalidate()
   }
   const changeRows=(next:ControlStep[])=>{
     setSource({});setSteps(next.map((step,i)=>i===next.length-1?{...step,line_id:null,via_edge:null}:step));invalidate()
@@ -95,23 +106,38 @@ export function ControlCorridorEditor({snapshot,mode,corridors,selection,prefill
         <option value="reference">{t("自动参考")}</option><option value="strict">{t("严格唯一")}</option>
       </select></label>
     </div>
-    <p className="muted">{t("先选起点的轨道锚点，再选沿行车方向接轨的线路与下一端点。只在换线时插入中间控制点。")}</p>
+    <p className="muted">{t("下一行自动使用上一行的终点。鼠标滚轮可在已聚焦的线路或端点列表中切换。")}</p>
     <div className="corridor-columns"><span>{t("起点／换线端点")}</span><span>{t("接轨线路")}</span><span>{t("沿线可达端点")}</span></div>
     {steps.map((step,i)=><fieldset key={i} className="control-step"><legend>{i===0?t("起点"):i===steps.length-1?t("终点"):t("途经控制点 {0}", i)}</legend>
       <div className="control-table-row"><div className="control-endpoint">
-      <ControlPicker snapshot={snapshot} pointId={step.node_id} name={labels[step.node_id]} initial={source[i]}
-        selection={selection} onPick={point=>choosePoint(i,point)}/>
+        {i===0||(!step.node_id&&!!source[i])?<ControlPicker key={snapshot} snapshot={snapshot} pointId={step.node_id}
+          name={labels[step.node_id]} initial={source[i]} selection={selection} onPick={point=>choosePoint(i,point)}/>:
+          <strong className="control-selected" title={step.node_id}>
+            {step.node_id?labels[step.node_id]??step.node_id:t("等待上一行选择端点")}
+          </strong>}
       </div>
-      {i<steps.length-1&&<LegPicker snapshot={snapshot} mode={mode} step={step} setLine={id=>setStep(i,{line_id:id||null})}
+      {i<steps.length-1&&<LegPicker snapshot={snapshot} mode={mode} step={step} next={steps[i+1]}
+        nextName={labels[steps[i+1].node_id]} setLine={id=>chooseLine(i,id)}
         choose={point=>choosePoint(i+1,point)} setVia={value=>setStep(i,{via_edge:value||null})}/>}
       </div>
-      <div className="ops-actions">
-        <button className="secondary compact" disabled={i===0} onClick={()=>{const next=[...steps];[next[i-1],next[i]]=[next[i],next[i-1]];changeRows(next)}}>{t("上移")}</button>
-        <button className="secondary compact" disabled={i===steps.length-1} onClick={()=>{const next=[...steps];[next[i],next[i+1]]=[next[i+1],next[i]];changeRows(next)}}>{t("下移")}</button>
-        <button className="secondary compact" disabled={steps.length>=18} onClick={()=>changeRows([...steps.slice(0,i+1),row(),...steps.slice(i+1)])}>{t("在后插入")}</button>
-        <button className="secondary compact" disabled={steps.length<=2} onClick={()=>changeRows(steps.filter((_,n)=>n!==i))}>{t("移除此行")}</button>
-      </div>
+      <details className="control-advanced"><summary>{t("调整此行")}</summary>
+        {i>0&&<ControlPicker snapshot={snapshot} pointId={step.node_id} name={labels[step.node_id]}
+          selection={selection} onPick={point=>choosePoint(i,point)}/>}
+        <div className="ops-actions">
+          <button className="secondary compact" disabled={steps.length>=18||i===steps.length-1} onClick={()=>{
+            const next=[...steps.slice(0,i+1),row(),...steps.slice(i+1)]
+            next[i]={...next[i],via_edge:null}
+            changeRows(next)
+          }}>{t("在后插入")}</button>
+          <button className="secondary compact" disabled={steps.length<=2||i===0||i===steps.length-1} onClick={()=>{
+            const next=steps.filter((_,n)=>n!==i)
+            next[i-1]={...next[i-1],line_id:null,via_edge:null}
+            changeRows(next)
+          }}>{t("移除此行")}</button>
+        </div>
+      </details>
     </fieldset>)}
+    <button className="secondary compact" disabled={steps.length>=18} onClick={()=>changeRows([...steps,row()])}>{t("添加下一段")}</button>
     <div className="ops-actions">
       <button className="secondary" disabled={busy||!name.trim()||steps.some((step,i)=>!step.node_id||i<steps.length-1&&!step.line_id)} onClick={()=>void execute(async()=>{
         const value=await opsApi.corridorQuery<CorridorPreview>(snapshot,'resolve',{name,mode,steps,strict})
@@ -196,45 +222,80 @@ function ControlPicker({snapshot,pointId,name,initial,selection,onPick}:{snapsho
   }
 }
 
-function LegPicker({snapshot,mode,step,setLine,choose,setVia}:{snapshot:string;mode:string;step:ControlStep;setLine:(id:string)=>void;choose:(point:ControlPoint)=>void;setVia:(id:string)=>void}){
-  const [lines,setLines]=useState<Choice[]>([])
-  const [ends,setEnds]=useState<ControlPoint[]>([])
-  const [busy,setBusy]=useState('')
-  const [error,setError]=useState('')
-  const [query,setQuery]=useState('')
-  useEffect(()=>{setLines([]);setEnds([]);setError('')},[step.node_id,mode])
-  useEffect(()=>{setEnds([])},[step.line_id])
-  async function load(action:'lines'|'destinations'){
-    setBusy(action);setError('')
-    try {
-      const args={node:step.node_id,line:step.line_id,mode}
-      if(action==='lines'){
-        const list=await opsApi.corridorQuery<Choice[]>(snapshot,action,args);setLines(list)
-        if(!list.length)setError(t("该方向没有确认接轨的业务线路"))
-      }else{
-        const list=await opsApi.corridorQuery<ControlPoint[]>(snapshot,action,args);setEnds(list)
-        if(!list.length)setError(t("该线路没有可达的下一控制端点"))
+function WheelSelect({value,onValue,...props}:Omit<SelectHTMLAttributes<HTMLSelectElement>,'onChange'> & {
+  onValue:(value:string)=>void
+}){
+  const ref=useRef<HTMLSelectElement>(null)
+  useEffect(()=>{
+    const select=ref.current
+    if(!select)return
+    const wheel=(event:WheelEvent)=>{
+      if(document.activeElement!==select||select.disabled||!event.deltaY)return
+      const direction=Math.sign(event.deltaY)
+      const options=Array.from(select.options)
+      for(let index=select.selectedIndex+direction;index>=0&&index<options.length;index+=direction){
+        const option=options[index]
+        if(!option.disabled&&option.value){
+          event.preventDefault()
+          onValue(option.value)
+          break
+        }
       }
-    }catch(error){setError(describeError(error))}finally{setBusy('')}
-  }
-  const matches=ends.filter(item=>`${item.name} ${item.id}`.toLowerCase().includes(query.toLowerCase())).slice(0,100)
+    }
+    select.addEventListener('wheel',wheel,{passive:false})
+    return ()=>select.removeEventListener('wheel',wheel)
+  },[onValue])
+  return <select {...props} value={value} ref={ref} onChange={event=>onValue(event.target.value)}/>
+}
+
+function LegPicker({snapshot,mode,step,next,nextName,setLine,choose,setVia}:{
+  snapshot:string;mode:string;step:ControlStep;next:ControlStep;nextName?:string
+  setLine:(id:string)=>void;choose:(point:ControlPoint)=>void;setVia:(id:string)=>void
+}){
+  const [lines,setLines]=useState<Choice[]>()
+  const [ends,setEnds]=useState<ControlPoint[]>()
+  const [lineError,setLineError]=useState('')
+  const [endError,setEndError]=useState('')
+  const [query,setQuery]=useState('')
+  useEffect(()=>{
+    let stale=false
+    setLines(undefined);setLineError('')
+    if(step.node_id)void opsApi.corridorQuery<Choice[]>(snapshot,'lines',{node:step.node_id,mode}).then(list=>{
+      if(!stale)setLines(list)
+    }).catch(error=>{if(!stale)setLineError(describeError(error))})
+    return ()=>{stale=true}
+  },[snapshot,mode,step.node_id])
+  useEffect(()=>{
+    let stale=false
+    setEnds(undefined);setEndError('');setQuery('')
+    if(step.node_id&&step.line_id)void opsApi.corridorQuery<ControlPoint[]>(snapshot,'destinations',{
+      node:step.node_id,line:step.line_id,mode,
+    }).then(list=>{if(!stale)setEnds(list)}).catch(error=>{if(!stale)setEndError(describeError(error))})
+    return ()=>{stale=true}
+  },[snapshot,mode,step.node_id,step.line_id])
+  const matches=ends?.filter(item=>`${item.name} ${item.id}`.toLowerCase().includes(query.toLowerCase()))??[]
+  const lineStatus=lineError||(!step.node_id?'':!lines?t("正在查询接轨线路…"):!lines.length?t("该方向没有可用接轨线路"):'')
+  const endStatus=endError||(!step.line_id?'':!ends?t("正在查询可达端点…"):!ends.length?t("该线路没有可达的下一控制端点"):'')
   return <>
     <div className="control-line">
-    <div className="ops-inline"><button className="secondary compact" disabled={!step.node_id||!!busy} onClick={()=>void load('lines')}>{t("查询接轨线路")}</button>
-      <select aria-label={t("驶向下一端点的线路")} value={step.line_id??''} onChange={e=>setLine(e.target.value)}>
-        <option value="">{t("驶向下一端点的线路")}</option>
-        {step.line_id&&!lines.some(item=>item.id===step.line_id)&&<option value={step.line_id}>{step.line_id.slice(0,8)}</option>}
-        {lines.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
-      </select></div>
-    <details><summary>{t("指定物理区段")}</summary><label>{t("区段 ID")}<input value={step.via_edge??''} onChange={e=>setVia(e.target.value.trim())}/></label></details>
-    </div><div className="control-next">
-    <button className="secondary compact" disabled={!step.node_id||!step.line_id||!!busy} onClick={()=>void load('destinations')}>{t("查询可达下一端点")}</button>
-    {!!ends.length&&<><input aria-label={t("筛选可达端点")} placeholder={t("筛选 {0} 个可达端点", ends.length)} value={query} onChange={e=>setQuery(e.target.value)}/>
-      <select aria-label={t("可达的下一端点")} value="" onChange={e=>{const found=ends.find(item=>item.id===e.target.value);if(found)choose(found)}}>
-        <option value="">{t("选择下一端点")}</option>{matches.map(item=><option key={item.id} value={item.id}>{item.name} · {((item.meters??0)/1000).toFixed(2)} km</option>)}
-      </select></>}
-    {busy&&<small role="status">{t("查询显式轨道连接…")}</small>}
-    {error&&<p className="error-text" role="alert">{error}</p>}
+      <WheelSelect aria-label={t("驶向下一端点的线路")} value={step.line_id??''} disabled={!step.node_id||!lines?.length} onValue={setLine}>
+        <option value="">{t("选择接轨线路")}</option>
+        {step.line_id&&!lines?.some(item=>item.id===step.line_id)&&<option value={step.line_id}>{step.line_id}</option>}
+        {lines?.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+      </WheelSelect>
+      {lineStatus&&<small role={lineError?'alert':'status'}>{lineStatus}</small>}
+      <details><summary>{t("指定物理区段")}</summary><label>{t("区段 ID")}<input value={step.via_edge??''} onChange={e=>setVia(e.target.value.trim())}/></label></details>
+    </div>
+    <div className="control-next">
+      <WheelSelect aria-label={t("可达的下一端点")} value={next.node_id} disabled={!step.line_id||!ends?.length} onValue={id=>{
+        const found=ends?.find(item=>item.id===id);if(found)choose(found)
+      }}>
+        <option value="">{t("选择下一端点")}</option>
+        {next.node_id&&!matches.some(item=>item.id===next.node_id)&&<option value={next.node_id}>{nextName??next.node_id}</option>}
+        {matches.map(item=><option key={item.id} value={item.id}>{item.name} · {((item.meters??0)/1000).toFixed(2)} km</option>)}
+      </WheelSelect>
+      {!!ends?.length&&<input aria-label={t("筛选可达端点")} placeholder={t("筛选 {0} 个可达端点",ends.length)} value={query} onChange={e=>setQuery(e.target.value)}/>}
+      {endStatus&&<small role={endError?'alert':'status'}>{endStatus}</small>}
     </div>
   </>
 }

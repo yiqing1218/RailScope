@@ -186,6 +186,83 @@ impl Pack {
         )?)
     }
 
+    pub fn admin_boundary(&self, query: &str, id: Option<i64>) -> Result<serde_json::Value> {
+        use geozero::{ToJson, wkb::Wkb};
+        use rusqlite::params;
+        ensure!(query.chars().count() <= 80, "行政区名称过长");
+        if self.manifest.source_schema < 3 {
+            return Ok(serde_json::Value::Null);
+        }
+        let db = self.connection()?;
+        let polygon =
+            "substr(wkb,1,5) IN (x'0103000000',x'0106000000',x'0000000003',x'0000000006')";
+        if let Some(id) = id {
+            let sql = format!(
+                "SELECT name,source_ref,wkb FROM base_feature WHERE id=? AND kind='base_admin' AND {polygon}"
+            );
+            let (name, source, wkb) = db.query_row(&sql, [id], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Vec<u8>>(2)?,
+                ))
+            })?;
+            ensure!(
+                wkb.len() <= 12 * 1024 * 1024,
+                "原始边界过大，请导入简化后的 GeoJSON"
+            );
+            let geometry: serde_json::Value = serde_json::from_str(&Wkb(wkb).to_json()?)?;
+            return Ok(serde_json::json!({
+                "type": "Feature", "geometry": geometry, "properties": {
+                    "name": name, "source": source, "snapshot": self.manifest.snapshot
+                }
+            }));
+        }
+        let sql = format!(
+            "SELECT id,class,name FROM base_feature WHERE kind='base_admin' AND {polygon}
+             AND class IN ('4','5','6','7') AND name<>'' AND (?1<>'' OR class='4')
+             AND instr(name,?1)>0 ORDER BY class,name,id LIMIT 80"
+        );
+        let mut statement = db.prepare(&sql)?;
+        let boundaries = statement
+            .query_map(params![query.trim()], |row| {
+                Ok(serde_json::json!({
+                    "id": row.get::<_, i64>(0)?, "level": row.get::<_, String>(1)?,
+                    "name": row.get::<_, String>(2)?,
+                }))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(serde_json::Value::Array(boundaries))
+    }
+
+    pub fn export_station_labels(&self, bounds: [f64; 4]) -> Result<serde_json::Value> {
+        ensure!(valid_bounds(bounds), "无效边界范围");
+        let stations = self.stations()?;
+        let mut marks = stations
+            .in_bounds(bounds)
+            .filter(|station| !station.display.name.is_empty())
+            .collect::<Vec<_>>();
+        marks.sort_by_key(|station| {
+            (
+                station.min_zoom,
+                std::cmp::Reverse(station.display.line_rids.len()),
+                station.display.render_id,
+            )
+        });
+        Ok(serde_json::Value::Array(
+            marks
+                .into_iter()
+                .take(1000)
+                .map(|station| {
+                    serde_json::json!({
+                        "name": station.display.name, "mode": station.display.mode,
+                        "point": [station.point.x(), station.point.y()]
+                    })
+                })
+                .collect(),
+        ))
+    }
+
     pub fn stats(&self) -> TileStats {
         self.cache.lock().unwrap().stats.clone()
     }
@@ -251,9 +328,9 @@ impl Pack {
         let result: Result<Tile> = if mode != TileMode::Archive {
             (|| {
                 let style_version = match mode {
-                    TileMode::Stations => "v2-station-and-site-marks",
+                    TileMode::Stations => "v3-station-line-memberships",
                     TileMode::Context => "v6-context",
-                    _ => "v9-station-labels",
+                    _ => "v10-rail-systems-and-future-lines",
                 };
                 let cache_key = format!(
                     "{style_version}:{}:{z}/{x}/{y}",

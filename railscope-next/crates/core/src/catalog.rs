@@ -35,6 +35,7 @@ pub struct Entity {
     pub tags: Value,
     pub semantics: crate::cartography::Semantics,
     pub memberships: Vec<Summary>,
+    pub map_line_reference: Option<crate::line_display::LineReference>,
     pub station_links: Vec<StationLink>,
     pub site: Option<site::Site>,
     pub has_geometry: bool,
@@ -328,19 +329,42 @@ pub fn get(pack: &Pack, id: &str) -> Result<Option<Entity>> {
     let sql = format!("SELECT {SUMMARY} FROM {ENTITY} WHERE e.id IN
                        (SELECT line_id FROM line_member WHERE member_id=?1) ORDER BY e.name,e.id LIMIT 50");
     let mut statement = connection.prepare(&sql)?;
-    let memberships = statement
+    let mut memberships: Vec<Summary> = statement
         .query_map([&base.id], summary)?
         .collect::<rusqlite::Result<_>>()?;
+    if base.kind == "metro" && pack.manifest.source_schema >= 3 {
+        for line in crate::line_display::track_services(&connection, &base.id)? {
+            if !memberships.iter().any(|item| item.id == line.id) {
+                memberships.push(line);
+            }
+        }
+    }
     let has_geometry=has_geometry || (base.kind=="line" && connection.query_row(
         "SELECT EXISTS(SELECT 1 FROM line_member m JOIN geometry g ON g.entity_id=m.member_id WHERE m.line_id=? AND g.wgs84_wkb IS NOT NULL)", [&base.id], |r|r.get::<_,bool>(0))?);
     let tags = serde_json::from_str(&tags)?;
-    let semantics = crate::cartography::classify(
+    let map_line_reference = if base.kind == "rail"
+        && !memberships.iter().any(|line| line.class == "railway")
+    {
+        crate::line_display::reference(&connection, &base, &tags, pack.manifest.snapshot.as_str())?
+    } else {
+        None
+    };
+    let mut semantics = crate::cartography::classify(
         &tags,
         &base.kind,
         &base.class,
         &base.status,
         verification == "verified",
     );
+    if matches!(base.kind.as_str(), "facility" | "station")
+        && semantics.rail_system == "unclassified"
+    {
+        semantics.rail_system = crate::cartography::facility_system(
+            &connection,
+            &base.id,
+            pack.manifest.source_schema >= 3,
+        )?;
+    }
     let role = crate::cartography::site_role(
         &tags,
         &base.kind,
@@ -378,6 +402,7 @@ pub fn get(pack: &Pack, id: &str) -> Result<Option<Entity>> {
         tags,
         semantics,
         memberships,
+        map_line_reference,
         station_links,
         site,
         has_geometry,
@@ -393,11 +418,11 @@ fn station_links(
 ) -> Result<Vec<StationLink>> {
     let stop_area = if has_relations {
         "UNION ALL SELECT line.id, 2
-         FROM source_relation_member own JOIN source_object area ON area.ref=own.relation_ref
-         JOIN source_relation_member stop ON stop.relation_ref=area.ref
-         JOIN source_relation_member service ON service.member_ref=stop.member_ref
+         FROM source_relation_member own CROSS JOIN source_object area ON area.ref=own.relation_ref
+         CROSS JOIN source_relation_member stop ON stop.relation_ref=area.ref
+         CROSS JOIN source_relation_member service ON service.member_ref=stop.member_ref
             AND service.role IN ('stop','stop_entry_only','stop_exit_only','platform','platform_entry_only','platform_exit_only')
-         JOIN entity line ON line.source_ref=service.relation_ref AND line.kind='line'
+         CROSS JOIN entity line ON line.source_ref=service.relation_ref AND line.kind='line'
          WHERE own.member_ref=?2 AND json_extract(area.tags,'$.public_transport')='stop_area'"
     } else {
         ""

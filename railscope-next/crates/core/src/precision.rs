@@ -405,8 +405,9 @@ pub(crate) fn generate_stations(stations: &Stations, addr: Address) -> Vec<u8> {
             ("label", Value::Text(station.display.name.clone())),
             ("interchange", Value::UInt(u64::from(station.interchange))),
         ];
-        if !station.line_rids.is_empty() {
+        if !station.display.line_rids.is_empty() {
             let ids = station
+                .display
                 .line_rids
                 .iter()
                 .map(u64::to_string)
@@ -520,8 +521,10 @@ pub(crate) fn generate_with_stations(
     let mut station_links=connection.prepare_cached(
         "SELECT count(DISTINCT m.line_id), group_concat(DISTINCT l.render_id) FROM line_member m JOIN entity l ON l.id=m.line_id
          WHERE m.member_id=? AND l.status NOT IN ('construction','planned','disused') AND l.class IN ('railway','subway','light_rail','tram','train')")?;
-    let mut names: BTreeMap<(&'static str, bool, String), (BusinessLabel, u64, f64, Vec<u8>)> =
-        BTreeMap::new();
+    let mut names: BTreeMap<
+        (&'static str, &'static str, String),
+        (BusinessLabel, u64, f64, Vec<u8>),
+    > = BTreeMap::new();
     let mut relation_cache = HashMap::<String, Vec<BusinessLabel>>::new();
     let mut rows = query.query(params![west, south, east, north])?;
     let mut layers: BTreeMap<&str, Layer> = BTreeMap::new();
@@ -564,9 +567,9 @@ pub(crate) fn generate_with_stations(
             "motorway" | "subway" | "light_rail" => 1,
             _ => 4,
         };
-        let weight = if status == "operating"
+        let weight = if matches!(status.as_str(), "operating" | "construction" | "planned")
             && addr.z <= 16
-            && rail_priority < 4
+            && (rail_priority < 4 || status != "operating")
             && (layer != "road" || addr.z >= 10)
             && matches!(layer, "rail" | "metro" | "road")
         {
@@ -592,6 +595,15 @@ pub(crate) fn generate_with_stations(
             let tags = serde_json::from_str(source)?;
             let verified = row.get::<_, String>(8)? == "verified";
             let facts = crate::cartography::classify(&tags, &kind, &category, &status, verified);
+            let system = if matches!(kind.as_str(), "facility" | "station")
+                && facts.rail_system == "unclassified"
+            {
+                let id: String = row.get(0)?;
+                crate::cartography::facility_system(connection, &id, new_source)?
+            } else {
+                facts.rail_system
+            };
+            attrs.push(("system", Value::Text(system.into())));
             attrs.push(("symbol", Value::Text(facts.render_class.into())));
             attrs.push(("life", Value::Text(facts.lifecycle.into())));
             if matches!(kind.as_str(), "station" | "facility")
@@ -723,6 +735,23 @@ pub(crate) fn generate_with_stations(
                 relation_cache.insert(eid, found.clone());
                 found
             };
+            let mut labels = labels;
+            if labels.is_empty()
+                && !name.is_empty()
+                && matches!(status.as_str(), "construction" | "planned")
+                && layer != "road"
+            {
+                labels.push(BusinessLabel {
+                    id,
+                    key: name.clone(),
+                    text: name.clone(),
+                    layer: if layer == "rail" {
+                        "rail_names"
+                    } else {
+                        "metro_names"
+                    },
+                });
+            }
             for label in labels.into_iter().filter(|v| !v.text.trim().is_empty()) {
                 if (layer == "rail" && label.layer != "rail_names")
                     || (layer == "road" && label.layer != "road_names")
@@ -730,8 +759,16 @@ pub(crate) fn generate_with_stations(
                 {
                     continue;
                 }
-                let construction = layer != "road" && status == "construction";
-                let key = (label.layer, construction, label.key.clone());
+                let phase = if layer == "road" {
+                    "active"
+                } else {
+                    match status.as_str() {
+                        "construction" => "construction",
+                        "planned" => "proposed",
+                        _ => "active",
+                    }
+                };
+                let key = (label.layer, phase, label.key.clone());
                 if names.get(&key).is_none_or(|(_, rank, length, _)| {
                     rail_priority < *rank || (rail_priority == *rank && weight > *length)
                 }) {
@@ -862,7 +899,7 @@ pub(crate) fn generate_with_stations(
             );
         }
     }
-    for ((layer, construction, _), (label, rank, _, geometry)) in names {
+    for ((layer, phase, _), (label, rank, _, geometry)) in names {
         layers.entry(layer).or_default().push(
             label.id,
             2,
@@ -870,7 +907,11 @@ pub(crate) fn generate_with_stations(
                 ("rid", Value::UInt(label.id)),
                 ("label", Value::Text(label.text)),
                 ("rank", Value::UInt(rank)),
-                ("construction", Value::UInt(u64::from(construction))),
+                ("life", Value::Text(phase.into())),
+                (
+                    "construction",
+                    Value::UInt(u64::from(phase == "construction")),
+                ),
             ],
             geometry,
         );

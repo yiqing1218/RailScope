@@ -1,5 +1,5 @@
 import { convertFileSrc, invoke } from '@tauri-apps/api/core'
-import type { Geometry } from 'geojson'
+import type { Feature, Geometry, MultiPolygon, Polygon } from 'geojson'
 import type { siteAreaNames, siteRoleNames } from './cartography'
 
 export type Kind = 'rail' | 'metro' | 'road' | 'station' | 'poi' | 'facility' | 'line'
@@ -36,9 +36,10 @@ export type Entity = Summary & {
   verification: string
   confidence: string
   tags: Record<string, string>
-  semantics: { render_class: string; lifecycle: string; reason: string; speed_kmh: number | null;
+  semantics: { rail_system:string; render_class: string; lifecycle: string; reason: string; speed_kmh: number | null;
     gauge_mm: number | null; electrification: string | null; business: string | null; technical: string | null; grade: number | null }
   memberships: Summary[]
+  map_line_reference?: {line:Summary;source:string;snapshot:string;source_version:number;verification_status:string;confidence:string}|null
   station_links: {line:Summary;relation:'infrastructure'|'route_reference'|'service'|'area_track';evidence:string;source_ref:string}[]
   site: {
     role:keyof typeof siteRoleNames
@@ -57,17 +58,17 @@ export type ObjectProfile = {
   former_names:string[];other_names:string[];business:string|null;technical:string|null;station_grade:string|null;
   rail_type:string|null;railway_grade:string|null;urban_system:string|null;city:string|null;opened_on:string|null;
   speed_kmh:number|null;gauge_mm:number|null;electrification:string|null;track_type:string|null;
-  sections:{code:string;name:string;status:string;opened_on:string|null;edge_ids:string[]}[];extra:Record<string,string>
+  sections:{code:string;name:string;status:string;opened_on:string|null;edge_ids:string[];events?:{date:string;status:string;label?:string}[]}[];extra:Record<string,string>
 }
 export type Workspace = { revision: number; value: Override; can_undo: boolean; can_redo: boolean }
-export type Inspection = { entity: Entity; workspace: Workspace; workspace_stations?:Summary[] }
+export type Inspection = { entity: Entity; workspace: Workspace; workspace_stations?:Summary[];map_service_group?:Summary[] }
 export type Page = { items: Summary[]; next: string | null }
 export type Filter = { kind?: Kind; classes?: string[]; parent?: string; query: string; bbox?: Bounds; cursor?: string }
 export type Stats = { hits: number; misses: number; evictions: number; bytes: number; read_micros: number; pending: number;
   disk_hits: number; precise_tiles: number; precise_micros: number }
 export type Route = { edges: string[]; meters: number; verification: string; geometry: Geometry | null }
 export type Visual = Pick<Summary, 'id' | 'render_id' | 'kind' | 'class'> & {
-  value: Override; station?: {render_id:number;mode:'rail'|'metro';name:string}|null
+  value: Override; station?: {render_id:number;mode:'rail'|'metro';name:string;line_rids?:number[]}|null
 }
 export type ExchangeScope = {kind:string;query?:string;parent?:string;date?:string;format:string}
 export type ExchangeReport = {documents:number;records:number;changed:number;first_date:string|null}
@@ -81,6 +82,13 @@ type LineEditRequest = {action: 'list' | 'undo' | 'redo'} |
   {action: 'rename'; id: string; name: string} |
   {action: 'members'; id: string; offset: number}
 
+export type MapStationLabel = {name:string;mode:'rail'|'metro';point:[number,number]}
+export type Boundary = Feature<Polygon|MultiPolygon>
+export type AdminBoundary = {id:number;name:string;level:string}
+export type HistoryEvent = {code:string;name:string;date:string;status:string;edge_ids:string[]}
+export type LineHistory = {name:string;snapshot:string;source?:ImportSource|null;events:HistoryEvent[];
+  edges:Record<string,Geometry>;missing_edges:string[]}
+
 export const api = {
   packs: () => invoke<{ active: Pack | null; packs: Pack[] }>('list_data_packs'),
   activate: (snapshot: string) => invoke<Pack>('activate_data_pack', { snapshot }),
@@ -89,6 +97,10 @@ export const api = {
   page: (snapshot: string, filter: Filter) => invoke<Page>('catalog_page', { snapshot, filter }),
   entity: (snapshot: string, id: string) => invoke<Inspection>('get_entity', { snapshot, id }),
   geometry: (snapshot: string, id: string) => invoke<Geometry | null>('get_geometry', { snapshot, id }),
+  lineHistory: (snapshot:string,id:string)=>invoke<LineHistory|null>('get_line_history',{snapshot,id}),
+  boundaryList: (snapshot:string,region:string)=>invoke<AdminBoundary[]|null>('get_admin_boundary',{snapshot,region,id:null}),
+  boundary: (snapshot:string,id:number)=>invoke<Boundary>('get_admin_boundary',{snapshot,region:'',id}),
+  exportStationLabels: (snapshot:string,bounds:Bounds)=>invoke<MapStationLabel[]>('get_export_station_labels',{snapshot,bounds}),
   rawSource:(snapshot:string,reference:string,offset=0)=>invoke<RawSource>('get_osm_source',{snapshot,reference,offset}),
   importMetadata: (snapshot:string,content:string,preview:boolean)=>
     invoke<{records:number;changed:number;preview:boolean}>('import_external_data',{snapshot,content,preview}),

@@ -14,6 +14,7 @@ import { facilityStyles, lifecycles, missingColor, nonRailStationNames, readTrac
 import { Settings, themes, type SettingsSection } from './settings'
 import { LanguageSelect, Welcome } from './welcome'
 import { ExternalData, ProfileDetails } from './external-data'
+import { BoundaryExport, HistoryPanel } from './map-publication'
 
 const visibilityKey = 'railscope-next.layers'
 type Mode = 'detail' | 'operations' | 'analysis' | 'data'
@@ -82,6 +83,7 @@ export function App() {
     const value=localStorage.getItem('railscope-next.theme') as MapTheme|null
     return value&&Object.hasOwn(themes,value)?value:'light'
   })
+  const [satellite,setSatellite]=useState(()=>localStorage.getItem('railscope-next.satellite')==='true')
   const [overview,setOverview]=useState(()=>localStorage.getItem('railscope-next.overview')==='true')
   const [layouts,setLayouts]=useState(layoutPreferences)
   const layout=layouts[mode]
@@ -163,6 +165,10 @@ export function App() {
     if(active)void controller.current?.setPack(active,overview).then(()=>refreshVisuals(active)).catch(error=>setMapError(String(error)))
   },[active,overview])
   useEffect(()=>{
+    void controller.current?.setSatellite(satellite).catch(error=>setMapError(String(error)))
+    localStorage.setItem('railscope-next.satellite',String(satellite))
+  },[satellite])
+  useEffect(()=>{
     controller.current?.setTheme(theme)
     localStorage.setItem('railscope-next.theme',theme)
   },[theme])
@@ -179,16 +185,30 @@ export function App() {
     if(mode!=='detail')return
     const entity=details?.entity
     const memberships=entity&&['rail','metro'].includes(entity.kind)
-      ? [...new Set(entity.memberships.filter(line=>line.kind==='line').map(line=>line.id))] : []
-    const id=entity?.kind==='line'?entity.id:memberships.length===1?memberships[0]:undefined
-    if(!active||!id){controller.current?.setOperationFocus(undefined,null,[]);return}
+      ? entity.memberships.filter(line=>line.kind==='line'&&line.class!=='train') : []
+    const physical=memberships.filter(line=>line.class==='railway')
+    const candidates=physical.length?physical:memberships
+    const id=entity?.kind==='line'?entity.id:candidates.length===1?candidates[0].id:
+      candidates.length===0?entity?.map_line_reference?.line.id:undefined
+    const map=controller.current
+    if(!active||!map||(!id&&(entity?.kind!=='metro'||candidates.length<2))){
+      map?.setFocusLine();map?.setOperationFocus(undefined,null,[]);return
+    }
     let cancelled=false
-    void Promise.all([api.geometry(active.snapshot,id),entity?.id===id?details:api.entity(active.snapshot,id)]).then(([geometry,line])=>{
-      const tint=line?.workspace.value.color||line?.entity.tags.colour
-      if(!cancelled)controller.current?.setOperationFocus(geometry?'line':undefined,geometry,[],{lineIds:[id],tint},!!geometry)
-    }).catch(error=>{if(!cancelled)setDetailError(String(error))})
-    return ()=>{cancelled=true;controller.current?.setOperationFocus(undefined,null,[])}
-  },[mode,details?.entity,active])
+    void (async()=>{
+      const lead=id??candidates[0].id
+      const line=entity?.id===lead?details:await api.entity(active.snapshot,lead)
+      if(cancelled||!line)return
+      const summaries=[line.entity,...(line.map_service_group??[])]
+      if(!id&&!candidates.every(item=>summaries.some(line=>line.id===item.id)))return
+      const geometry=await api.geometry(active.snapshot,lead)
+      if(cancelled)return
+      const tint=line.workspace.value.color||line.entity.tags.colour
+      map.setFocusLine([...new Set(summaries.map(item=>item.render_id))],line.workspace_stations?.map(item=>item.render_id))
+      map.setOperationFocus(geometry?'line':undefined,geometry,[],{lineIds:summaries.map(item=>item.id),tint},!!geometry)
+    })().catch(error=>{if(!cancelled)setDetailError(String(error))})
+    return ()=>{cancelled=true;map.setFocusLine();map.setOperationFocus(undefined,null,[])}
+  },[mode,details,active])
   useEffect(() => {
     controller.current?.setLayers(visibility)
     localStorage.setItem(visibilityKey, JSON.stringify(visibility))
@@ -243,7 +263,6 @@ export function App() {
       if(result.entity.has_geometry&&result.entity.site) {
         await displayGeometry(pack,result.entity,generation,false)
       }
-      if(generation===selection.current)controller.current?.setFocusLine(result.entity.kind==='line'?result.entity.render_id:undefined)
     } catch (error) {
       if (generation === selection.current) setDetailError(String(error))
     } finally {
@@ -449,6 +468,8 @@ export function App() {
                 <input name="zoom" required type="number" step="any" aria-label={t("跳转缩放")} placeholder="Z"/>
                 <button className="secondary compact">{t("定位")}</button>
               </form>
+              <label className="layer-control"><span>{t("卫星图 · NASA Blue Marble")}</span>
+                <input type="checkbox" checked={satellite} onChange={event=>setSatellite(event.target.checked)}/></label>
               <button className="secondary compact" onClick={()=>{setSettingsSection('map');setSettingsOpen(true)}}>{t("地图与底图设置")}</button>
             </div>
           </details>
@@ -456,6 +477,10 @@ export function App() {
             <LayerPreset onPreset={onPreset}/>
             <details className="rail-legend"><summary>{t("图例")}</summary><MapLegend views={trackViews}/></details>
           </div></details>
+          {active&&mode==='detail'&&<BoundaryExport map={controller.current} pack={active} satellite={satellite} visibility={visibility} key={active.snapshot}/>}
+          {active&&mode==='detail'&&details?.entity.kind==='line'&&
+            <HistoryPanel satellite={satellite} key={`${active.snapshot}:${details.entity.id}:${details.workspace.revision}`}
+              map={controller.current} snapshot={active.snapshot} lineId={details.entity.id}/>}
         </div>
         {!active && !changing && !globalError && <div className="map-empty">
           <Database size={24} /><h2>{t("尚未加载离线地图")}</h2>
@@ -580,7 +605,11 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
   const profile=workspace.value.profile
   const speed=profile?.speed_kmh??meaning.speed_kmh
   const gauge=profile?.gauge_mm??meaning.gauge_mm
-  const [tab, setTab] = useState<'overview' | 'lines' | 'attributes' | 'workspace'>('overview')
+  const [tab, setTab] = useState<'overview' | 'lines' | 'attributes' | 'workspace'>(() => {
+    const saved=localStorage.getItem('railscope-next.inspector-tab')
+    return saved==='lines'||saved==='attributes'||saved==='workspace'?saved:'overview'
+  })
+  useEffect(()=>{localStorage.setItem('railscope-next.inspector-tab',tab)},[tab])
   const [draft, setDraft] = useState<Override>(workspace.value)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -660,6 +689,8 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
       attributes:"核对快照、原始 OSM 对象和核验状态。",workspace:"在工作区保存名称、分类、属性和显示设置。",
     }[tab])}</p>
     {tab==='overview' ? <div className="property-content site-overview">
+      {entity.semantics.rail_system&&entity.semantics.rail_system!=='not_rail'&&<p className="muted">{t(
+        ({national:'国家铁路',urban:'城市轨道交通',local:'地方铁路及专用设施',unclassified:'归属待核验'} as Record<string,string>)[entity.semantics.rail_system]??'归属待核验')}</p>}
       <dl>
         <dt>{t("对象类别")}</dt><dd>{t(entity.site?siteRoleNames[entity.site.role]:className(entity.class))}</dd>
         {(station || line || entity.has_edge&&entity.kind!=='road')&&<>
@@ -690,6 +721,10 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
         {entity.has_edge&&<button className="secondary compact" onClick={useForAnalysis}>{t("用于路径分析")}</button>}
       </div>
     </div> : tab==='lines' ? <div className="property-content">
+      {entity.map_line_reference&&<button className="station-link" onClick={()=>openLine(entity.map_line_reference!.line)}>
+        <strong>{entity.map_line_reference.line.name}</strong>
+        <small>{t("自动参考 · 同名及同编号")} · {entity.map_line_reference.snapshot}</small>
+      </button>}
       {station?<><StationLinks entity={entity} pack={pack} openLine={openLine}/>
         <StationLineEditor snapshot={pack.snapshot} value={draft.associated_lines??[]} openLine={openLine}
           change={associated_lines=>setDraft({...draft,associated_lines})}/>
