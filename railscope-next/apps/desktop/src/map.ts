@@ -1,7 +1,8 @@
 import { t } from './i18n'
+import { satelliteCredit, satelliteTiles } from './satellite'
 import maplibre, { type ExpressionSpecification, type GeoJSONSource, type MapGeoJSONFeature } from 'maplibre-gl'
 import type { Feature, FeatureCollection, Geometry, Point } from 'geojson'
-import { type Bounds, type Kind, type Pack, type Summary, type Visual, tileTemplate } from './api'
+import { type Bounds, type FocusStation, type Kind, type Pack, type Summary, type Visual, tileTemplate } from './api'
 import { trackSymbol, defaultTrackViews, facilityStyles, lifecycle, lifecycles, metroColor, metroStationSymbols, nationalStationSymbols, nonRailStationNames, railPaint, siteIcon, sites, siteSymbol, stationColors, svgSymbol, trackProperty, type TrackViews } from './cartography'
 import { defaultLayers, type Visibility, type LayerGroup } from './layers'
 import { corridorKey, trustLabel, type CorridorMap, type CorridorMapProperties } from './operations-api'
@@ -18,19 +19,22 @@ const selection = '#3178C6'
 type SelectableKind = Exclude<Kind, 'line'>
 
 const trackLayers = (kind: 'rail' | 'metro') => Object.keys(lifecycles).map(life=>`${kind}-${life}`)
-const localTrackLayers = ['rail-local-active','rail-local-unknown']
+const localTrackLayers = ['rail-local-active','rail-local-unknown','rail-local-construction','rail-local-proposed']
 const serviceTrackLayers = ['rail-service-active','rail-service-unknown','metro-service-active','metro-service-unknown']
 const auxiliaryTrack:ExpressionSpecification=['in',trackSymbol,['literal',['track_siding','track_yard','track_spur','track_crossover']]]
 const railwayLayers = [...trackLayers('rail'),...trackLayers('metro'),...localTrackLayers,...serviceTrackLayers]
-const constructionNames = ['rail-construction-names','metro-construction-names']
-const plannedNames = ['rail-planned-names','metro-planned-names']
+const constructionNames = ['rail-construction-names','metro-construction-names','road-construction-names']
+const plannedNames = ['rail-planned-names','metro-planned-names','road-planned-names']
 const lineLabels = ['rail-line-names','metro-line-names',...constructionNames,...plannedNames]
 const facilityGroups=['national','urban','local','unclassified'] as const
 const facilityLayers=(system:string)=>Object.keys(facilityStyles).flatMap(key=>[`area-${system}-${key}`,`line-${system}-${key}`])
 const stripes = ['metro-service-1','metro-service-2','metro-service-3']
 const editId = 'workspace-points'
 const stationSource = 'station-marks'
+const focusStationSource = 'line-focus-station-marks'
 const stationModes = ['rail','metro'] as const
+const focusStationLayers=(mode:'rail'|'metro')=>[`${mode}-focused-stations`,`${mode}-focused-station-names`] as const
+const hasStationNames=(mode:'rail'|'metro',visibility:Visibility)=>mode==='rail'?visibility.railStationNames:visibility.metroStationNames
 const stationLabels = stationModes.flatMap(mode=>[`${mode}-station-names`,`${mode}-edited-station-names`])
 const contextGeography=['base-green','base-water','base-water-line','base-road']
 const contextCities=['city-core','place-labels']
@@ -47,22 +51,22 @@ const layerIds: Record<LayerGroup, string[]> = {
   geography:['land','base-green','base-water','base-water-line','base-buildings','base-road',...contextGeography.map(id=>`context-${id}`)],
   boundaries:['base-admin','context-base-admin'],
   cities:[...contextCities,...contextCities.map(id=>`context-${id}`)], villages:['minor-places'],localNames:['local-road-names'],localPoi:['poi-labels'],
-  rail:trackLayers('rail').filter(id=>!['rail-construction','rail-proposed'].includes(id)),railNames:['rail-line-names'],station:['rail-stations','rail-edited-stations'],railStationNames:['rail-station-names','rail-edited-station-names'],
+  rail:trackLayers('rail').filter(id=>!['rail-construction','rail-proposed'].includes(id)),railNames:['rail-line-names'],station:['rail-stations','rail-edited-stations'],railStationNames:['rail-station-names','rail-edited-station-names',...focusStationLayers('rail')],
   facility:[...facilityLayers('national'),'national-facility-points','national-site-fill','national-site-outline'],
   technical:['facility-symbols','facility-labels','operating-site-symbols','operating-site-labels','technical-badges','business-badges'],signals:['signal-symbols'],relics:[],
-  metro:[...trackLayers('metro').filter(id=>!['metro-construction','metro-proposed'].includes(id)),...stripes],metroNames:['metro-line-names'],metroStations:['metro-stations','metro-edited-stations'],metroStationNames:['metro-station-names','metro-edited-station-names'],
+  metro:[...trackLayers('metro').filter(id=>!['metro-construction','metro-proposed'].includes(id)),...stripes],metroNames:['metro-line-names'],metroStations:['metro-stations','metro-edited-stations'],metroStationNames:['metro-station-names','metro-edited-station-names',...focusStationLayers('metro')],
   railConstruction:['rail-construction',constructionNames[0]],metroConstruction:['metro-construction',constructionNames[1]],
   railPlanned:['rail-proposed',plannedNames[0]],metroPlanned:['metro-proposed',plannedNames[1]],
   railServiceTracks:serviceTrackLayers.slice(0,2),metroServiceTracks:serviceTrackLayers.slice(2),
-  localRail:localTrackLayers,localFacilities:[...facilityLayers('local'),'local-facility-points','local-site-fill','local-site-outline','local-device-symbols'],
+  localRail:localTrackLayers.slice(0,2),localConstruction:[localTrackLayers[2]],localPlanned:[localTrackLayers[3]],localFacilities:[...facilityLayers('local'),'local-facility-points','local-site-fill','local-site-outline','local-device-symbols'],
   unknownFacilities:[...facilityLayers('unclassified'),'unclassified-facility-points','unclassified-site-fill','unclassified-site-outline','operating-site-fill','operating-site-outline','unclassified-device-symbols'],
   interchanges:[],metroFacilities:[...facilityLayers('urban'),'urban-facility-points','metro-entrances','metro-site-fill','metro-site-outline'],
   metroTechnical:['metro-device-symbols'],
-  road:['road-plan','road'],roadNames:['road-names'],roadSites:['poi','poi-area'],
+  road:['road'],roadConstruction:['road-construction',constructionNames[2]],roadPlanned:['road-proposed',plannedNames[2]],roadNames:['road-names'],roadSites:['poi','poi-area'],
   route:['train-route'],corridor:[corridorInventory,'corridor-route','operation-focus'],railTrains:[trainMarkers[0],trainLabels[0]],metroTrains:[trainMarkers[1],trainLabels[1]],edit:['exact-point','exact-line','exact-area',editId],
 }
 const interactiveLayers = [editId,...Object.values(layerIds).flat().filter(id=>!baseLayers.includes(id)&&!overlays.includes(id)&&id!=='poi-labels').reverse()]
-const siteSymbols=[...stationModes.flatMap(mode=>[`${mode}-stations`,`${mode}-edited-stations`]),...stationLabels,'operating-site-symbols','operating-site-labels']
+const siteSymbols=[...stationModes.flatMap(mode=>[`${mode}-stations`,`${mode}-edited-stations`]),...stationLabels,...stationModes.flatMap(focusStationLayers),'operating-site-symbols','operating-site-labels']
 const empty = { type: 'FeatureCollection', features: [] } as const
 const palettes = {
   light: {water:'#c8dcde',land:'#eef0e7',green:'#d7e6d0',built:'#dcd9d0',road:'#fffaf0',label:'#40565c',admin:'#bfaeaa'},
@@ -89,6 +93,7 @@ export class MapController {
   private theme: MapTheme = 'light'
   private focusLines:number[]=[]
   private workspaceFocusStations:number[]=[]
+  private focusedStations:FocusStation[]=[]
   private satellite=false
   private history=false
   private trackViews: TrackViews = defaultTrackViews
@@ -114,6 +119,7 @@ export class MapController {
         version: 8,
         sources: {
           'line-history': {type:'geojson',data:{...empty,features:[]}},
+          [focusStationSource]:{type:'geojson',promoteId:'rid',data:{...empty,features:[]}},
           exact: { type: 'geojson', data: { ...empty, features: [] } },
           'train-path': { type: 'geojson', data: { ...empty, features: [] } },
           'corridor-path': { type: 'geojson', data: { ...empty, features: [] } },
@@ -253,32 +259,29 @@ export class MapController {
       this.addBaseLayers('context',3,overview?22:9)
     }
     this.addBaseLayers('transport',pack.source_schema>=3?9:0)
-    const planned = ['in', ['get', 'status'], ['literal', ['construction', 'planned', 'disused']]]
-    for (const group of ['road'] as const) {
-      const base = { type: 'line', source: 'transport', 'source-layer': group, layout: { 'line-cap': 'round', 'line-join': 'round' } } as const
-      this.map.addLayer({
-        ...base, id: `${group}-plan`, filter: planned as ExpressionSpecification,
-        paint: { 'line-color': color(colors[group]), 'line-width': ['coalesce',['feature-state','width'],1.35], 'line-dasharray': [2, 2],
-          'line-opacity':['coalesce',['feature-state','opacity'],0.65] },
-      })
-      this.map.addLayer({
-        ...base, id: group, filter: ['!', planned as ExpressionSpecification],
-        paint: {
-          'line-color': color(colors[group]),
-          'line-width': ['interpolate', ['linear'], ['zoom'],
-            5,['coalesce',['feature-state','width'],0.65],10,['coalesce',['feature-state','width'],1.35],
-            14,['coalesce',['feature-state','width'],2.35],18,['coalesce',['feature-state','width'],4]],
-          'line-opacity': ['coalesce',['feature-state','opacity'],0.63],
-        },
-      })
+    const road = {type:'line',source:'transport','source-layer':'road',layout:{'line-cap':'round','line-join':'round'}} as const
+    for (const [id,phase,dash,opacity] of [['road-construction','construction',[4,3],.82],['road-proposed','planned',[1,3],.68]] as const) {
+      this.map.addLayer({...road,id,filter:['==',['get','status'],phase],paint:{
+        'line-color':color(colors.road),'line-width':['coalesce',['feature-state','width'],2],
+        'line-dasharray':[...dash],'line-opacity':['coalesce',['feature-state','opacity'],opacity],
+      }})
     }
+    this.map.addLayer({...road,id:'road',
+      filter:['!', ['in',['get','status'],['literal',['construction','planned','disused']]]],
+      paint:{
+        'line-color':color(colors.road),
+        'line-width':['interpolate',['linear'],['zoom'],5,['coalesce',['feature-state','width'],.65],
+          10,['coalesce',['feature-state','width'],1.35],14,['coalesce',['feature-state','width'],2.35],18,['coalesce',['feature-state','width'],4]],
+        'line-opacity':['coalesce',['feature-state','opacity'],.63],
+      },
+    })
     this.addRailLayers()
     this.addSiteLayers()
     this.addBusinessLabels()
     this.map.moveLayer('city-core')
     if(this.map.getLayer('context-city-core')) this.map.moveLayer('context-city-core')
     this.addStationLayers()
-    this.setFocusLine(this.focusLines,this.workspaceFocusStations)
+    this.setFocusLine(this.focusLines,this.workspaceFocusStations,this.focusedStations)
     this.map.addLayer({ id: editId, source: editId, type: 'circle', filter:['!', ['has','mode']],
       paint: {
         'circle-radius': 5,
@@ -317,6 +320,7 @@ export class MapController {
         paint:{'text-color':mode==='metro'?'#174740':'#322359','text-halo-color':'#fff','text-halo-width':1.1,
           'text-opacity':['case',['boolean',['get','dimmed'],false],.13,1]}})
     }
+    for(const mode of stationModes)for(const id of focusStationLayers(mode))this.map.moveLayer(id)
     for(const status of ['planned','construction','operating','disused','unknown'])this.map.moveLayer(`line-history-${status}`)
     this.setTheme(this.theme)
     this.setTrackViews(this.trackViews)
@@ -335,6 +339,7 @@ export class MapController {
           variants.push(`${kind}-service-${life}`)
           if(kind==='rail')variants.push(`rail-local-${life}`)
         }
+        if(kind==='rail'&&['construction','proposed'].includes(life))variants.push(`rail-local-${life}`)
         for (const id of variants) this.map.addLayer({id,type:'line',source:'transport','source-layer':kind,minzoom,
           layout:{'line-cap':'round','line-join':'round'},paint:{
             'line-color':color(kind==='rail'?railPaint(this.trackViews.rail):trackProperty(1)),
@@ -432,6 +437,18 @@ export class MapController {
           'symbol-sort-key':['coalesce',['get','rank'],4]},
         paint:{'text-color':'#193a51','text-halo-color':'#f9fcfc','text-halo-width':1.25,'text-opacity':relocated}})
     }
+    for (const mode of stationModes) {
+      const [marks,names]=focusStationLayers(mode)
+      const filter:ExpressionSpecification=['==',['get','mode'],mode]
+      this.map.addLayer({id:marks,source:focusStationSource,type:'circle',filter,paint:{
+        'circle-radius':['interpolate',['linear'],['zoom'],4,3,9,5,14,['case',['boolean',['get','interchange'],false],7,5.5]],
+        'circle-color':'#fff','circle-stroke-width':2.4,'circle-stroke-color':selection,
+      }})
+      this.map.addLayer({id:names,source:focusStationSource,type:'symbol',filter:['all',filter,['!=',['get','label'],'']],
+        layout:{'text-field':['get','label'],'text-font':['Microsoft YaHei UI'],'text-size':12,
+          'text-variable-anchor':['top','bottom','right','left'],'text-radial-offset':1,'text-padding':4,'text-ignore-placement':false},
+        paint:{'text-color':'#005aaf','text-halo-color':'#fff','text-halo-width':2.15}})
+    }
     for (const [id,field,minzoom] of [['business-badges','business',15],['technical-badges','technical',13]] as const) {
       this.map.addLayer({id,type:'symbol',source:stationSource,'source-layer':'stations',minzoom,
         filter:['has',field],layout:{'text-field':['get',field],'text-font':['Microsoft YaHei UI'],
@@ -447,11 +464,15 @@ export class MapController {
     this.filterZoom = zoom
     for (const kind of ['rail','metro'] as const) for (const life of Object.keys(lifecycles)) {
       const filters: ExpressionSpecification = ['all',['==',lifecycle,life],['<=',trackProperty(3),zoom]]
-      if (kind==='metro' && life==='active' && this.trackViews.metro==='lines' && zoom>=9) filters.push(['!', ['has','service1']])
-      if(kind==='rail'&&['active','unknown'].includes(life)) {
+      if(kind==='rail'&&['active','unknown','construction','proposed'].includes(life)) {
         this.map.setFilter(`rail-local-${life}`,['all',filters,['==',['get','system'],'local']])
         filters.push(['!=',['get','system'],'local'])
       }
+      if(['active','unknown'].includes(life)){
+        this.map.setFilter(`${kind}-service-${life}`,['all',filters,auxiliaryTrack])
+        filters.push(['!',auxiliaryTrack])
+      }
+      if (kind==='metro' && life==='active' && this.trackViews.metro==='lines' && zoom>=9) filters.push(['!', ['has','service1']])
       this.map.setFilter(`${kind}-${life}`,filters)
     }
     const keys = Object.entries(sites).filter(([,site])=>site[1]<=zoom).map(([key])=>key)
@@ -461,6 +482,17 @@ export class MapController {
     for (const mode of stationModes) {
       const filter:ExpressionSpecification = ['all',['==',['get','mode'],mode],['<=',['get','min_z'],zoom]]
       if(moved.length)filter.push(['!',['in',['get','rid'],['literal',moved]]])
+      const hidden=this.focusedStations.filter(item=>item.mode===mode&&hasStationNames(mode,this.visibility)).map(item=>item.render_id)
+      const edited:ExpressionSpecification=['==',['get','mode'],mode]
+      if(hidden.length){
+        const exclude:ExpressionSpecification=['!',['in',['get','rid'],['literal',hidden]]]
+        filter.push(exclude)
+        this.map.setFilter(`${mode}-edited-stations`,['all',edited,exclude])
+        this.map.setFilter(`${mode}-edited-station-names`,['all',edited,exclude])
+      }else{
+        this.map.setFilter(`${mode}-edited-stations`,edited)
+        this.map.setFilter(`${mode}-edited-station-names`,edited)
+      }
       this.map.setFilter(`${mode}-stations`,filter)
       const labels:ExpressionSpecification = ['all',filter]
       if (mode==='metro' && this.visibility.railStationNames) {
@@ -488,9 +520,10 @@ export class MapController {
     const phase:ExpressionSpecification=['coalesce',['get','life'],['case',['==',['get','construction'],1],'construction','active']]
     for(const [id,layer,minzoom,state] of [['rail-line-names','rail_names',8,'active'],['metro-line-names','metro_names',10,'active'],
       [constructionNames[0],'rail_names',8,'construction'],[constructionNames[1],'metro_names',10,'construction'],
-      [plannedNames[0],'rail_names',9,'proposed'],[plannedNames[1],'metro_names',10,'proposed'],['road-names','road_names',10,'active']] as const){
+      [plannedNames[0],'rail_names',9,'proposed'],[plannedNames[1],'metro_names',10,'proposed'],
+      [constructionNames[2],'road_names',10,'construction'],[plannedNames[2],'road_names',10,'proposed'],['road-names','road_names',10,'active']] as const){
       this.map.addLayer({id,type:'symbol',source:'transport','source-layer':layer,minzoom,
-        ...(layer!=='road_names'?{filter:['==',phase,state] as ExpressionSpecification}:{}),
+        filter:['==',phase,state],
         layout:{'symbol-placement':'line-center','text-field':businessLabel,'text-font':['Microsoft YaHei UI'],
           'text-size':id==='rail-line-names'?12:11,'text-max-angle':35,'text-padding':11,'text-offset':[0,-.4],
           'text-keep-upright':true,'symbol-sort-key':['coalesce',['get','rank'],3]},
@@ -505,9 +538,11 @@ export class MapController {
     return ['any',false,...filters]
   }
 
-  setFocusLine(renderIds:number[]=[],workspaceStations:number[]=[]){
+  setFocusLine(renderIds:number[]=[],workspaceStations:number[]=[],stations:FocusStation[]=[]){
     this.focusLines=renderIds
     this.workspaceFocusStations=workspaceStations
+    this.focusedStations=stations
+    this.updateFocusedStations()
     const belongs=this.stationFocus()
     const rank:ExpressionSpecification=['coalesce',['get','rank'],4]
     for(const id of [...lineLabels,'road-names',...stationLabels]){
@@ -677,9 +712,8 @@ export class MapController {
     this.satellite=enabled
     await this.ready
     if(!this.map.getLayer('satellite')&&this.satellite){
-      this.map.addSource('satellite',{type:'raster',tileSize:256,maxzoom:8,
-        tiles:['https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg'],
-        attribution:'NASA Earthdata GIBS · Blue Marble'})
+      this.map.addSource('satellite',{type:'raster',tileSize:256,maxzoom:14,
+        tiles:[satelliteTiles],attribution:satelliteCredit})
       const before=this.map.getStyle().layers.find(layer=>layer.id!=='background')?.id
       this.map.addLayer({id:'satellite',source:'satellite',type:'raster',paint:{'raster-opacity':.9}},before)
     }
@@ -815,6 +849,18 @@ export class MapController {
     }
     this.setZoomFilters(true)
     this.updateEdits()
+    this.updateFocusedStations()
+  }
+
+  private updateFocusedStations() {
+    const source=this.map.getSource(focusStationSource) as GeoJSONSource|undefined
+    const adjusted=new Map(this.visualState.flatMap(item=>item.station?[[item.station.render_id,item.value] as const]:[]))
+    const features=this.focusedStations.map((station):Feature<Point>=>{
+      const edit=adjusted.get(station.render_id)
+      return {type:'Feature',geometry:{type:'Point',coordinates:edit?.point??station.point},
+        properties:{rid:station.render_id,mode:station.mode,label:edit?.name||station.name,interchange:station.interchange}}
+    })
+    source?.setData({type:'FeatureCollection',features})
   }
 
   private updateEdits() {

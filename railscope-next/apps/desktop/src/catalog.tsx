@@ -114,7 +114,7 @@ export function Catalog({ pack, selected, onSelect, group, setGroup, view, visib
   visibility: Visibility; onLayer: (group: LayerGroup, value: boolean) => void; onPreset:(value:Partial<Visibility>)=>void
   workspaceChange: number
 }) {
-  const [tab, setTab] = useState<'catalog' | 'layers' | 'planned'>('catalog')
+  const [tab, setTab] = useState<'catalog' | 'layers'>('catalog')
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<Kind>()
   const [subtype, setSubtype] = useState('')
@@ -197,7 +197,6 @@ export function Catalog({ pack, selected, onSelect, group, setGroup, view, visib
     <div className="tabs">
       <button title={t("查找并定位线路、车站与设施。")} className={tab === 'catalog' ? 'active' : ''} onClick={() => setTab('catalog')}><Database size={15} />{t("目录")}</button>
       <button title={t("控制地图上的线、站名和设施显示。")} className={tab === 'layers' ? 'active' : ''} onClick={() => setTab('layers')}><Layers3 size={15} />{t("图层")}</button>
-      <button className={tab === 'planned' ? 'active' : ''} onClick={() => setTab('planned')}>{t("规划线路")}</button>
     </div>
     {tab === 'catalog' ? <>
       <div className="sidebar-heading">
@@ -252,9 +251,9 @@ export function Catalog({ pack, selected, onSelect, group, setGroup, view, visib
       </>}
       <div className="sidebar-base"><Database size={14} /> {pack ? t("{0} 个对象", Object.values(pack.counts).reduce((a, b) => a + b, 0).toLocaleString('zh-CN')) : t("等待安装离线数据")}</div>
     </> : <>
-      <div className="sidebar-heading"><span className="small-label">{t("地图显示")}</span><h1>{t(tab==='planned'?"规划线路":"交通图层")}</h1></div>
-      {tab==='layers'&&<LayerProfiles visibility={visibility} onPreset={onPreset}/>}
-      <LayerTree visibility={visibility} onLayer={onLayer} onPreset={onPreset} includeConstruction onlyPlanned={tab==='planned'}/>
+      <div className="sidebar-heading"><span className="small-label">{t("地图显示")}</span><h1>{t("交通图层")}</h1></div>
+      <LayerProfiles visibility={visibility} onPreset={onPreset}/>
+      <LayerTree visibility={visibility} onLayer={onLayer} onPreset={onPreset}/>
     </>}
   </aside>
 }

@@ -739,16 +739,15 @@ pub(crate) fn generate_with_stations(
             if labels.is_empty()
                 && !name.is_empty()
                 && matches!(status.as_str(), "construction" | "planned")
-                && layer != "road"
             {
                 labels.push(BusinessLabel {
                     id,
                     key: name.clone(),
                     text: name.clone(),
-                    layer: if layer == "rail" {
-                        "rail_names"
-                    } else {
-                        "metro_names"
+                    layer: match layer {
+                        "rail" => "rail_names",
+                        "road" => "road_names",
+                        _ => "metro_names",
                     },
                 });
             }
@@ -759,14 +758,10 @@ pub(crate) fn generate_with_stations(
                 {
                     continue;
                 }
-                let phase = if layer == "road" {
-                    "active"
-                } else {
-                    match status.as_str() {
-                        "construction" => "construction",
-                        "planned" => "proposed",
-                        _ => "active",
-                    }
+                let phase = match status.as_str() {
+                    "construction" => "construction",
+                    "planned" => "proposed",
+                    _ => "active",
                 };
                 let key = (label.layer, phase, label.key.clone());
                 if names.get(&key).is_none_or(|(_, rank, length, _)| {

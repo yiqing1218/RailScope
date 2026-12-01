@@ -201,11 +201,16 @@ export function App() {
       if(cancelled||!line)return
       const summaries=[line.entity,...(line.map_service_group??[])]
       if(!id&&!candidates.every(item=>summaries.some(line=>line.id===item.id)))return
-      const geometry=await api.geometry(active.snapshot,lead)
+      const lineIds=[...new Set(summaries.map(item=>item.id))]
+      const stations=line.workspace_stations??[]
+      const [geometry,focusStations]=await Promise.all([
+        api.geometry(active.snapshot,lead),
+        api.focusStations(active.snapshot,lineIds,stations.map(item=>item.id)),
+      ])
       if(cancelled)return
       const tint=line.workspace.value.color||line.entity.tags.colour
-      map.setFocusLine([...new Set(summaries.map(item=>item.render_id))],line.workspace_stations?.map(item=>item.render_id))
-      map.setOperationFocus(geometry?'line':undefined,geometry,[],{lineIds:summaries.map(item=>item.id),tint},!!geometry)
+      map.setFocusLine([...new Set(summaries.map(item=>item.render_id))],stations.map(item=>item.render_id),focusStations)
+      map.setOperationFocus(geometry?'line':undefined,geometry,[],{lineIds,tint},!!geometry)
     })().catch(error=>{if(!cancelled)setDetailError(String(error))})
     return ()=>{cancelled=true;map.setFocusLine();map.setOperationFocus(undefined,null,[])}
   },[mode,details,active])
@@ -468,7 +473,7 @@ export function App() {
                 <input name="zoom" required type="number" step="any" aria-label={t("跳转缩放")} placeholder="Z"/>
                 <button className="secondary compact">{t("定位")}</button>
               </form>
-              <label className="layer-control"><span>{t("卫星图 · NASA Blue Marble")}</span>
+              <label className="layer-control"><span>{t("卫星图 · Sentinel-2（10 米）")}</span>
                 <input type="checkbox" checked={satellite} onChange={event=>setSatellite(event.target.checked)}/></label>
               <button className="secondary compact" onClick={()=>{setSettingsSection('map');setSettingsOpen(true)}}>{t("地图与底图设置")}</button>
             </div>

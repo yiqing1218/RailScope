@@ -1,0 +1,32 @@
+{
+  "title": "京沪高铁",
+  "snapshots": [
+    "china-osm-202609-v3"
+  ],
+  "line_ids": [
+    "018e93ad-93a7-57f5-a251-a0469eeaf47a"
+  ],
+  "source": {
+    "reference": "https://www.zgjssw.gov.cn/yaowen/202411/t20241120_8427894.shtml",
+    "version": "2024-11-20",
+    "verification_status": "automatic_reference",
+    "confidence": 0.85
+  },
+  "events": [
+    {
+      "code": "construction",
+      "name": "北京南—上海虹桥全线开工",
+      "date": "2008-04-18",
+      "status": "construction",
+      "edge_ids": []
+    },
+    {
+      "code": "operating",
+      "name": "北京南—上海虹桥全线开通",
+      "date": "2011-06-30",
+      "status": "operating",
+      "edge_ids": []
+    }
+  ],
+  "whole_line": true
+}

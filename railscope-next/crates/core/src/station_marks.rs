@@ -238,6 +238,21 @@ impl Stations {
         output
     }
 
+    pub(crate) fn for_lines<'a>(
+        &'a self,
+        lines: &'a BTreeSet<u64>,
+        manual: &'a BTreeSet<u64>,
+    ) -> impl Iterator<Item = &'a Station> + 'a {
+        self.marks
+            .iter()
+            .enumerate()
+            .filter_map(move |(index, station)| {
+                let selected = !station.display.line_rids.is_disjoint(lines)
+                    || manual.iter().any(|id| self.owners.get(id) == Some(&index));
+                selected.then_some(station)
+            })
+    }
+
     pub(crate) fn display(&self, id: u64) -> Option<&Display> {
         self.owners
             .get(&id)

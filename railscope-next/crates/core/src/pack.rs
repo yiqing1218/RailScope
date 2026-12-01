@@ -235,6 +235,37 @@ impl Pack {
         Ok(serde_json::Value::Array(boundaries))
     }
 
+    pub fn focus_station_marks(
+        &self,
+        lines: &[String],
+        manual: &[String],
+    ) -> Result<serde_json::Value> {
+        use std::collections::BTreeSet;
+        ensure!(
+            lines.len() <= 65 && manual.len() <= 512,
+            "线路或车站关联数量超限"
+        );
+        let db = self.connection()?;
+        let mut query = db.prepare_cached(
+            "SELECT render_id FROM entity WHERE kind=?1 AND id IN (SELECT value FROM json_each(?2))"
+        )?;
+        let mut ids = |kind: &str, items: &[String]| -> Result<BTreeSet<u64>> {
+            Ok(query
+                .query_map(
+                    rusqlite::params![kind, serde_json::to_string(items)?],
+                    |row| Ok(row.get::<_, i64>(0)? as u64),
+                )?
+                .collect::<rusqlite::Result<_>>()?)
+        };
+        let lines = ids("line", lines)?;
+        let manual = ids("station", manual)?;
+        let stations = self.stations()?;
+        Ok(serde_json::Value::Array(stations.for_lines(&lines, &manual).map(|station| serde_json::json!({
+            "render_id": station.display.render_id, "name": station.display.name, "mode": station.display.mode,
+            "point": [station.point.x(), station.point.y()], "interchange": station.interchange,
+        })).collect()))
+    }
+
     pub fn export_station_labels(&self, bounds: [f64; 4]) -> Result<serde_json::Value> {
         ensure!(valid_bounds(bounds), "无效边界范围");
         let stations = self.stations()?;
@@ -330,7 +361,7 @@ impl Pack {
                 let style_version = match mode {
                     TileMode::Stations => "v3-station-line-memberships",
                     TileMode::Context => "v6-context",
-                    _ => "v10-rail-systems-and-future-lines",
+                    _ => "v11-road-lifecycles",
                 };
                 let cache_key = format!(
                     "{style_version}:{}:{z}/{x}/{y}",

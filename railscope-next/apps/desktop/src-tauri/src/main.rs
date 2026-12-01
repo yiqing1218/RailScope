@@ -414,6 +414,22 @@ async fn get_admin_boundary(
 }
 
 #[tauri::command]
+async fn get_focus_stations(
+    snapshot: String,
+    line_ids: Vec<String>,
+    station_ids: Vec<String>,
+    engine: Core<'_>,
+) -> AppResult<Value> {
+    let engine = Arc::clone(engine.inner());
+    background(move || {
+        engine
+            .for_snapshot(&snapshot)?
+            .focus_station_marks(&line_ids, &station_ids)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn get_export_station_labels(
     snapshot: String,
     bounds: [f64; 4],
@@ -738,6 +754,7 @@ fn main() {
             get_line_history,
             get_admin_boundary,
             get_export_station_labels,
+            get_focus_stations,
             get_osm_source,
             update_workspace,
             replay_workspace,

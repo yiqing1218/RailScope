@@ -7,19 +7,18 @@ export const layerGroups = [
     ['villages','乡镇与村庄名'],['localNames','普通道路名'],['localPoi','普通兴趣点名'],
   ]},
   {name:'国家铁路', items:[
-    ['rail','国铁与普通铁路轨道'],['railConstruction','在建线路'],['railNames','铁路线路名称'],['station','国铁车站圆圈'],['railStationNames','国铁车站名称'],
+    ['rail','国铁与普通铁路轨道'],['railConstruction','在建线路'],['railPlanned','规划线路'],['railNames','铁路线路名称'],['station','国铁车站圆圈'],['railStationNames','国铁车站名称'],
     ['railServiceTracks','铁路站线、车场线与渡线'],['facility','国铁站台、站房与站区'],['technical','线路所、运营场站与道岔'],['signals','信号设备'],['relics','废弃与拆除轨道'],
   ]},
   {name:'城市轨道交通', items:[
-    ['metro','城市轨道线路'],['metroConstruction','在建线路'],['metroNames','运营线路名称'],['metroStations','城轨车站圆圈'],
+    ['metro','城市轨道线路'],['metroConstruction','在建线路'],['metroPlanned','规划线路'],['metroNames','运营线路名称'],['metroStations','城轨车站圆圈'],
     ['metroStationNames','城轨车站名称'],['interchanges','突出显示换乘站'],['metroFacilities','城轨出入口、站台、站房与站区'],['metroTechnical','城轨技术设施'],['metroServiceTracks','城轨车辆段与辅助股道'],
   ]},
   {name:'地方铁路及待分类', items:[
-    ['localRail','地方、工矿与专用轨道'],['localFacilities','地方铁路设施'],['unknownFacilities','归属待核验设施'],
+    ['localRail','地方、工矿与专用轨道'],['localConstruction','在建线路'],['localPlanned','规划线路'],['localFacilities','地方铁路设施'],['unknownFacilities','归属待核验设施'],
   ]},
-  {name:'规划线路', items:[['railPlanned','铁路规划'],['metroPlanned','城轨规划']]},
   {name:'高速公路', items:[
-    ['road','高速公路线路'],['roadNames','公路编号与名称'],['roadSites','服务区与交通设施'],
+    ['road','高速公路线路'],['roadConstruction','在建线路'],['roadPlanned','规划线路'],['roadNames','公路编号与名称'],['roadSites','服务区与交通设施'],
   ]},
   {name:'运行图层', items:[
     ['route','所选车次走行路径'],['corridor','共享通道'],['railTrains','国铁列车'],['metroTrains','城轨列车'],
@@ -32,7 +31,7 @@ export const layerGroups = [
 export type LayerGroup = typeof layerGroups[number]['items'][number][0]
 export type Visibility = Record<LayerGroup,boolean>
 const keys = layerGroups.flatMap(group=>group.items.map(([key])=>key))
-const futureLayers:LayerGroup[] = ['railConstruction','metroConstruction','railPlanned','metroPlanned']
+const futureLayers:LayerGroup[] = keys.filter(key=>key.endsWith('Construction')||key.endsWith('Planned'))
 const optional:LayerGroup[] = [...futureLayers,'villages','localNames','localPoi','signals','relics','metroTechnical']
 export const defaultLayers = Object.fromEntries(keys.map(key=>[key,!optional.includes(key)])) as Visibility
 export const presetDefaults = Object.fromEntries(keys.filter(key=>!futureLayers.includes(key)).map(key=>[key,defaultLayers[key]])) as Partial<Visibility>
@@ -51,12 +50,12 @@ export function LayerPreset({onPreset}:{onPreset:(value:Partial<Visibility>)=>vo
     }}><option value="">{t("选择预设")}</option>{Object.keys(presets).map(key=><option key={key} value={key}>{t(key)}</option>)}</select></label>
 }
 
-export function LayerTree({visibility,onLayer,onPreset,includeConstruction=false,onlyPlanned=false}:{
-  visibility:Visibility;onLayer:(key:LayerGroup,value:boolean)=>void;onPreset:(value:Partial<Visibility>)=>void;includeConstruction?:boolean;onlyPlanned?:boolean
+export function LayerTree({visibility,onLayer,onPreset}:{
+  visibility:Visibility;onLayer:(key:LayerGroup,value:boolean)=>void;onPreset:(value:Partial<Visibility>)=>void
 }){
   return <div className="layer-controls">
-    {layerGroups.filter(group=>!onlyPlanned||group.name==='规划线路').map((group,index)=><LayerSection key={group.name} name={group.name}
-      items={group.items.filter(([key])=>includeConstruction||!key.endsWith('Construction'))} visibility={visibility}
+    {layerGroups.map((group,index)=><LayerSection key={group.name} name={group.name}
+      items={group.items} visibility={visibility}
       onLayer={onLayer} onPreset={onPreset} initiallyOpen={index<3}/>)}
   </div>
 }

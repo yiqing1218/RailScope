@@ -46,6 +46,25 @@ fn real_map_lines_and_boundary_history_use_snapshot_ids() -> Result<()> {
             .any(|mark| mark["mode"] == "rail")
     );
 
+    let jinghu = "018e93ad-93a7-57f5-a251-a0469eeaf47a";
+    let history = line_history::read(
+        &db,
+        &national.manifest.snapshot,
+        jinghu,
+        Override::default(),
+    )?;
+    assert_eq!(history["events"][0]["date"], "2008-04-18");
+    assert_eq!(history["events"][1]["date"], "2011-06-30");
+    assert!(history["edges"].as_object().unwrap().len() > 1000);
+    let marks = national.focus_station_marks(&[jinghu.to_owned()], &[])?;
+    assert!(
+        marks
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|mark| mark["name"] == "北京南")
+    );
+
     let shanghai = Pack::open(&packs.join("shanghai-osm-202609-v4"))?;
     let db = shanghai.connection()?;
     let line = "e3c340f6-6f02-56dd-8229-cdad35f17efe";
@@ -69,5 +88,61 @@ fn real_map_lines_and_boundary_history_use_snapshot_ids() -> Result<()> {
             .values()
             .all(|value: &Value| value["type"] == "LineString")
     );
+    let line = "7d0ac3c7-b38a-5428-9515-7afb3f89bce0";
+    let history = line_history::read(&db, &shanghai.manifest.snapshot, line, Override::default())?;
+    assert_eq!(history["events"][0]["date"], "2000-12-26");
+    assert_eq!(history["events"][1]["date"], "2006-12-18");
+    let left = history["events"][0]["edge_ids"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .as_str()
+        .unwrap();
+    let right = history["events"][1]["edge_ids"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .as_str()
+        .unwrap();
+    assert!(left.contains('@') && right.contains('@'));
+    assert_eq!(
+        history["edges"][left]["coordinates"]
+            .as_array()
+            .unwrap()
+            .last(),
+        history["edges"][right]["coordinates"]
+            .as_array()
+            .unwrap()
+            .first()
+    );
+
+    let lines = line_display::service_group(&db, line)?
+        .into_iter()
+        .map(|item| item.id)
+        .collect::<Vec<_>>();
+    let marks = shanghai.focus_station_marks(&lines, &[])?;
+    let marks = marks.as_array().unwrap();
+    assert!(marks.len() >= 29);
+    for name in ["上海南站", "江湾镇", "江杨北路"] {
+        assert!(
+            marks
+                .iter()
+                .any(|mark| mark["name"] == name && mark["mode"] == "metro"),
+            "{name}"
+        );
+    }
+    for line in [
+        "a840959e-97d3-55c2-8aed-ecf47bc6062d",
+        "2325b1c6-40d9-5b08-83b7-6aa8a26e4268",
+    ] {
+        let history =
+            line_history::read(&db, &shanghai.manifest.snapshot, line, Override::default())?;
+        assert_eq!(history["events"].as_array().unwrap().len(), 4);
+        assert_eq!(history["events"][2]["status"], "construction");
+        assert_eq!(history["events"][3]["date"], "2018-12-30");
+        assert_eq!(history["missing_edges"].as_array().unwrap().len(), 0);
+    }
     Ok(())
 }

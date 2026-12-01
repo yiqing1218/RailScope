@@ -16,6 +16,21 @@ from shapely import from_wkb
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipelines"))
 from build_pack import build, checksum
 from enrich_pack import enrich
+from osm_source import describe
+
+class RoadLifecycleTest(unittest.TestCase):
+    def test_motorway_lifecycle_uses_the_explicit_road_subtype(self):
+        for tags, expected in [
+            ({"highway": "motorway"}, ("road", "motorway", "operating")),
+            ({"highway": "construction", "construction": "motorway"}, ("road", "motorway", "construction")),
+            ({"highway": "proposed", "proposed": "motorway_link"}, ("road", "motorway_link", "planned")),
+            ({"proposed:highway": "motorway"}, ("road", "motorway", "planned")),
+            ({"highway": "proposed", "proposed": "primary"}, None),
+            ({"highway": "motorway", "construction:highway": "motorway", "proposed:highway": "motorway"}, None),
+        ]:
+            with self.subTest(tags=tags):
+                self.assertEqual(describe(tags), expected)
+
 
 OSM = """<osm version="0.6" generator="fixture">
   <node id="1" lat="31.20" lon="121.40" version="1"/>

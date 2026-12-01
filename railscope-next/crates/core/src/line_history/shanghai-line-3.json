@@ -1,0 +1,94 @@
+{
+  "title": "上海地铁3号线",
+  "snapshots": [
+    "shanghai-osm-202609-v4",
+    "china-osm-202609-v3"
+  ],
+  "line_ids": [
+    "7d0ac3c7-b38a-5428-9515-7afb3f89bce0",
+    "907efc75-237a-57da-b096-615e6ed18354"
+  ],
+  "source": {
+    "reference": "https://www.shanghai.gov.cn/nw45144/20200916/0001-45144_61313.html",
+    "version": "2019-08-02",
+    "verification_status": "automatic_reference",
+    "confidence": 0.85
+  },
+  "events": [
+    {
+      "code": "initial",
+      "name": "上海南站—江湾镇开通",
+      "date": "2000-12-26",
+      "status": "operating",
+      "edge_ids": [
+        "707a8a76-4475-5f87-8f76-854cdebe515a",
+        "575a7b6b-a17f-54a0-ad3a-92a6b2d24eac",
+        "5978af4a-be1a-585c-b034-23da617b536d",
+        "b51e24c7-bf4b-5282-81be-232e10083815",
+        "f725899a-bb74-55ab-bf08-5049dd5ac653",
+        "04342e66-fd98-5011-ac64-a5e391b19761",
+        "41bb21f3-b287-5723-bce0-7ec9b334ebae",
+        "03c08bed-875d-5442-ba1e-5ee280778737",
+        "854990be-50f1-5f90-8252-2802af0cc5ab",
+        "f5bfb712-3196-51a2-874d-61d25ce402f4",
+        "d4302d37-2245-5ce5-94bc-ea19d7680bfb",
+        "317bf2ea-894d-5a49-a57e-2f0fee19ae43",
+        "34cc1df5-4487-5b0d-b2fa-ecee690e54f3",
+        "8a024de3-b161-54a8-8101-36f94e3fb913",
+        "4da726fd-8f71-515b-ba75-2dcb8419d2cb",
+        "d3ce7f8a-fc75-5761-a383-a0c54b11ae98",
+        "db7c2f3d-133b-51fa-ae2e-6d1accfa93dc",
+        "47d18456-b1fd-59ad-abd1-1083e3ce4990",
+        "236c0d69-55ad-56d8-a707-0a666aad1cc1"
+      ],
+      "partial_edges": [
+        {
+          "edge_id": "603d24d4-2e27-5e02-9ef1-5904086e882a",
+          "start": 0,
+          "end": 0.4645687
+        }
+      ]
+    },
+    {
+      "code": "north",
+      "name": "江湾镇—江杨北路北延伸开通",
+      "date": "2006-12-18",
+      "status": "operating",
+      "edge_ids": [
+        "fdf2f830-c262-5cfd-af34-d2f116e2b3d1",
+        "73b76e98-0fdc-50d6-a024-feae09c57116",
+        "b99385b6-144d-5e05-a382-6b1825874ce1",
+        "adea120a-bc55-5099-8449-9e7f0b396096",
+        "2e236bc2-08c1-5a3e-8a35-72d1d944308b",
+        "6ad8ad23-60dd-582b-9b2f-add383aee6b3",
+        "2b627956-33b2-53eb-aeeb-bf378ac359e4",
+        "eb4dbdd7-5ab1-5590-92a6-d33389e384d0",
+        "3bf4e174-8e5f-5fbb-9661-18c840712a32",
+        "cb8205c0-c56e-52ba-accc-49bd29e0ca58",
+        "b02dc559-1db6-5270-ace0-4ecb77baa889",
+        "43fc3282-78a2-5fd8-b9ed-232d1c04087d",
+        "038e10ef-024f-533d-80b9-66979bd624f8",
+        "de32df6c-b559-5846-a4e4-3f2403a47fbc",
+        "eb21d2f4-2786-511a-adc4-f83b2636d061",
+        "90778044-5e4e-58e5-b521-8f57a69f03cc",
+        "d9f53e42-a092-5dd2-8363-68b3fc42388d",
+        "edd00547-5bf2-5a44-9fbc-853d3007c317",
+        "2674294d-d478-5cb7-9d90-39e9264b1356",
+        "b6ade5e1-9c05-58df-8aef-3a34064c2840"
+      ],
+      "source": {
+        "reference": "https://www.alstom.com/cn/press-releases-news/2006/12/The-northern-extension-of-Shanghai-Line-3-launched-today-expected-to-ease-the-crowd-on-Line-1-20061218",
+        "version": "2006-12-18",
+        "verification_status": "automatic_reference",
+        "confidence": 0.85
+      },
+      "partial_edges": [
+        {
+          "edge_id": "603d24d4-2e27-5e02-9ef1-5904086e882a",
+          "start": 0.4645687,
+          "end": 1
+        }
+      ]
+    }
+  ]
+}

@@ -2,6 +2,7 @@ import type { FeatureCollection, MultiPolygon, Polygon, Position } from 'geojson
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type AdminBoundary, type Bounds, type LineHistory, type MapStationLabel, type Pack } from './api'
 import { t } from './i18n'
+import { satelliteCredit } from './satellite'
 import type { MapController } from './map'
 import type { Visibility } from './layers'
 
@@ -117,7 +118,7 @@ async function exportBoundary(map:MapController, polygons:Polygons,title:string,
       const height=Math.min(source.height-y0,Math.ceil(crop[3]*ratio)-y0+4)
       if(width<=0||height<=0)throw new Error(t("边界未进入地图范围"))
       const pad=30, top=70
-      const {canvas,ctx}=canvas2d(Math.max(460,width+pad*2),height+top+72)
+      const {canvas,ctx}=canvas2d(Math.max(460,width+pad*2),height+top+(satellite?88:72))
       const {canvas:layer,ctx:mapContext}=canvas2d(width,height)
       const {canvas:mask,ctx:maskContext}=canvas2d(width,height)
       const paths=projected.map(rings=>{
@@ -160,8 +161,8 @@ async function exportBoundary(map:MapController, polygons:Polygons,title:string,
       drawScale(ctx,map,pad,canvas.height-40,ratio)
       const legend = [
         {name:t("运营"),color:'#b95843',on:visibility.rail||visibility.metro||visibility.localRail},
-        {name:t("在建"),color:'#b77822',on:visibility.railConstruction||visibility.metroConstruction},
-        {name:t("规划"),color:'#8a68b3',on:visibility.railPlanned||visibility.metroPlanned},
+        {name:t("在建"),color:'#b77822',on:visibility.railConstruction||visibility.metroConstruction||visibility.localConstruction||visibility.roadConstruction},
+        {name:t("规划"),color:'#8a68b3',on:visibility.railPlanned||visibility.metroPlanned||visibility.localPlanned||visibility.roadPlanned},
       ].filter(item=>item.on)
       ctx.font='13px Microsoft YaHei UI'
       let legendX=canvas.width-pad
@@ -172,7 +173,8 @@ async function exportBoundary(map:MapController, polygons:Polygons,title:string,
       }
       ctx.fillStyle='#192c43'
       ctx.font='12px Microsoft YaHei UI'
-      ctx.fillText(`${pack.snapshot} · © OpenStreetMap contributors · ODbL${pack.basemap?' · Natural Earth':''}${satellite?' · NASA Earthdata GIBS':''}`,pad,canvas.height-15,canvas.width-pad*2)
+      ctx.fillText(`${pack.snapshot} · © OpenStreetMap contributors · ODbL${pack.basemap?' · Natural Earth':''}`,pad,canvas.height-(satellite?30:15),canvas.width-pad*2)
+      if(satellite)ctx.fillText(satelliteCredit,pad,canvas.height-13,canvas.width-pad*2)
       output=canvas
     })
     if(!output)throw new Error(t("未生成导出图"))
@@ -290,10 +292,13 @@ async function recordHistory(map:MapController,history:LineHistory,satellite:boo
         ctx.fillText(history.name,18,32,canvas.width-36)
         ctx.font='16px Microsoft YaHei UI'
         ctx.fillText(`${event.date} · ${event.name}`,18,59,canvas.width-36)
-        ctx.fillStyle='#172b40';ctx.fillRect(0,canvas.height-26,canvas.width,26)
+        const footerHeight=satellite?42:26
+        ctx.fillStyle='#172b40';ctx.fillRect(0,canvas.height-footerHeight,canvas.width,footerHeight)
         ctx.fillStyle='#fff';ctx.font='11px Microsoft YaHei UI'
-        const credit=history.source?`${history.source.reference} · ${history.source.version} · `:''
-        ctx.fillText(`${credit}${history.snapshot} · © OpenStreetMap contributors${satellite?' · NASA Earthdata GIBS':''}`,12,canvas.height-9,canvas.width-24)
+        const provenance=event.source??history.source
+        const credit=provenance?`${provenance.reference} · ${provenance.version} · `:''
+        ctx.fillText(`${credit}${history.snapshot} · © OpenStreetMap contributors`,12,canvas.height-(satellite?25:9),canvas.width-24)
+        if(satellite)ctx.fillText(satelliteCredit,12,canvas.height-9,canvas.width-24)
         track.requestFrame()
       },signal)
       await new Promise<void>((resolve,reject)=>{
@@ -327,6 +332,7 @@ export function HistoryPanel({map,snapshot,lineId,satellite}:{map?:MapController
   const recorder=useRef<AbortController|null>(null)
   const max=(history?.events.length??1)-1
   const event=history?.events[step]
+  const provenance=event?.source??history?.source
   const data=useMemo(()=>history&&event?historyFrame(history,event.date):null,[history,event])
   useEffect(()=>{
     let disposed=false
@@ -379,7 +385,7 @@ export function HistoryPanel({map,snapshot,lineId,satellite}:{map?:MapController
           </button>
           <button className="secondary compact" disabled={recording||!map||!data?.features.length} onClick={record}>{recording?t("正在录制…"):t("导出 WebM")}</button>
         </div>
-        {history.source&&<small>{t("来源")} · {history.source.reference} · {history.source.version} · {t(history.source.verification_status==='automatic_reference'?'自动参考':history.source.verification_status)}</small>}
+        {provenance&&<small>{t("来源")} · {provenance.reference} · {provenance.version} · {t(provenance.verification_status==='automatic_reference'?'自动参考':provenance.verification_status)}</small>}
         {!!history.missing_edges.length&&<small role="status">{t("{0} 个区段引用在当前快照中缺失",history.missing_edges.length)}</small>}
       </>}
       {error&&<small role="alert" className="error-text">{error}</small>}

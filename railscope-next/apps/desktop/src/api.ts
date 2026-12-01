@@ -83,9 +83,10 @@ type LineEditRequest = {action: 'list' | 'undo' | 'redo'} |
   {action: 'members'; id: string; offset: number}
 
 export type MapStationLabel = {name:string;mode:'rail'|'metro';point:[number,number]}
+export type FocusStation = MapStationLabel & {render_id:number;interchange:boolean}
 export type Boundary = Feature<Polygon|MultiPolygon>
 export type AdminBoundary = {id:number;name:string;level:string}
-export type HistoryEvent = {code:string;name:string;date:string;status:string;edge_ids:string[]}
+export type HistoryEvent = {code:string;name:string;date:string;status:string;edge_ids:string[];source?:ImportSource}
 export type LineHistory = {name:string;snapshot:string;source?:ImportSource|null;events:HistoryEvent[];
   edges:Record<string,Geometry>;missing_edges:string[]}
 
@@ -100,6 +101,7 @@ export const api = {
   lineHistory: (snapshot:string,id:string)=>invoke<LineHistory|null>('get_line_history',{snapshot,id}),
   boundaryList: (snapshot:string,region:string)=>invoke<AdminBoundary[]|null>('get_admin_boundary',{snapshot,region,id:null}),
   boundary: (snapshot:string,id:number)=>invoke<Boundary>('get_admin_boundary',{snapshot,region:'',id}),
+  focusStations: (snapshot:string,lineIds:string[],stationIds:string[])=>invoke<FocusStation[]>('get_focus_stations',{snapshot,lineIds,stationIds}),
   exportStationLabels: (snapshot:string,bounds:Bounds)=>invoke<MapStationLabel[]>('get_export_station_labels',{snapshot,bounds}),
   rawSource:(snapshot:string,reference:string,offset=0)=>invoke<RawSource>('get_osm_source',{snapshot,reference,offset}),
   importMetadata: (snapshot:string,content:string,preview:boolean)=>

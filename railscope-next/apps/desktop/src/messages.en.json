@@ -965,7 +965,7 @@
   "地方铁路及专用设施": "Local and private railway",
   "归属待核验": "Unverified affiliation",
   "自动参考 · 同名及同编号": "Automatic reference · matching name and code",
-  "卫星图 · NASA Blue Marble": "Satellite · NASA Blue Marble",
+  "卫星图 · Sentinel-2（10 米）": "Satellite · Sentinel-2 (10 m)",
   "边界须使用闭合的 WGS84 GeoJSON 多边形": "Use closed WGS84 GeoJSON polygons for the boundary",
   "可用的地图范围为空": "The map extent is empty",
   "地图渲染超时，请检查底图连接或缩小范围": "Map rendering timed out. Check the basemap connection or use a smaller area.",

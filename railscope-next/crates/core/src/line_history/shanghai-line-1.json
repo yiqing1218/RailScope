@@ -1,4 +1,15 @@
 {
+  "title": "上海地铁1号线",
+  "snapshots": [
+    "shanghai-osm-202609-v4",
+    "china-osm-202609-v3"
+  ],
+  "line_ids": [
+    "0d28e39d-a311-5e85-b03e-5e603acbb774",
+    "408e1caa-58f5-5cc5-b0b5-48d0633616df",
+    "ac200889-1ad7-5bd3-834c-78cf69253edc",
+    "e3c340f6-6f02-56dd-8229-cdad35f17efe"
+  ],
   "source": {
     "reference": "https://www.shlgbj.gov.cn/view/6181",
     "version": "2020-08-11",

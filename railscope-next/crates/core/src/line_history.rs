@@ -12,6 +12,17 @@ struct Event {
     date: String,
     status: String,
     edge_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source: Option<Source>,
+    #[serde(default, skip_serializing)]
+    partial_edges: Vec<PartialEdge>,
+}
+
+#[derive(Deserialize)]
+struct PartialEdge {
+    edge_id: String,
+    start: f64,
+    end: f64,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -20,12 +31,91 @@ struct History {
     events: Vec<Event>,
 }
 
-const SHANGHAI_LINE_1: [&str; 4] = [
-    "ac200889-1ad7-5bd3-834c-78cf69253edc",
-    "e3c340f6-6f02-56dd-8229-cdad35f17efe",
-    "0d28e39d-a311-5e85-b03e-5e603acbb774",
-    "408e1caa-58f5-5cc5-b0b5-48d0633616df",
+#[derive(Deserialize)]
+struct Seed {
+    title: String,
+    snapshots: Vec<String>,
+    line_ids: Vec<String>,
+    #[serde(default)]
+    whole_line: bool,
+    #[serde(flatten)]
+    history: History,
+}
+
+const BUILT_IN: &[&str] = &[
+    include_str!("line_history/shanghai-line-1.json"),
+    include_str!("line_history/shanghai-line-3.json"),
+    include_str!("line_history/shanghai-line-5.json"),
+    include_str!("line_history/jinghu-high-speed.json"),
 ];
+
+fn built_in(db: &Connection, snapshot: &str, line_id: &str) -> Result<Option<Seed>> {
+    for json in BUILT_IN {
+        let mut seed: Seed = serde_json::from_str(json)?;
+        if !seed.snapshots.iter().any(|id| id == snapshot)
+            || !seed.line_ids.iter().any(|id| id == line_id)
+        {
+            continue;
+        }
+        if seed.whole_line {
+            let mut query = db.prepare_cached(
+                "SELECT DISTINCT e.id FROM line_member m JOIN entity e ON e.id=m.member_id
+                 JOIN edge ON edge.id=e.id JOIN source_object s ON s.ref=e.source_ref
+                 WHERE m.line_id=? AND e.kind='rail' AND e.status='operating'
+                 AND COALESCE(json_extract(s.tags,'$.service'),'')='' ORDER BY e.id",
+            )?;
+            let edges = query
+                .query_map([line_id], |row| row.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            ensure!(!edges.is_empty(), "当前快照没有可显示的线路历史区段");
+            for event in &mut seed.history.events {
+                event.edge_ids.clone_from(&edges);
+            }
+        }
+        return Ok(Some(seed));
+    }
+    Ok(None)
+}
+
+/// Clip only the displayed alignment where the published phase boundary is
+/// inside a physical edge. The canonical edge remains whole.
+fn clip_line(geometry: Value, start: f64, end: f64) -> Result<Value> {
+    ensure!(
+        start >= 0.0 && start < end && end <= 1.0 && geometry["type"] == "LineString",
+        "线路历史区段裁切引用无效"
+    );
+    let points: Vec<[f64; 2]> = serde_json::from_value(geometry["coordinates"].clone())?;
+    let lengths = points
+        .windows(2)
+        .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
+        .collect::<Vec<_>>();
+    let total = lengths.iter().sum::<f64>();
+    ensure!(total.is_finite() && total > 0., "线路历史区段几何为空");
+    let mut result = Vec::new();
+    let mut offset = 0.;
+    for (pair, length) in points.windows(2).zip(lengths) {
+        if length == 0. {
+            continue;
+        }
+        let a = (start * total - offset).clamp(0., length) / length;
+        let b = (end * total - offset).clamp(0., length) / length;
+        if a < b {
+            let point = |ratio: f64| {
+                [
+                    pair[0][0] + (pair[1][0] - pair[0][0]) * ratio,
+                    pair[0][1] + (pair[1][1] - pair[0][1]) * ratio,
+                ]
+            };
+            if result.is_empty() {
+                result.push(point(a));
+            }
+            result.push(point(b));
+        }
+        offset += length;
+    }
+    ensure!(result.len() >= 2, "线路历史区段无法显示");
+    Ok(serde_json::json!({"type":"LineString","coordinates":result}))
+}
 
 /// Date and lifecycle are attached to stable edges independently of service
 /// timetables. One edge may change state as successive events take effect.
@@ -61,6 +151,8 @@ pub fn read(db: &Connection, snapshot: &str, line_id: &str, value: Override) -> 
                     date,
                     status: "operating".into(),
                     edge_ids: section.edge_ids.clone(),
+                    source: None,
+                    partial_edges: Vec::new(),
                 });
             }
             for event in section.events {
@@ -70,14 +162,14 @@ pub fn read(db: &Connection, snapshot: &str, line_id: &str, value: Override) -> 
                     date: event.date,
                     status: event.status,
                     edge_ids: section.edge_ids.clone(),
+                    source: None,
+                    partial_edges: Vec::new(),
                 });
             }
         }
-    } else if matches!(snapshot, "shanghai-osm-202609-v4" | "china-osm-202609-v3")
-        && SHANGHAI_LINE_1.contains(&line_id)
-    {
-        history = serde_json::from_str(include_str!("line_history/shanghai-line-1.json"))?;
-        display_name = "上海地铁1号线".into();
+    } else if let Some(seed) = built_in(db, snapshot, line_id)? {
+        history = seed.history;
+        display_name = seed.title;
     }
     if history.events.is_empty() {
         return Ok(Value::Null);
@@ -94,12 +186,31 @@ pub fn read(db: &Connection, snapshot: &str, line_id: &str, value: Override) -> 
             if let Some(geometry) = catalog::geometry(db, id)? {
                 bytes += geometry.to_string().len();
                 ensure!(bytes <= 16 * 1024 * 1024, "线路历史几何超过 16 MiB");
-                edges.insert(id, geometry);
+                edges.insert(id.clone(), geometry);
             } else {
-                missing.push(id);
+                missing.push(id.clone());
             }
         }
     }
+    for event in &mut history.events {
+        for partial in &event.partial_edges {
+            let Some(geometry) = catalog::geometry(db, &partial.edge_id)? else {
+                missing.push(partial.edge_id.clone());
+                continue;
+            };
+            let key = format!(
+                "{}@{:.8}-{:.8}",
+                partial.edge_id, partial.start, partial.end
+            );
+            let geometry = clip_line(geometry, partial.start, partial.end)?;
+            bytes += geometry.to_string().len();
+            ensure!(bytes <= 16 * 1024 * 1024, "线路历史几何超过 16 MiB");
+            edges.insert(key.clone(), geometry);
+            event.edge_ids.push(key);
+        }
+    }
+    missing.sort_unstable();
+    missing.dedup();
     Ok(serde_json::json!({
         "name": display_name,
         "snapshot": snapshot, "source": history.source,
