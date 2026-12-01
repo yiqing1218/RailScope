@@ -280,7 +280,6 @@ pub fn visuals(db: &Connection, pack: &Pack, after: Option<&str>) -> Result<Vec<
     let mut base = canonical.prepare("SELECT render_id,kind,class FROM entity WHERE id=?")?;
     let mut rows = modified.query(params![pack.manifest.snapshot, after])?;
     let mut output = Vec::new();
-    let stations = pack.stations()?;
     while let Some(row) = rows.next()? {
         let id: String = row.get(0)?;
         let text: String = row.get(1)?;
@@ -288,10 +287,15 @@ pub fn visuals(db: &Connection, pack: &Pack, after: Option<&str>) -> Result<Vec<
             .query_row([&id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
             .optional()?;
         if let Some((render_id, kind, class)) = info {
+            let station = if kind == "station" {
+                pack.stations()?.display(render_id as u64).cloned()
+            } else {
+                None
+            };
             output.push(Visual {
                 id,
                 render_id,
-                station: stations.display(render_id as u64).cloned(),
+                station,
                 kind,
                 class,
                 value: serde_json::from_str(&text)?,

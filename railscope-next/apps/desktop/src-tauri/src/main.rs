@@ -23,7 +23,10 @@ type AppResult<T> = std::result::Result<T, String>;
 type Core<'a> = State<'a, Arc<Engine>>;
 #[derive(Default)]
 struct Routes(Mutex<HashMap<String, Arc<AtomicBool>>>);
-struct TileWorkers(Arc<Semaphore>);
+struct TileWorkers {
+    detail: Arc<Semaphore>,
+    preview: Arc<Semaphore>,
+}
 struct OpsClock(Mutex<rail_ops::Clock>);
 #[derive(Default)]
 struct InstallJobs(Mutex<HashMap<String, Arc<InstallProgress>>>);
@@ -689,14 +692,16 @@ fn main() {
             app.manage(OpsClock(Mutex::new(rail_ops::Clock::default())));
             app.manage(Arc::new(InstallJobs::default()));
             app.manage(Arc::new(ExchangeJobs::default()));
-            app.manage(TileWorkers(Arc::new(Semaphore::new(4))));
+            app.manage(TileWorkers {
+                detail: Arc::new(Semaphore::new(4)),
+                preview: Arc::new(Semaphore::new(2)),
+            });
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol(
             "railscope-tile",
             |context, request, responder| {
                 let engine = Arc::clone(context.app_handle().state::<Arc<Engine>>().inner());
-                let limiter = context.app_handle().state::<TileWorkers>().0.clone();
                 let origin = request
                     .headers()
                     .get(http::header::ORIGIN)
@@ -708,6 +713,13 @@ fn main() {
                     "" | "http://tauri.localhost" | "tauri://localhost"
                 ) || (cfg!(debug_assertions) && origin == "http://127.0.0.1:1420");
                 let path = request.uri().path().to_owned();
+                let workers = context.app_handle().state::<TileWorkers>();
+                let limiter = if path.ends_with("/context") || path.ends_with("/archive") {
+                    // Keep the geographic preview responsive during cold source-geometry requests.
+                    workers.preview.clone()
+                } else {
+                    workers.detail.clone()
+                };
                 let method = request.method().clone();
                 tauri::async_runtime::spawn(async move {
                     let mut response = http::Response::builder()

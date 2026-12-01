@@ -40,6 +40,8 @@ const basemapLayer='online-basemap'
 const contextGeography=['base-green','base-water','base-water-line','base-road']
 const contextCities=['city-core','place-labels']
 const contextIds=[...contextGeography,'base-admin',...contextCities].map(id=>`context-${id}`)
+const detailBaseZoom=9
+const regionalPreviewLimit=12
 const baseLayers=['land','base-green','base-water','base-water-line','base-buildings','base-admin','base-road','city-core','place-labels','minor-places','local-road-names',...contextIds]
 const labelLayers = [...lineLabels,'road-names',...stationLabels,'facility-labels','poi-labels','business-badges','technical-badges','city-core','place-labels','minor-places','local-road-names']
 const trainKinds=['rail','metro'] as const
@@ -101,6 +103,7 @@ export class MapController {
   private imageryOverlay:ImageryOverlay='clean'
   private loadedProvider?:MapTheme
   private basemapFailed=false
+  private contextMaxZoom?:number
   private history=false
   private trackViews: TrackViews = defaultTrackViews
   private filterZoom = -1
@@ -154,6 +157,7 @@ export class MapController {
       })))
     })
     this.map.on('zoom', () => this.setZoomFilters())
+    this.map.on('render', () => this.updateBasePreview())
     this.map.addControl(new maplibre.AttributionControl({ compact: true }), 'bottom-right')
     this.map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right')
     this.map.addControl(new maplibre.ScaleControl({ unit: 'metric' }), 'bottom-left')
@@ -253,6 +257,7 @@ export class MapController {
     for (const id of ['transport', 'base', 'context', stationSource]) {
       if (this.map.getSource(id)) this.map.removeSource(id)
     }
+    this.contextMaxZoom=undefined
     const tiles = [tileTemplate(pack.snapshot, overview)]
     if (pack.basemap) {
       this.map.addSource('base', {
@@ -274,9 +279,10 @@ export class MapController {
         type:'vector', tiles:[`${tileTemplate(pack.snapshot)}/context`], minzoom:3, maxzoom:8,
         attribution:'© OpenStreetMap contributors · ODbL 1.0',
       })
-      this.addBaseLayers('context',3,overview?22:9)
+      this.contextMaxZoom=overview?22:detailBaseZoom
+      this.addBaseLayers('context',3,this.contextMaxZoom)
     }
-    this.addBaseLayers('transport',pack.source_schema>=3?9:0)
+    this.addBaseLayers('transport',pack.source_schema>=3?detailBaseZoom:0)
     const road = {type:'line',source:'transport','source-layer':'road',layout:{'line-cap':'round','line-join':'round'}} as const
     for (const [id,phase,dash,opacity] of [['road-construction','construction',[4,3],.82],['road-proposed','planned',[1,3],.68]] as const) {
       this.map.addLayer({...road,id,filter:['==',['get','status'],phase],paint:{
@@ -591,6 +597,17 @@ export class MapController {
     this.refreshVisibility()
   }
 
+  private updateBasePreview() {
+    if(this.contextMaxZoom===undefined||this.contextMaxZoom===22)return
+    const zoom=this.map.getZoom()
+    const pending=zoom>=detailBaseZoom&&zoom<regionalPreviewLimit&&!this.map.isSourceLoaded('transport')
+    const maxZoom=pending?regionalPreviewLimit:detailBaseZoom
+    if(this.contextMaxZoom===maxZoom)return
+    this.contextMaxZoom=maxZoom
+    // Preserve the geographic reference while exact tiles for the regional view arrive.
+    for(const id of contextIds)this.map.setLayerZoomRange(id,3,maxZoom)
+  }
+
   private addBaseLayers(source:'transport'|'context',min:number,maxzoom=22) {
     const context=source==='context'
     const layerId=(id:string)=>context?`context-${id}`:id
@@ -858,6 +875,7 @@ export class MapController {
       if(id==='operation-focus'&&this.mapLineFocus)visible=true
       if(this.history&&(!baseLayers.includes(id)&&id!=='poi-labels'&&id!=='poi'&&id!=='poi-area'))visible=false
       visible &&= this.allowsLayer(group)
+      if(group==='geography'&&id!=='land'&&isImagery(this.theme)&&!this.basemapFailed&&this.imageryOverlay!=='hybrid')visible=false
       if (/-abandoned$|-razed$/.test(id)) visible &&= this.visibility.relics
       if (stripes.includes(id)) visible &&= this.trackViews.metro==='lines'
       if (id.endsWith('-badges')) visible &&= this.trackViews.rail==='technical'

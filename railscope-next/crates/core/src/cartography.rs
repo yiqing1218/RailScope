@@ -192,8 +192,9 @@ pub(crate) fn facility_system(
     };
     let sql = format!(
         "WITH linked(id) AS (SELECT line_id FROM line_member WHERE member_id=?1 {stop_area})
-         SELECT e.class,s.tags FROM linked JOIN entity e ON e.id=linked.id
-         JOIN source_object s ON s.ref=e.source_ref WHERE e.kind='line' LIMIT 64"
+         SELECT e.class,s.tags FROM linked CROSS JOIN entity e ON e.id=linked.id
+         CROSS JOIN source_object s ON s.ref=e.source_ref
+         WHERE e.kind='line' ORDER BY e.name,e.id LIMIT 64"
     );
     let mut statement = db.prepare_cached(&sql)?;
     let mut rows = statement.query([id])?;

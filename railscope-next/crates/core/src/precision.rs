@@ -1,5 +1,5 @@
 //! Spatially indexed, lossless-source high zoom MVT generation.
-use crate::station_marks::Stations;
+use crate::station_marks::{OperatingSite, Stations};
 use anyhow::{Context, Result, ensure};
 use geo::{BooleanOps, Coord, Geometry, InteriorPoint, LineString, Polygon, Rect};
 use geozero::{ToGeo, wkb::Wkb};
@@ -389,12 +389,13 @@ fn line_weight(shape: &Geometry, addr: Address) -> f64 {
         .sum::<f64>()
 }
 
-pub(crate) fn generate_stations(stations: &Stations, addr: Address) -> Vec<u8> {
+pub(crate) fn generate_stations(
+    stations: Option<&Stations>,
+    operating_sites: &[OperatingSite],
+    addr: Address,
+) -> Vec<u8> {
     let mut features = Layer::default();
-    for station in stations.in_bounds(addr.bounds()) {
-        if addr.z < 9 {
-            break;
-        }
+    for station in stations.into_iter().flat_map(|s| s.in_bounds(addr.bounds())) {
         let id = station.display.render_id;
         let (kind, commands) = geometry(Geometry::Point(station.point), addr);
         let mut attrs = vec![
@@ -450,7 +451,7 @@ pub(crate) fn generate_stations(stations: &Stations, addr: Address) -> Vec<u8> {
     let mut result = Vec::new();
     field(&mut result, 3, &features.encode("stations"));
     let mut sites = Layer::default();
-    for site in &stations.operating_sites {
+    for site in operating_sites {
         if addr.z < site.min_zoom {
             continue;
         }
@@ -497,6 +498,9 @@ pub(crate) fn generate_with_stations(
          CROSS JOIN geometry g ON g.rowid=s.rowid CROSS JOIN entity e ON e.id=g.entity_id
          LEFT JOIN source_object src ON src.ref=e.source_ref AND e.kind IN ('rail','metro','station','facility','road')
          WHERE s.max_x>=?1 AND s.max_y>=?2 AND s.min_x<=?3 AND s.min_y<=?4 AND g.wgs84_wkb IS NOT NULL
+           AND (e.kind IN ('rail','metro','road','station','poi','base_water','base_green','base_place','base_admin')
+              OR (?5>=10 AND e.kind='base_road') OR (?5>=11 AND e.kind='facility')
+              OR (?5>=14 AND e.kind='base_building'))
          ORDER BY g.rowid",
     )?;
     let new_source: bool = connection.query_row(
@@ -526,7 +530,7 @@ pub(crate) fn generate_with_stations(
         (BusinessLabel, u64, f64, Vec<u8>),
     > = BTreeMap::new();
     let mut relation_cache = HashMap::<String, Vec<BusinessLabel>>::new();
-    let mut rows = query.query(params![west, south, east, north])?;
+    let mut rows = query.query(params![west, south, east, north, addr.z])?;
     let mut layers: BTreeMap<&str, Layer> = BTreeMap::new();
     let mut used = 0;
     while let Some(row) = rows.next()? {
@@ -536,9 +540,9 @@ pub(crate) fn generate_with_stations(
             "metro" => "metro",
             "road" => "road",
             "station" | "poi" => "points",
-            "facility" if addr.z >= 11 => "facilities",
-            "base_road" if addr.z >= 10 => "base_road",
-            "base_building" if addr.z >= 14 => "base_building",
+            "facility" => "facilities",
+            "base_road" => "base_road",
+            "base_building" => "base_building",
             "base_water" => "base_water",
             "base_green" => "base_green",
             "base_place" => "base_place",
@@ -827,15 +831,20 @@ pub(crate) fn generate_with_stations(
         let mut base = connection.prepare(
             "SELECT f.id,f.kind,f.class,f.name,f.wkb FROM base_spatial s
              CROSS JOIN base_feature f ON f.id=s.id
-             WHERE s.max_x>=?1 AND s.max_y>=?2 AND s.min_x<=?3 AND s.min_y<=?4 ORDER BY f.id",
+             WHERE s.max_x>=?1 AND s.max_y>=?2 AND s.min_x<=?3 AND s.min_y<=?4
+               AND (f.kind IN ('base_water','base_green','base_admin')
+                 OR (f.kind='base_place' AND (?5>=11 OR f.class IN ('city','county','province','state','district','borough')))
+                 OR (f.kind='base_road' AND ?5>=9 AND (?5>=11 OR f.class IN ('trunk','primary','secondary','trunk_link','primary_link')))
+                 OR (f.kind='base_building' AND ?5>=14))
+             ORDER BY f.id",
         )?;
-        let mut features = base.query(params![west, south, east, north])?;
+        let mut features = base.query(params![west, south, east, north, addr.z])?;
         while let Some(row) = features.next()? {
             let id = row.get::<_, i64>(0)? as u64;
             let key: String = row.get(1)?;
             let layer = match key.as_str() {
-                "base_road" if addr.z >= 9 => "base_road",
-                "base_building" if addr.z >= 14 => "base_building",
+                "base_road" => "base_road",
+                "base_building" => "base_building",
                 "base_water" => "base_water",
                 "base_green" => "base_green",
                 "base_place" => "base_place",
@@ -855,24 +864,6 @@ pub(crate) fn generate_with_stations(
                     .is_some_and(|point| stations.repeats_station_name(&name, point));
             let (shape_kind, commands) = geometry(shape, addr);
             if commands.is_empty() {
-                continue;
-            }
-            if layer == "base_place"
-                && addr.z < 11
-                && !matches!(
-                    class.as_str(),
-                    "city" | "county" | "province" | "state" | "district" | "borough"
-                )
-            {
-                continue;
-            }
-            if layer == "base_road"
-                && addr.z < 11
-                && !matches!(
-                    class.as_str(),
-                    "trunk" | "primary" | "secondary" | "trunk_link" | "primary_link"
-                )
-            {
                 continue;
             }
             used += commands.len() + name.len() + class.len() + 64;

@@ -57,7 +57,6 @@ pub(crate) struct Stations {
     owners: HashMap<u64, usize>,
     labels: HashMap<String, Vec<usize>>,
     by_longitude: Vec<usize>,
-    pub(crate) operating_sites: Vec<OperatingSite>,
 }
 
 impl Stations {
@@ -95,6 +94,7 @@ impl Stations {
                 "WITH anchors AS MATERIALIZED (
                     SELECT station.id, n.id AS node FROM node n CROSS JOIN entity station
                     ON station.source_ref=n.source_ref AND station.kind='station' WHERE n.network='rail'
+                    AND n.source_ref IN (SELECT source_ref FROM entity WHERE kind='station')
                  ), tracks AS (SELECT a.id, e.id AS edge FROM anchors a CROSS JOIN edge e ON e.from_node=a.node
                     UNION SELECT a.id,e.id FROM anchors a CROSS JOIN edge e ON e.to_node=a.node)
                  SELECT t.id,l.render_id FROM tracks t CROSS JOIN line_member m ON m.member_id=t.edge
@@ -175,9 +175,7 @@ impl Stations {
             ));
         }
         candidates.sort_by_key(|(priority, _)| *priority);
-        let mut result = Self::from_candidates(candidates.into_iter().map(|(_, station)| station));
-        result.operating_sites = load_operating_sites(db)?;
-        Ok(result)
+        Ok(Self::from_candidates(candidates.into_iter().map(|(_, station)| station)))
     }
 
     fn from_candidates(candidates: impl IntoIterator<Item = Station>) -> Self {
@@ -294,7 +292,7 @@ impl Stations {
     }
 }
 
-fn load_operating_sites(db: &Connection) -> Result<Vec<OperatingSite>> {
+pub(crate) fn load_operating_sites(db: &Connection) -> Result<Vec<OperatingSite>> {
     let mut query = db.prepare(
         "SELECT e.render_id,e.kind,e.class,e.status,e.name,e.verification,s.tags,g.wgs84_wkb
          FROM entity e CROSS JOIN source_object s ON s.ref=e.source_ref
@@ -302,7 +300,7 @@ fn load_operating_sites(db: &Connection) -> Result<Vec<OperatingSite>> {
          WHERE (e.kind='station' OR (e.kind='facility' AND e.class IN
              ('junction','crossover','spur_junction','signal_box','yard','depot','workshop',
               'engine_shed','station_area','station_building','railway_land')))
-           AND g.wgs84_wkb IS NOT NULL ORDER BY e.render_id",
+           AND g.wgs84_wkb IS NOT NULL",
     )?;
     let mut candidates = Vec::new();
     let mut rows = query.query([])?;

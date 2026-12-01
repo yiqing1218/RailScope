@@ -1,4 +1,8 @@
-use crate::{precision, station_marks::Stations, tile_cache::DiskTiles};
+use crate::{
+    precision,
+    station_marks::{OperatingSite, Stations, load_operating_sites},
+    tile_cache::DiskTiles,
+};
 use anyhow::{Context, Result, ensure};
 use flate2::read::GzDecoder;
 use lru::LruCache;
@@ -115,7 +119,9 @@ pub struct Pack {
     cache: Mutex<TileCache>,
     disk: Option<Arc<DiskTiles>>,
     stations: Mutex<Option<Arc<Stations>>>,
+    operating_sites: Mutex<Option<Arc<[OperatingSite]>>>,
     work: [Mutex<()>; 32],
+    preview_work: [Mutex<()>; 32],
 }
 
 impl Pack {
@@ -159,7 +165,9 @@ impl Pack {
             }),
             disk,
             stations: Mutex::new(None),
+            operating_sites: Mutex::new(None),
             work: std::array::from_fn(|_| Mutex::new(())),
+            preview_work: std::array::from_fn(|_| Mutex::new(())),
         };
         let connection = pack.connection()?;
         let version: u32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -338,11 +346,24 @@ impl Pack {
         Ok(stations)
     }
 
+    fn operating_sites(&self) -> Result<Arc<[OperatingSite]>> {
+        let mut cached = self.operating_sites.lock().unwrap();
+        if let Some(sites) = cached.as_ref() {
+            return Ok(sites.clone());
+        }
+        let sites: Arc<[OperatingSite]> = load_operating_sites(&self.connection()?)?.into();
+        *cached = Some(sites.clone());
+        Ok(sites)
+    }
+
     fn cached_tile(&self, z: u8, x: u32, y: u32, mode: TileMode) -> Result<Tile> {
         let coord = TileCoord::new(z, x, y)?;
         let key = (z, x, y, mode);
-        let _work = self.work
-            [((x as usize).wrapping_mul(31) ^ y as usize ^ z as usize) % self.work.len()]
+        let work = match mode {
+            TileMode::Archive | TileMode::Context => &self.preview_work,
+            TileMode::Detail | TileMode::Stations => &self.work,
+        };
+        let _work = work[((x as usize).wrapping_mul(31) ^ y as usize ^ z as usize) % work.len()]
         .lock()
         .unwrap();
         {
@@ -376,7 +397,9 @@ impl Pack {
                 let address = precision::Address::new(z, x, y)?;
                 let data = match mode {
                     TileMode::Stations => {
-                        precision::generate_stations(self.stations()?.as_ref(), address)
+                        let stations = (z >= 9).then(|| self.stations()).transpose()?;
+                        let sites = self.operating_sites()?;
+                        precision::generate_stations(stations.as_deref(), &sites, address)
                     }
                     TileMode::Context => precision::generate_context(&self.connection()?, address)?,
                     _ => precision::generate_with_stations(
