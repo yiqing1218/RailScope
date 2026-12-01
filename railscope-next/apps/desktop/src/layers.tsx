@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 
 export const layerGroups = [
   {name:'底图与地理参考', items:[
-    ['geography','地表、水域与道路骨架'],['boundaries','行政边界'],['cities','城市与重要地名'],
+    ['geography','地表与水面'],['referenceRoads','背景道路'],['waterLines','河流线'],['buildings','背景建筑'],['boundaries','行政边界'],['cities','城市与重要地名'],
     ['villages','乡镇与村庄名'],['localNames','普通道路名'],['localPoi','普通兴趣点名'],
   ]},
   {name:'国家铁路', items:[
@@ -32,7 +32,7 @@ export type LayerGroup = typeof layerGroups[number]['items'][number][0]
 export type Visibility = Record<LayerGroup,boolean>
 const keys = layerGroups.flatMap(group=>group.items.map(([key])=>key))
 const futureLayers:LayerGroup[] = keys.filter(key=>key.endsWith('Construction')||key.endsWith('Planned'))
-const optional:LayerGroup[] = [...futureLayers,'villages','localNames','localPoi','signals','relics','metroTechnical']
+const optional:LayerGroup[] = [...futureLayers,'villages','localNames','localPoi','buildings','signals','relics','metroTechnical']
 export const defaultLayers = Object.fromEntries(keys.map(key=>[key,!optional.includes(key)])) as Visibility
 export const presetDefaults = Object.fromEntries(keys.filter(key=>!futureLayers.includes(key)).map(key=>[key,defaultLayers[key]])) as Partial<Visibility>
 export const presets = {
@@ -40,7 +40,7 @@ export const presets = {
   '国家铁路':{...presetDefaults,metro:false,metroNames:false,metroStations:false,metroStationNames:false,interchanges:false,metroFacilities:false,metroTechnical:false,metroServiceTracks:false,localRail:false,localFacilities:false,road:false,roadNames:false,roadSites:false},
   '城市轨道交通':{...presetDefaults,rail:false,railNames:false,station:false,railStationNames:false,railServiceTracks:false,facility:false,technical:false,localRail:false,localFacilities:false,unknownFacilities:false,road:false,roadNames:false,roadSites:false},
   '综合交通':{...presetDefaults,localNames:true},
-  '详细地理参考':{...presetDefaults,villages:true,localNames:true,localPoi:true},
+  '详细地理参考':{...presetDefaults,villages:true,localNames:true,localPoi:true,buildings:true},
 } satisfies Record<string,Partial<Visibility>>
 
 export function LayerPreset({onPreset}:{onPreset:(value:Partial<Visibility>)=>void}) {

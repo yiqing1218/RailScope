@@ -63,7 +63,17 @@ python railscope-next/pipelines/enrich_pack.py `
 
 选中业务线路或具有单一线路身份的轨道时，开启该类别的站名后，沿线高亮同时显示真实站点圆圈和站名，整条线路概览也能看到站点。全国快照里缺少 OSM 线路成员关系的运营主轨可用相同线路编号及主名称匹配到唯一业务线，结果显示为自动参考并附快照和来源。存在多条候选时可从对象属性选择。运行通道仍使用明确的轨道边和拓扑验证。
 
-地图顶部的 **边界出图** 可从快照选择行政区，或加载 WGS84 GeoJSON 多边形。导出 PNG 裁剪到边界，包含图名、比例尺、指北针和来源。**视图 → 卫星图** 使用 EOxCloudless 2016 的 Copernicus Sentinel-2 影像，原生约 10 米，服务提供 Z0–Z14，需联网。
+地图顶部的 **边界出图** 可从快照选择行政区，或加载 WGS84 GeoJSON 多边形。导出 PNG 裁剪到边界，包含图名、比例尺、指北针和来源。
+
+在 **视图 → 底图** 或 **设置 → 地图与底图** 切换底图。浅灰制图、彩色地理图、深色夜览和纯交通图均使用本地快照。在线底图按需加载，失败时自动显示本地底图，可在「视图」中重试。
+
+| 在线底图 | 适用场景 | 来源 |
+| --- | --- | --- |
+| Sentinel‑2 卫星 | 区域和城市影像。2016 年合成，原生约 10 米，瓦片至 Z14 | [EOxCloudless](https://cloudless.eox.at/documentation/faq) |
+| Blue Marble 全球影像 | 全国和跨区域概览，瓦片至 Z8 | [NASA Earthdata GIBS](https://nasa-gibs.github.io/gibs-api-docs/access-basics/) |
+| 地形晕渲 | 查看山脊、山谷和线路走向，瓦片至 Z15 | [Mapzen Terrain Tiles / AWS Open Data](https://registry.opendata.aws/terrain-tiles/) |
+
+卫星底图默认使用纯影像。也可选择铁路叠加，或恢复按图层叠加。道路、水系、建筑、行政区界和地名可分别控制。选择叠加方式会保留现有图层偏好。
 
 选择有历史记录的线路后打开 **建设历史**，可拖动时间轴、播放阶段并导出 WebM。上海 v4 和全国 v3 收录上海地铁 1、3、5 号线的分期，全国 v3 还收录京沪高铁开工及开通。阶段依据公开记录，区段参考当前轨道几何。分界落在物理边内部时仅裁切演示几何。其他线路可在原有资料导入流程中为 `profile.sections` 填入稳定 `edge_ids` 和 `events`。每个事件填写 `date`（YYYY-MM-DD）、`status`（`planned`、`construction`、`operating`、`disused` 或 `unknown`），可选填 `label`。同一区段可记录多个日期，已有 `opened_on` 自动生成开通事件。[上海地铁 1 号线资料](https://www.shlgbj.gov.cn/view/6181) · [EOxCloudless 影像说明](https://cloudless.eox.at/documentation/faq)
 

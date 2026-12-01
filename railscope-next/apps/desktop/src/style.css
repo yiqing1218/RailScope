@@ -539,3 +539,14 @@ summary { cursor: pointer; color: #3b575c; }
 .control-advanced { margin-top:4px; font-size:12px; }
 .control-advanced summary { cursor:pointer; }
 .control-next,.control-line { display:grid; align-content:start; gap:5px; min-width:0; }
+
+.basemap-controls { display:grid; gap:8px; min-width:0; }
+.basemap-controls label { display:grid; grid-template-columns:minmax(64px,25%) minmax(0,1fr); align-items:center; column-gap:8px; }
+.basemap-controls select { width:100%; min-width:0; }
+.settings-content .basemap-controls { padding:12px 0; border-bottom:1px solid var(--line); }
+.settings-content .basemap-controls select { color:var(--ink); background:var(--paper); border:1px solid var(--panel-edge); border-radius:5px; padding:7px 8px; font:inherit; }
+.basemap-detail { color:var(--muted); margin:2px 0; font-size:12px; line-height:1.5; }
+.basemap-detail a { color:inherit; text-underline-offset:2px; }
+.map-view-settings { position:static; }
+.view-settings > .map-view-popover { top:calc(100% + 6px); width:min(316px, 77vw); }
+.map-view-popover .coordinate-jump { grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.52fr) auto; }

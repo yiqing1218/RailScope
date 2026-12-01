@@ -5,13 +5,15 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { createPortal } from 'react-dom'
 import { api, type Bounds, type BusinessLineList, type Conflict, type Inspection, type Override, type Pack, type RawSource, type Route, type Stats, type Summary, type Visual, type Workspace } from './api'
 import { Catalog, PackInstall, PackMenu, className, kindNames, statusName } from './catalog'
-import { corridorColors, MapController, type MapTheme } from './map'
+import { corridorColors, MapController } from './map'
+import { providers, readBasemap, type ImageryOverlay } from './basemap'
+import { BasemapControls } from './basemap-controls'
 import { LayerPreset, defaultLayers as defaults, type LayerGroup, type Visibility } from './layers'
 import { metrics, recordQuery, recordSelection, startMetrics } from './metrics'
 import { OperationsWorkbench, type OperationsHandle } from './operations-workbench'
 import { chinaDate, opsApi, type ControlPoint, type LegacyIssue, type Level } from './operations-api'
 import { facilityStyles, lifecycles, missingColor, nonRailStationNames, readTrackViews, siteAreaNames, siteRoleNames, sites, svgSymbol, symbolName, thematic, tracks, type TrackViews } from './cartography'
-import { Settings, themes, type SettingsSection } from './settings'
+import { Settings, type SettingsSection } from './settings'
 import { LanguageSelect, Welcome } from './welcome'
 import { ExternalData, ProfileDetails } from './external-data'
 import { BoundaryExport, HistoryPanel } from './map-publication'
@@ -43,6 +45,10 @@ function layoutPreferences(): Record<Mode,Layout> {
 function loadVisibility() {
   try {
     const saved = JSON.parse(localStorage.getItem(visibilityKey) ?? '{}')
+    if(typeof saved.geography==='boolean'){
+      saved.referenceRoads??=saved.geography
+      saved.waterLines??=saved.geography
+    }
     if(typeof saved.trains==='boolean'){
       saved.railTrains??=saved.trains
       saved.metroTrains??=saved.trains
@@ -79,11 +85,11 @@ export function App() {
   const [mode, setMode] = useState<Mode>('detail')
   const [analysisTab,setAnalysisTab] = useState<'route'|'topology'|'conflicts'|'quality'|'metrics'>('route')
   const [dataTab,setDataTab] = useState<'packs'|'source'|'review'|'import'|'external'>('packs')
-  const [theme,setTheme]=useState<MapTheme>(()=>{
-    const value=localStorage.getItem('railscope-next.theme') as MapTheme|null
-    return value&&Object.hasOwn(themes,value)?value:'light'
+  const [theme,setTheme]=useState(()=>readBasemap(localStorage))
+  const [overlay,setOverlay]=useState<ImageryOverlay>(()=>{
+    const value=localStorage.getItem('railscope-next.imagery-overlay')
+    return value==='hybrid'||value==='rail'?value:'clean'
   })
-  const [satellite,setSatellite]=useState(()=>localStorage.getItem('railscope-next.satellite')==='true')
   const [overview,setOverview]=useState(()=>localStorage.getItem('railscope-next.overview')==='true')
   const [layouts,setLayouts]=useState(layoutPreferences)
   const layout=layouts[mode]
@@ -165,13 +171,11 @@ export function App() {
     if(active)void controller.current?.setPack(active,overview).then(()=>refreshVisuals(active)).catch(error=>setMapError(String(error)))
   },[active,overview])
   useEffect(()=>{
-    void controller.current?.setSatellite(satellite).catch(error=>setMapError(String(error)))
-    localStorage.setItem('railscope-next.satellite',String(satellite))
-  },[satellite])
-  useEffect(()=>{
-    controller.current?.setTheme(theme)
-    localStorage.setItem('railscope-next.theme',theme)
-  },[theme])
+    setMapError('')
+    void controller.current?.setBasemap(theme,overlay).catch(error=>setMapError(String(error)))
+    localStorage.setItem('railscope-next.basemap',theme)
+    localStorage.setItem('railscope-next.imagery-overlay',overlay)
+  },[theme,overlay])
   useEffect(()=>{
     localStorage.setItem('railscope-next.layout-v4',JSON.stringify(layouts))
   },[layouts])
@@ -388,7 +392,7 @@ export function App() {
       </div>
     </header>
     <Settings open={settingsOpen} section={settingsSection} onSection={setSettingsSection} onClose={()=>setSettingsOpen(false)}
-      theme={theme} setTheme={setTheme} overview={overview} setOverview={setOverview} trackViews={trackViews} setTrackViews={setTrackViews}
+      theme={theme} setTheme={setTheme} overlay={overlay} setOverlay={setOverlay} overview={overview} setOverview={setOverview} trackViews={trackViews} setTrackViews={setTrackViews}
       visibility={visibility} onLayer={onLayer} onPreset={onPreset} mode={mode} layouts={layouts}
       onPanel={(target,panel,visible)=>setLayouts(old=>({...old,[target]:{...old[target],[panel]:!visible,
         focusBottom:panel==='hideBottom'&&!visible?false:old[target].focusBottom}}))}
@@ -458,9 +462,9 @@ export function App() {
         <div className="map-tools">
           {active && <><div className="map-title"><Compass size={17} /><span>{t(active.region)} {t("· 交通地图")}</span></div>
             <button className="map-home" onClick={() => controller.current?.fit(active.bounds, 11)} title={t("返回数据包范围")} aria-label={t("返回数据包范围")}><Crosshair size={17} /></button></>}
-          <details className="view-settings">
+          <details className="view-settings map-view-settings">
             <summary>{t("视图")}</summary>
-            <div>
+            <div className="map-view-popover">
               <form className="coordinate-jump" onSubmit={event=>{
                 event.preventDefault()
                 const form=new FormData(event.currentTarget)
@@ -473,8 +477,11 @@ export function App() {
                 <input name="zoom" required type="number" step="any" aria-label={t("跳转缩放")} placeholder="Z"/>
                 <button className="secondary compact">{t("定位")}</button>
               </form>
-              <label className="layer-control"><span>{t("卫星图 · Sentinel-2（10 米）")}</span>
-                <input type="checkbox" checked={satellite} onChange={event=>setSatellite(event.target.checked)}/></label>
+              <BasemapControls theme={theme} setTheme={setTheme} overlay={overlay} setOverlay={setOverlay}/>
+              {providers[theme]&&<button className="secondary compact" onClick={()=>{
+                setMapError('')
+                void controller.current?.setBasemap(theme,overlay,true).catch(error=>setMapError(String(error)))
+              }}>{t("重试在线底图")}</button>}
               <button className="secondary compact" onClick={()=>{setSettingsSection('map');setSettingsOpen(true)}}>{t("地图与底图设置")}</button>
             </div>
           </details>
@@ -482,9 +489,9 @@ export function App() {
             <LayerPreset onPreset={onPreset}/>
             <details className="rail-legend"><summary>{t("图例")}</summary><MapLegend views={trackViews}/></details>
           </div></details>
-          {active&&mode==='detail'&&<BoundaryExport map={controller.current} pack={active} satellite={satellite} visibility={visibility} key={active.snapshot}/>}
+          {active&&mode==='detail'&&<BoundaryExport map={controller.current} pack={active} visibility={visibility} key={active.snapshot}/>}
           {active&&mode==='detail'&&details?.entity.kind==='line'&&
-            <HistoryPanel satellite={satellite} key={`${active.snapshot}:${details.entity.id}:${details.workspace.revision}`}
+            <HistoryPanel key={`${active.snapshot}:${details.entity.id}:${details.workspace.revision}`}
               map={controller.current} snapshot={active.snapshot} lineId={details.entity.id}/>}
         </div>
         {!active && !changing && !globalError && <div className="map-empty">

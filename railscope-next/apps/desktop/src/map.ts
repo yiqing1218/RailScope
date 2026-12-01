@@ -1,5 +1,5 @@
 import { t } from './i18n'
-import { satelliteCredit, satelliteTiles } from './satellite'
+import { isImagery, permitsGroup, providers, type ImageryOverlay, type MapTheme } from './basemap'
 import maplibre, { type ExpressionSpecification, type GeoJSONSource, type MapGeoJSONFeature } from 'maplibre-gl'
 import type { Feature, FeatureCollection, Geometry, Point } from 'geojson'
 import { type Bounds, type FocusStation, type Kind, type Pack, type Summary, type Visual, tileTemplate } from './api'
@@ -7,7 +7,6 @@ import { trackSymbol, defaultTrackViews, facilityStyles, lifecycle, lifecycles, 
 import { defaultLayers, type Visibility, type LayerGroup } from './layers'
 import { corridorKey, trustLabel, type CorridorMap, type CorridorMapProperties } from './operations-api'
 
-export type MapTheme = 'light' | 'color' | 'dark' | 'transport'
 export type MapTrain = { id:string; label:string; point:[number,number]; bearing?:number; kind:'rail'|'metro' }
 export type FocusLevel = 'line'|'corridor'|'run'|'train'
 export type FocusAppearance = {lineIds:string[]; tint?:string}
@@ -36,6 +35,8 @@ const stationModes = ['rail','metro'] as const
 const focusStationLayers=(mode:'rail'|'metro')=>[`${mode}-focused-stations`,`${mode}-focused-station-names`] as const
 const hasStationNames=(mode:'rail'|'metro',visibility:Visibility)=>mode==='rail'?visibility.railStationNames:visibility.metroStationNames
 const stationLabels = stationModes.flatMap(mode=>[`${mode}-station-names`,`${mode}-edited-station-names`])
+const basemapSource='online-basemap'
+const basemapLayer='online-basemap'
 const contextGeography=['base-green','base-water','base-water-line','base-road']
 const contextCities=['city-core','place-labels']
 const contextIds=[...contextGeography,'base-admin',...contextCities].map(id=>`context-${id}`)
@@ -48,7 +49,8 @@ const corridorInventory = 'saved-corridors'
 export const corridorColors = {rail:'#7550b9',metro:'#05887e'}
 const overlays=[...trainMarkers,...trainLabels,'train-route','corridor-route',corridorInventory,'operation-focus','exact-point','exact-line','exact-area',editId]
 const layerIds: Record<LayerGroup, string[]> = {
-  geography:['land','base-green','base-water','base-water-line','base-buildings','base-road',...contextGeography.map(id=>`context-${id}`)],
+  geography:['land','base-green','base-water','context-base-green','context-base-water'],
+  referenceRoads:['base-road','context-base-road'],waterLines:['base-water-line','context-base-water-line'],buildings:['base-buildings'],
   boundaries:['base-admin','context-base-admin'],
   cities:[...contextCities,...contextCities.map(id=>`context-${id}`)], villages:['minor-places'],localNames:['local-road-names'],localPoi:['poi-labels'],
   rail:trackLayers('rail').filter(id=>!['rail-construction','rail-proposed'].includes(id)),railNames:['rail-line-names'],station:['rail-stations','rail-edited-stations'],railStationNames:['rail-station-names','rail-edited-station-names',...focusStationLayers('rail')],
@@ -69,10 +71,12 @@ const interactiveLayers = [editId,...Object.values(layerIds).flat().filter(id=>!
 const siteSymbols=[...stationModes.flatMap(mode=>[`${mode}-stations`,`${mode}-edited-stations`]),...stationLabels,...stationModes.flatMap(focusStationLayers),'operating-site-symbols','operating-site-labels']
 const empty = { type: 'FeatureCollection', features: [] } as const
 const palettes = {
-  light: {water:'#c8dcde',land:'#eef0e7',green:'#d7e6d0',built:'#dcd9d0',road:'#fffaf0',label:'#40565c',admin:'#bfaeaa'},
-  color: {water:'#b0d6e1',land:'#f5f0df',green:'#c3e1ba',built:'#e1ccbb',road:'#fff9e3',label:'#3c5559',admin:'#a79cb0'},
-  dark: {water:'#172b38',land:'#25343b',green:'#344d45',built:'#475059',road:'#677279',label:'#d3e2e5',admin:'#737383'},
-  transport: {water:'#f2f3ef',land:'#f2f3ef',green:'#f2f3ef',built:'#f2f3ef',road:'#f2f3ef',label:'#334e56',admin:'#f2f3ef'},
+  light: {water:'#dbe5eb',land:'#f7f8f9',green:'#e8eeeb',built:'#dde1e6',road:'#c3cbd4',label:'#424f5e',halo:'#fff',admin:'#8894a2'},
+  color: {water:'#90c5de',land:'#f6ebd4',green:'#afd1a7',built:'#d7bba4',road:'#bc9b75',label:'#294856',halo:'#fff7e8',admin:'#8a7584'},
+  dark: {water:'#071a28',land:'#121b2b',green:'#1a352e',built:'#29374d',road:'#46556d',label:'#e0ecff',halo:'#0c1422',admin:'#665f87'},
+  transport: {water:'#fbfaf7',land:'#fbfaf7',green:'#fbfaf7',built:'#fbfaf7',road:'#fbfaf7',label:'#253a49',halo:'#fff',admin:'#fbfaf7'},
+  relief: {water:'#b3d0dd',land:'#e6dfc6',green:'#cedabc',built:'#c6baaa',road:'#998b71',label:'#263e48',halo:'#f8f5eb',admin:'#7d7482'},
+  imagery: {water:'#b9ced7',land:'#e6e9df',green:'#d2dccb',built:'#b8b8b6',road:'#e2e3dc',label:'#fff',halo:'#152024',admin:'#f1d1a1'},
 } as const
 
 function color(defaultColor: string | ExpressionSpecification): ExpressionSpecification {
@@ -94,7 +98,9 @@ export class MapController {
   private focusLines:number[]=[]
   private workspaceFocusStations:number[]=[]
   private focusedStations:FocusStation[]=[]
-  private satellite=false
+  private imageryOverlay:ImageryOverlay='clean'
+  private loadedProvider?:MapTheme
+  private basemapFailed=false
   private history=false
   private trackViews: TrackViews = defaultTrackViews
   private filterZoom = -1
@@ -212,7 +218,19 @@ export class MapController {
       this.following=false
       onManualMove?.()
     })
-    this.map.on('error', event => onError(event.error.message))
+    this.map.on('error', event => {
+      const sourceId=(event as {sourceId?:string}).sourceId
+      if(sourceId===basemapSource){
+        if(!this.basemapFailed){
+          this.basemapFailed=true
+          if(this.map.getLayer(basemapLayer))this.map.setLayoutProperty(basemapLayer,'visibility','none')
+          this.paintBasemap()
+          onError(t("在线底图加载失败，已显示离线底图。可在视图中重试。"))
+        }
+        return
+      }
+      onError(event.error.message)
+    })
   }
 
   async setPack(pack: Pack, overview = false) {
@@ -322,7 +340,8 @@ export class MapController {
     }
     for(const mode of stationModes)for(const id of focusStationLayers(mode))this.map.moveLayer(id)
     for(const status of ['planned','construction','operating','disused','unknown'])this.map.moveLayer(`line-history-${status}`)
-    this.setTheme(this.theme)
+    this.orderBasemap()
+    this.paintBasemap()
     this.setTrackViews(this.trackViews)
     this.refreshVisibility()
     this.applyFocusPaint()
@@ -551,7 +570,7 @@ export class MapController {
       const associated:ExpressionSpecification=isStation?belongs:['in',['get','rid'],['literal',renderIds]]
       this.map.setLayoutProperty(id,'symbol-sort-key',['case',associated,-1,rank])
       if(isStation){
-        this.map.setPaintProperty(id,'text-color',['case',belongs,'#005aaf','#193a51'])
+        this.map.setPaintProperty(id,'text-color',this.stationTextColor())
         this.map.setPaintProperty(id,'text-halo-width',['case',belongs,2.15,1.25])
       }
     }
@@ -605,20 +624,93 @@ export class MapController {
       paint:{'text-color':'#657482','text-halo-width':1}})
   }
 
-  setTheme(theme: MapTheme) {
+  async setBasemap(theme:MapTheme,overlay:ImageryOverlay,retry=false) {
+    const changed=theme!==this.theme
     this.theme=theme
-    const palette=palettes[theme]
-    for(const [id,key,value] of [
+    this.imageryOverlay=overlay
+    if(changed||retry)this.basemapFailed=false
+    await this.ready
+    if(theme!==this.theme)return
+    if(this.loadedProvider!==theme||retry){
+      if(this.map.getLayer(basemapLayer))this.map.removeLayer(basemapLayer)
+      if(this.map.getSource(basemapSource))this.map.removeSource(basemapSource)
+      this.loadedProvider=undefined
+      const provider=providers[theme]
+      if(provider){
+        const source={tiles:[provider.template],tileSize:256,maxzoom:provider.maxzoom,attribution:provider.credit}
+        if(provider.type==='raster-dem'){
+          this.map.addSource(basemapSource,{...source,type:'raster-dem',encoding:'terrarium'})
+          this.map.addLayer({id:basemapLayer,type:'hillshade',source:basemapSource,paint:{
+            'hillshade-exaggeration':.43,'hillshade-shadow-color':'#443925',
+            'hillshade-highlight-color':'#fff6de','hillshade-accent-color':'#575038',
+          }})
+        }else{
+          this.map.addSource(basemapSource,{...source,type:'raster'})
+          this.map.addLayer({id:basemapLayer,type:'raster',source:basemapSource,paint:{'raster-opacity':1,'raster-fade-duration':175}})
+        }
+        this.loadedProvider=theme
+      }
+    }
+    this.orderBasemap()
+    this.paintBasemap()
+  }
+
+  basemapCredit() {
+    if(this.basemapFailed||!this.loadedProvider)return
+    return providers[this.loadedProvider]?.credit
+  }
+
+  allowsLayer(group:LayerGroup) {
+    return permitsGroup(this.theme,this.imageryOverlay,group)
+  }
+
+  private orderBasemap() {
+    if(!this.map.getLayer(basemapLayer))return
+    const before=this.map.getStyle().layers.find(layer=>
+      layer.id!=='background'&&layer.id!==basemapLayer&&!baseLayers.includes(layer.id))?.id
+    if(!this.map.getLayer('road')){
+      this.map.moveLayer(basemapLayer,before)
+      return
+    }
+    this.map.moveLayer(basemapLayer,before)
+    for(const group of ['waterLines','referenceRoads','buildings','boundaries','cities','villages','localNames'] as const){
+      for(const id of layerIds[group]){
+        if(this.map.getLayer(id))this.map.moveLayer(id,before)
+      }
+    }
+  }
+
+  private basemapPalette() {
+    if(this.theme==='sentinel'||this.theme==='blueMarble')return this.basemapFailed?palettes.light:palettes.imagery
+    return palettes[this.theme]
+  }
+
+  private stationTextColor():ExpressionSpecification {
+    const palette=this.basemapPalette()
+    return ['case',this.stationFocus(),palette===palettes.imagery||this.theme==='dark'?'#98d6ff':'#005aaf',palette.label]
+  }
+
+  private paintBasemap() {
+    const imagery=isImagery(this.theme)&&!this.basemapFailed
+    const night=this.theme==='dark'
+    const palette=this.basemapPalette()
+    const paint:[string,string,string|number|ExpressionSpecification][] = [
       ['background','background-color',palette.water],['land','fill-color',palette.land],
       ['land','fill-outline-color',palette.land],['base-green','fill-color',palette.green],
       ['base-water','fill-color',palette.water],['base-water-line','line-color',palette.water],
-      ['base-buildings','fill-color',palette.built],['base-admin','line-color',palette.admin],
-      ['base-road','line-color',palette.road],
-      ...labelLayers.flatMap(id=>[
-        [id,'text-color',theme==='dark'?palette.label:id.includes('line-names')?'#2c4559':id.endsWith('station-names')?'#193a51':palette.label],
-        [id,'text-halo-color',theme==='dark'?palette.land:'#fbfdfd'],
-      ]),
-    ]) for(const target of [id,`context-${id}`]) {
+      ['base-buildings','fill-color',palette.built],['base-buildings','fill-opacity',imagery?.12:1],
+      ['base-admin','line-color',palette.admin],['base-admin','line-opacity',imagery?.52:.72],
+      ['base-road','line-color',palette.road],['base-road','line-opacity',imagery?.45:night?.64:.77],
+    ]
+    for(const id of labelLayers){
+      paint.push([id,'text-color',stationLabels.includes(id)?this.stationTextColor():palette.label],
+        [id,'text-halo-color',palette.halo])
+    }
+    for(const mode of stationModes){
+      const id=focusStationLayers(mode)[1]
+      paint.push([id,'text-color',imagery||night?'#a8dcff':'#005aaf'],[id,'text-halo-color',palette.halo])
+    }
+    for(const [id,key,value] of paint)for(const target of [id,`context-${id}`]) {
       if(this.map.getLayer(target)) this.map.setPaintProperty(target,key,value)
     }
     this.refreshVisibility()
@@ -708,19 +800,6 @@ export class MapController {
     if(factor===1)this.unmutedPaint.clear()
   }
 
-  async setSatellite(enabled:boolean) {
-    this.satellite=enabled
-    await this.ready
-    if(!this.map.getLayer('satellite')&&this.satellite){
-      this.map.addSource('satellite',{type:'raster',tileSize:256,maxzoom:14,
-        tiles:[satelliteTiles],attribution:satelliteCredit})
-      const before=this.map.getStyle().layers.find(layer=>layer.id!=='background')?.id
-      this.map.addLayer({id:'satellite',source:'satellite',type:'raster',paint:{'raster-opacity':.9}},before)
-    }
-    if(this.map.getLayer('satellite'))this.map.setLayoutProperty('satellite','visibility',this.satellite?'visible':'none')
-    this.refreshVisibility()
-  }
-
   setHistory(features:FeatureCollection|null) {
     this.history=!!features
     const source=this.map.getSource('line-history') as GeoJSONSource|undefined
@@ -778,8 +857,7 @@ export class MapController {
       let visible = this.visibility[group]
       if(id==='operation-focus'&&this.mapLineFocus)visible=true
       if(this.history&&(!baseLayers.includes(id)&&id!=='poi-labels'&&id!=='poi'&&id!=='poi-area'))visible=false
-      if(this.satellite&&['land','base-green','base-water','base-buildings','context-base-green','context-base-water'].includes(id))visible=false
-      if(baseLayers.includes(id)&&this.theme==='transport')visible=false
+      visible &&= this.allowsLayer(group)
       if (/-abandoned$|-razed$/.test(id)) visible &&= this.visibility.relics
       if (stripes.includes(id)) visible &&= this.trackViews.metro==='lines'
       if (id.endsWith('-badges')) visible &&= this.trackViews.rail==='technical'

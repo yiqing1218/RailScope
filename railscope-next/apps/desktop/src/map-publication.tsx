@@ -2,7 +2,6 @@ import type { FeatureCollection, MultiPolygon, Polygon, Position } from 'geojson
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type AdminBoundary, type Bounds, type LineHistory, type MapStationLabel, type Pack } from './api'
 import { t } from './i18n'
-import { satelliteCredit } from './satellite'
 import type { MapController } from './map'
 import type { Visibility } from './layers'
 
@@ -97,12 +96,13 @@ function drawScale(ctx:CanvasRenderingContext2D, map: MapController, x:number,y:
   ctx.fillText(length>=1000?`${length/1000} km`:`${length} m`,x,y-9)
 }
 
-async function exportBoundary(map:MapController, polygons:Polygons,title:string,pack:Pack,satellite:boolean,visibility:Visibility) {
+async function exportBoundary(map:MapController, polygons:Polygons,title:string,pack:Pack,visibility:Visibility) {
   const camera={center:map.map.getCenter(),zoom:map.map.getZoom(),bearing:map.map.getBearing(),pitch:map.map.getPitch()}
   const [w,s,e,n]=geographicBounds(polygons.flat(2))
   const box=map.map.cameraForBounds([[w,s],[e,n]],{padding:24})
   if(!box)throw new Error(t("边界无法放入当前地图"))
-  const wantsStations=visibility.railStationNames||visibility.metroStationNames
+  const eligible=(key:keyof Visibility)=>visibility[key]&&map.allowsLayer(key)
+  const wantsStations=eligible('railStationNames')||eligible('metroStationNames')
   const stationLabels:MapStationLabel[]=wantsStations&&(box.zoom??map.map.getZoom())<9?await api.exportStationLabels(pack.snapshot,[w,s,e,n]):[]
   map.map.jumpTo({...box,bearing:0,pitch:0,padding:{top:0,bottom:0,left:0,right:0}})
   try {
@@ -117,8 +117,9 @@ async function exportBoundary(map:MapController, polygons:Polygons,title:string,
       const width=Math.min(source.width-x0,Math.ceil(crop[2]*ratio)-x0+4)
       const height=Math.min(source.height-y0,Math.ceil(crop[3]*ratio)-y0+4)
       if(width<=0||height<=0)throw new Error(t("边界未进入地图范围"))
+      const credit=map.basemapCredit()
       const pad=30, top=70
-      const {canvas,ctx}=canvas2d(Math.max(460,width+pad*2),height+top+(satellite?88:72))
+      const {canvas,ctx}=canvas2d(Math.max(460,width+pad*2),height+top+(credit?88:72))
       const {canvas:layer,ctx:mapContext}=canvas2d(width,height)
       const {canvas:mask,ctx:maskContext}=canvas2d(width,height)
       const paths=projected.map(rings=>{
@@ -135,7 +136,7 @@ async function exportBoundary(map:MapController, polygons:Polygons,title:string,
       mapContext.font='12px Microsoft YaHei UI'
       mapContext.textBaseline='middle'
       for(const {name,mode,point} of stationLabels){
-        if(mode==='rail'?!visibility.railStationNames:!visibility.metroStationNames)continue
+        if(mode==='rail'?!eligible('railStationNames'):!eligible('metroStationNames'))continue
         const anchor=map.map.project(point)
         const x=anchor.x*ratio-x0,y=anchor.y*ratio-y0
         if(x<2||y<8||x>=width-2||y>=height-8||!paths.some(path=>maskContext.isPointInPath(path,x,y,'evenodd')))continue
@@ -160,9 +161,9 @@ async function exportBoundary(map:MapController, polygons:Polygons,title:string,
       ctx.font='bold 16px Microsoft YaHei UI';ctx.fillText('↑ N',canvas.width-56,43)
       drawScale(ctx,map,pad,canvas.height-40,ratio)
       const legend = [
-        {name:t("运营"),color:'#b95843',on:visibility.rail||visibility.metro||visibility.localRail},
-        {name:t("在建"),color:'#b77822',on:visibility.railConstruction||visibility.metroConstruction||visibility.localConstruction||visibility.roadConstruction},
-        {name:t("规划"),color:'#8a68b3',on:visibility.railPlanned||visibility.metroPlanned||visibility.localPlanned||visibility.roadPlanned},
+        {name:t("运营"),color:'#b95843',on:eligible('rail')||eligible('metro')||eligible('localRail')},
+        {name:t("在建"),color:'#b77822',on:eligible('railConstruction')||eligible('metroConstruction')||eligible('localConstruction')||eligible('roadConstruction')},
+        {name:t("规划"),color:'#8a68b3',on:eligible('railPlanned')||eligible('metroPlanned')||eligible('localPlanned')||eligible('roadPlanned')},
       ].filter(item=>item.on)
       ctx.font='13px Microsoft YaHei UI'
       let legendX=canvas.width-pad
@@ -173,8 +174,8 @@ async function exportBoundary(map:MapController, polygons:Polygons,title:string,
       }
       ctx.fillStyle='#192c43'
       ctx.font='12px Microsoft YaHei UI'
-      ctx.fillText(`${pack.snapshot} · © OpenStreetMap contributors · ODbL${pack.basemap?' · Natural Earth':''}`,pad,canvas.height-(satellite?30:15),canvas.width-pad*2)
-      if(satellite)ctx.fillText(satelliteCredit,pad,canvas.height-13,canvas.width-pad*2)
+      ctx.fillText(`${pack.snapshot} · © OpenStreetMap contributors · ODbL${pack.basemap?' · Natural Earth':''}`,pad,canvas.height-(credit?30:15),canvas.width-pad*2)
+      if(credit)ctx.fillText(credit,pad,canvas.height-13,canvas.width-pad*2)
       output=canvas
     })
     if(!output)throw new Error(t("未生成导出图"))
@@ -186,7 +187,7 @@ async function exportBoundary(map:MapController, polygons:Polygons,title:string,
   }
 }
 
-export function BoundaryExport({map,pack,satellite,visibility}:{map?:MapController;pack:Pack;satellite:boolean;visibility:Visibility}) {
+export function BoundaryExport({map,pack,visibility}:{map?:MapController;pack:Pack;visibility:Visibility}) {
   const [open,setOpen]=useState(false)
   const [query,setQuery]=useState('')
   const [matches,setMatches]=useState<AdminBoundary[]|null>(null)
@@ -235,7 +236,7 @@ export function BoundaryExport({map,pack,satellite,visibility}:{map?:MapControll
       <button className="secondary compact" disabled={!map||!polygons.length||!title.trim()||busy} onClick={()=>{
         if(!map)return
         setBusy(true);setError('')
-        void exportBoundary(map,polygons,title.trim(),pack,satellite,visibility).catch(error=>setError(String(error))).finally(()=>setBusy(false))
+        void exportBoundary(map,polygons,title.trim(),pack,visibility).catch(error=>setError(String(error))).finally(()=>setBusy(false))
       }}>{busy?t("正在准备出图…"):t("导出边界内 PNG")}</button>
       {error&&<small role="alert" className="error-text">{error}</small>}
     </div>
@@ -259,7 +260,7 @@ function historyBounds(history:LineHistory) {
     shape.type==='LineString'?shape.coordinates:shape.type==='MultiLineString'?shape.coordinates.flat():[]))
 }
 
-async function recordHistory(map:MapController,history:LineHistory,satellite:boolean,signal:AbortSignal,setStep:(index:number)=>void) {
+async function recordHistory(map:MapController,history:LineHistory,signal:AbortSignal,setStep:(index:number)=>void) {
   const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(type=>MediaRecorder.isTypeSupported(type))
   if(!mime)throw new Error(t("当前环境不支持 WebM 录制"))
   const source=map.map.getCanvas()
@@ -292,13 +293,14 @@ async function recordHistory(map:MapController,history:LineHistory,satellite:boo
         ctx.fillText(history.name,18,32,canvas.width-36)
         ctx.font='16px Microsoft YaHei UI'
         ctx.fillText(`${event.date} · ${event.name}`,18,59,canvas.width-36)
-        const footerHeight=satellite?42:26
+        const providerCredit=map.basemapCredit()
+        const footerHeight=providerCredit?42:26
         ctx.fillStyle='#172b40';ctx.fillRect(0,canvas.height-footerHeight,canvas.width,footerHeight)
         ctx.fillStyle='#fff';ctx.font='11px Microsoft YaHei UI'
         const provenance=event.source??history.source
         const credit=provenance?`${provenance.reference} · ${provenance.version} · `:''
-        ctx.fillText(`${credit}${history.snapshot} · © OpenStreetMap contributors`,12,canvas.height-(satellite?25:9),canvas.width-24)
-        if(satellite)ctx.fillText(satelliteCredit,12,canvas.height-9,canvas.width-24)
+        ctx.fillText(`${credit}${history.snapshot} · © OpenStreetMap contributors`,12,canvas.height-(providerCredit?25:9),canvas.width-24)
+        if(providerCredit)ctx.fillText(providerCredit,12,canvas.height-9,canvas.width-24)
         track.requestFrame()
       },signal)
       await new Promise<void>((resolve,reject)=>{
@@ -322,7 +324,7 @@ async function recordHistory(map:MapController,history:LineHistory,satellite:boo
   }
 }
 
-export function HistoryPanel({map,snapshot,lineId,satellite}:{map?:MapController;snapshot:string;lineId:string;satellite:boolean}) {
+export function HistoryPanel({map,snapshot,lineId}:{map?:MapController;snapshot:string;lineId:string}) {
   const [history,setHistory]=useState<LineHistory|null>()
   const [step,setStep]=useState(0)
   const [opened,setOpened]=useState(false)
@@ -359,7 +361,7 @@ export function HistoryPanel({map,snapshot,lineId,satellite}:{map?:MapController
     setPlaying(false);setRecording(true);setError('')
     const controller=new AbortController()
     recorder.current=controller
-    void recordHistory(map,history,satellite,controller.signal,setStep).then(blob=>{
+    void recordHistory(map,history,controller.signal,setStep).then(blob=>{
       if(!controller.signal.aborted)download(blob,history.name+'建设历史','webm')
     }).catch(error=>{if(!controller.signal.aborted)setError(String(error))}).finally(()=>{
       if(!controller.signal.aborted)setRecording(false)
