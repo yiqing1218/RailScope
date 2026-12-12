@@ -91,8 +91,10 @@ export type HistoryDrawingEdge = {edge_id:string;from_node:string;to_node:string
 export type LineHistory = {name:string;snapshot:string;color?:string|null;source?:ImportSource|null;events:HistoryEvent[];
   edges:Record<string,Geometry>;drawing_edges?:Record<string,HistoryDrawingEdge>;missing_edges:string[]}
 export type HistoryEntry = {id:string;name:string;aliases:string[]}
+export type UrbanNetwork = {name:string;bounds:Bounds;lines:number}
 export type MetroAtlas={snapshot:string;truncated:boolean;base:{kind:string;geometry:Geometry}[];
-  tracks:{id:string;name:string;status:'construction'|'operating';geometry:Geometry;source_ref:string;source_version:number;verification:string;confidence:string}[]}
+  tracks:{id:string;name:string;status:string;geometry:Geometry;source_ref:string;source_version:number;verification:string;confidence:string;
+    from_node:string;to_node:string;start_date:string|null;color:string|null}[]}
 export type LayoutKind = 'main'|'track'|'yard'|'siding'|'spur'|'crossover'|'platform'|'platform_source'|
   'boundary'|'building'|'railway_land'|'switch'|'signal'|'buffer_stop'|'station'
 export type LayoutObject = {
@@ -129,6 +131,9 @@ export const api = {
   lineHistory: (snapshot:string,id:string)=>invoke<LineHistory|null>('get_line_history',{snapshot,id}),
   metroHistories: (snapshot:string)=>invoke<HistoryEntry[]>('list_metro_histories',{snapshot}),
   metroAtlas: (snapshot:string)=>invoke<MetroAtlas>('get_metro_atlas',{snapshot}),
+  urbanNetworks: (snapshot:string)=>invoke<UrbanNetwork[]>('list_urban_networks',{snapshot}),
+  urbanTracks: (snapshot:string,bounds:Bounds,shanghai:boolean)=>invoke<MetroAtlas>('get_urban_tracks',{snapshot,bounds,shanghai}),
+  networkHistories: (snapshot:string,bounds?:Bounds)=>invoke<HistoryEntry[]>('list_network_histories',{snapshot,bounds:bounds??null}),
   stationLayout: (snapshot:string,id:string,radiusM:number)=>invoke<StationLayout>('get_station_layout',{snapshot,id,radiusM}),
   saveStationDrawing: (snapshot:string,id:string,expected:number,drawing:DrawingSettings)=>
     invoke<Workspace>('save_station_drawing',{snapshot,id,expected,drawing}),

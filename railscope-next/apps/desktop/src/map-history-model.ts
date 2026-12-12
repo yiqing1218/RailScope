@@ -1,0 +1,133 @@
+import type {FeatureCollection, Geometry} from 'geojson'
+import type {LineHistory, MetroAtlas} from './api'
+import type {HistoryLine, PlaybackFrame} from './history-model.ts'
+import {drawingEndpoints, lifecycle, planHistoryMotion, type MotionLayer} from './history-motion.ts'
+import {pointAlong, type DrawingPoint} from './rail-drawing.ts'
+
+type Track=MetroAtlas['tracks'][number]
+export type HistoryGroup={name:string;tracks:Track[];color:string;lines:HistoryLine[]}
+export const historyPalette=['#117568','#ba452d','#2b6bb2','#804ca6','#a77513','#b53469','#38688a','#44773b']
+const color=(value?:string|null)=>value&&/^#[0-9a-f]{6}$/i.test(value)?value:undefined
+
+export function projectName(name:string,shanghai:boolean) {
+  if(!shanghai)return name
+  if(/机场联络线|市域机场线/.test(name))return '市域机场线'
+  if(/两港|南汇线$|南汇支线/.test(name))return '南汇支线'
+  if(/上海磁浮/.test(name))return '磁浮线'
+  if(name==='崇明线')return '22号线'
+  return name.replace(/^上海(?:地铁|轨道交通)/,'')
+}
+
+function taggedHistory(name:string,tracks:Track[],snapshot:string,covered:Set<string>):LineHistory|undefined {
+  const dates=new Map<string,string[]>()
+  const edges:LineHistory['edges']={}
+  const drawing_edges:NonNullable<LineHistory['drawing_edges']>={}
+  for(const track of tracks){
+    if(!track.start_date||covered.has(track.id))continue
+    const ids=dates.get(track.start_date)??[]
+    ids.push(track.id)
+    dates.set(track.start_date,ids)
+    edges[track.id]=track.geometry
+    drawing_edges[track.id]={edge_id:track.id,from_node:track.from_node,to_node:track.to_node}
+  }
+  if(!dates.size)return
+  const source={reference:'https://wiki.openstreetmap.org/wiki/Key:start_date',version:snapshot,
+    verification_status:'automatic_reference',confidence:null}
+  return {name,snapshot,source,edges,drawing_edges,missing_edges:[],events:[...dates.keys()].sort().map(date=>({
+    code:date,name:'轨道来源标注的启用日期',date,status:'operating',edge_ids:dates.get(date)!,
+  }))}
+}
+
+export function historyGroups(atlas:MetroAtlas|undefined,records:HistoryLine[],shanghai:boolean,names:string[]) {
+  const groups=new Map<string,HistoryGroup>()
+  function group(name:string){
+    let value=groups.get(name)
+    if(!value){value={name,tracks:[],color:historyPalette[groups.size%historyPalette.length],lines:[]};groups.set(name,value)}
+    return value
+  }
+  const namesByTrack=new Map<string,string>()
+  for(const track of atlas?.tracks??[]){
+    const name=projectName(track.name,shanghai)
+    if(!name)continue
+    const value=group(name)
+    if(!value.tracks.length)value.color=color(track.color)??value.color
+    value.tracks.push(track)
+    namesByTrack.set(track.id,name)
+  }
+  const covered=new Set<string>()
+  for(const line of records){
+    const edges=Object.values(line.history.drawing_edges??{})
+    const votes=new Map<string,number>()
+    for(const {edge_id} of edges){
+      covered.add(edge_id)
+      const name=namesByTrack.get(edge_id)
+      if(name)votes.set(name,(votes.get(name)??0)+1)
+    }
+    const matched=[...votes].sort((a,b)=>b[1]-a[1])[0]?.[0]
+    const value=group(matched??projectName(line.history.name,shanghai))
+    value.color=color(line.history.color)??value.color
+    value.lines.push({...line,color:value.color})
+  }
+  for(const name of names)group(name)
+  for(const value of groups.values()){
+    const history=taggedHistory(value.name,value.tracks,atlas?.snapshot??'',covered)
+    if(history)value.lines.push({id:'source-dates:'+value.name,color:value.color,history})
+  }
+  return [...groups.values()].sort((a,b)=>a.name.localeCompare(b.name,'zh',{numeric:true}))
+}
+
+function properties(group:HistoryGroup,status:string){
+  return {status,color:status==='operating'?group.color:undefined}
+}
+
+export function snapshotFeatures(groups:HistoryGroup[],status:string):FeatureCollection {
+  return {type:'FeatureCollection',features:groups.flatMap(group=>group.tracks
+    .filter(track=>status==='all'||track.status===status).map(track=>({
+      type:'Feature',geometry:track.geometry,properties:properties(group,track.status),
+    })))}
+}
+
+const latitudeScale=111195
+function coordinates(origin:DrawingPoint){
+  const longitudeScale=latitudeScale*Math.cos(origin[1]*Math.PI/180)
+  return {
+    project:([x,y]:number[]):DrawingPoint=>[(x-origin[0])*longitudeScale,(y-origin[1])*latitudeScale],
+    unproject:([x,y]:DrawingPoint):DrawingPoint=>[x/longitudeScale+origin[0],y/latitudeScale+origin[1]],
+  }
+}
+
+export function historyMapStage(lines:HistoryLine[],stage:string,origin:DrawingPoint){
+  const {project,unproject}=coordinates(origin)
+  const layers:MotionLayer[]=lines.map(line=>{
+    const edges:MotionLayer['edges']=new Map()
+    for(const [id,g] of Object.entries(line.history.edges)){
+      if(g.type!=='LineString')continue
+      const [from,to]=drawingEndpoints(line.history.drawing_edges?.[id])
+      edges.set(id,{id,from,to,points:g.coordinates.map(project)})
+    }
+    return {history:line.history,edges,color:line.color??historyPalette[0],stations:[]}
+  })
+  const motion=planHistoryMotion(layers,stage,{construction:true,operating:true,planned:true,disused:true,unknown:true},'connection')
+  return (frame:PlaybackFrame)=>{
+    const features:FeatureCollection['features']=[]
+    motion.states.forEach(({now,before},index)=>{
+      for(const [id,event] of now){
+        let geometry:Geometry|undefined=layers[index].history.edges[id]
+        const trace=motion.drawn(index,id,frame.growth)
+        if(trace&&trace.offset<trace.path.length){
+          const remaining=before.get(id)
+          if(remaining&&geometry)features.push({type:'Feature',geometry,properties:{status:lifecycle(remaining)}})
+          if(trace.offset<=0)continue
+          const {point,index}=pointAlong(trace.path,trace.offset)
+          geometry={type:'LineString',coordinates:[...trace.path.points.slice(0,index),point].map(unproject)}
+        }
+        if(geometry)features.push({type:'Feature',geometry,properties:{status:lifecycle(event),
+          color:event.status==='operating'?layers[index].color:undefined}})
+      }
+    })
+    const drawn=motion.sample(Math.min(.999999,frame.growth))
+    if(drawn&&frame.growth>0&&frame.growth<1)features.push({type:'Feature',
+      geometry:{type:'Point',coordinates:unproject(drawn.point)},properties:{status:'head',color:drawn.color}})
+    return {features:{type:'FeatureCollection',features} as FeatureCollection,center:drawn?unproject(drawn.camera):undefined}
+  }
+}

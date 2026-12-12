@@ -5,9 +5,39 @@ import { drawingEndpoints, planHistoryMotion } from '../apps/desktop/src/history
 import { drawingTrails, measureDrawing, pointAlong } from '../apps/desktop/src/rail-drawing.ts'
 import { anchoredDistance, plotSegments, retime } from '../apps/desktop/src/run-chart-model.ts'
 import { defaultDrawing, stationSchematic, stationWarp } from '../apps/desktop/src/station-schematic.ts'
-import {arrangeTracks,routeStroke,destination,yardPorts} from '../apps/desktop/src/yard-network.ts'
+import {arrangeTracks,routeStroke,destination,yardPorts,yardVerticalFrame} from '../apps/desktop/src/yard-network.ts'
 import {blendPaths,nodeLayout} from '../apps/desktop/src/yard-nodes.ts'
 import {horizontalPlan,turnout} from '../apps/desktop/src/yard-plan.ts'
+import {historyGroups,historyMapStage,snapshotFeatures} from '../apps/desktop/src/map-history-model.ts'
+
+test('main map history uses per-edge dates and keeps undated and planned tracks in snapshot views',()=>{
+  const edge=(id,name,status,start_date)=>({id,name,status,start_date,from_node:id+'a',to_node:id+'b',
+    geometry:{type:'LineString',coordinates:[[121,31],[121.01,31],[121.01,31.01]]}})
+  const dated=edge('a','上海地铁14号线','operating','2021-12-30')
+  const track=edge('b','上海轨道交通14号线','operating',null)
+  const planned=edge('c','南枫线','planned',null)
+  const groups=historyGroups({snapshot:'sample',tracks:[dated,track,planned]},[],true,['20号线'])
+  assert.equal(groups.length,3)
+  const line=groups.find(item=>item.name==='14号线').lines[0]
+  assert.deepEqual(line.history.events[0].edge_ids,['a'])
+  assert.equal(snapshotFeatures(groups,'all').features.length,3)
+  assert.equal(snapshotFeatures(groups,'planned').features.length,1)
+  const draw=historyMapStage([line],'2021-12-30',[121,31])
+  assert.equal(draw({growth:0}).features.features.length,0)
+  const middle=draw({growth:.75})
+  assert.ok(middle.center&&middle.features.features[0].geometry.coordinates.at(-1)[1]<31.01)
+  assert.deepEqual(draw({growth:1}).features.features[0].geometry,dated.geometry)
+})
+
+test('yard frames enlarge thin platforms and fit approaches intersecting the sides',()=>{
+  const narrow=yardVerticalFrame([[[-450,20],[450,20]],[[-450,-20],[450,-20]]],200,.2,400)
+  assert.ok(narrow.scale>.6)
+  const tall=yardVerticalFrame([[[0,0],[200,3500]],[[0,0],[-450,-3500]]],200,.2,400)
+  assert.ok(tall.scale<.15)
+  const figures=[{object:{id:'a',name:'京沪高铁'},points:[[-200,50],[200,50]]}]
+  const lines={bridge:{name:'丹昆特大桥',edges:['a']},rail:{name:'京沪高铁',edges:['a']}}
+  assert.deepEqual(yardPorts({lines},{},figures,{x:-100,y:0,width:200,height:100},0).map(port=>port.name),['京沪高铁','京沪高铁'])
+})
 
 test('multiple curved mains become distinct horizontal rows and each siding inherits its attached main',()=>{
   const tracks=[

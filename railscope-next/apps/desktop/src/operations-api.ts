@@ -111,6 +111,7 @@ export type OperationList = {
   runs: Run[]
   dates: string[]
   dates_by_mode?: Partial<Record<Service['mode'],string[]>>
+  latest_run_dates?: Record<string,string>
   stock_types: StockType[]
   trainsets: Trainset[]
   assignments: Assignment[]

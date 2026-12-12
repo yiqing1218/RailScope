@@ -1253,6 +1253,17 @@ pub fn execute(db: &mut Connection, pack: &Pack, request: Value) -> Result<Value
                 }
                 dates_by_mode.entry(mode).or_default().push(date);
             }
+            let mut last_runs = db.prepare(
+                "SELECT r.corridor_id,r.corridor_version,max(r.service_date) FROM ops_run r
+                 JOIN ops_corridor c ON c.id=r.corridor_id AND c.version=r.corridor_version
+                 WHERE c.snapshot=?1 AND json_extract(r.payload,'$.status')='scheduled'
+                 AND r.version=(SELECT max(version) FROM ops_run WHERE id=r.id)
+                 GROUP BY r.corridor_id,r.corridor_version",
+            )?;
+            let latest_run_dates = last_runs.query_map([snapshot], |r| {
+                let (id, version, date): (String, u32, String) = (r.get(0)?, r.get(1)?, r.get(2)?);
+                Ok((format!("{id}:{version}"),date))
+            })?.collect::<rusqlite::Result<BTreeMap<_, _>>>()?;
             let stock_types =
                 all::<StockType>(db, "SELECT payload FROM ops_stock ORDER BY id LIMIT 1000")?;
             let trainsets = all::<Trainset>(
@@ -1279,7 +1290,8 @@ pub fn execute(db: &mut Connection, pack: &Pack, request: Value) -> Result<Value
             let cycles =
                 all::<cycles::Cycle>(db, "SELECT payload FROM ops_cycle ORDER BY id LIMIT 100")?;
             Ok(
-                json!({ "corridors":corridors,"services":services,"runs":runs,"dates":dates,"dates_by_mode":dates_by_mode,"stock_types":stock_types,
+                json!({ "corridors":corridors,"services":services,"runs":runs,"dates":dates,"dates_by_mode":dates_by_mode,
+                       "latest_run_dates":latest_run_dates,"stock_types":stock_types,
                        "trainsets":trainsets,"scenarios":scenarios,"assignments":assignments,"cycles":cycles }),
             )
         }

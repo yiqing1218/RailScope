@@ -414,6 +414,26 @@ async fn get_metro_atlas(snapshot: String, engine: Core<'_>) -> AppResult<metro_
 }
 
 #[tauri::command]
+async fn list_urban_networks(snapshot: String, engine: Core<'_>) -> AppResult<Vec<metro_atlas::Network>> {
+    let engine = Arc::clone(engine.inner());
+    background(move || metro_atlas::networks(engine.for_snapshot(&snapshot)?.as_ref())).await
+}
+
+#[tauri::command]
+async fn get_urban_tracks(snapshot: String, bounds: [f64;4], shanghai: bool, engine: Core<'_>) -> AppResult<metro_atlas::Atlas> {
+    let engine = Arc::clone(engine.inner());
+    background(move || metro_atlas::read_area(engine.for_snapshot(&snapshot)?.as_ref(), bounds, shanghai, true)).await
+}
+
+#[tauri::command]
+async fn list_network_histories(snapshot: String, bounds: Option<[f64;4]>, engine: Core<'_>) -> AppResult<Vec<line_history::HistoryEntry>> {
+    let engine = Arc::clone(engine.inner());
+    background(move || engine.with_workspace(&snapshot, |db, pack| {
+        line_history::history_index(&pack.connection()?, db, &snapshot, bounds, bounds.is_some())
+    })).await
+}
+
+#[tauri::command]
 async fn list_metro_histories(
     snapshot: String,
     engine: Core<'_>,
@@ -839,6 +859,9 @@ fn main() {
             get_line_history,
             list_metro_histories,
             get_metro_atlas,
+            list_urban_networks,
+            get_urban_tracks,
+            list_network_histories,
             get_station_layout,
             save_station_drawing,
             presentation::publish_view,

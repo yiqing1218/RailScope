@@ -19,6 +19,8 @@ import { ExternalData, ProfileDetails } from './external-data'
 import { BoundaryExport, HistoryPanel } from './map-publication'
 import { StationLayoutDialog, type YardContext } from './station-layout'
 import { HistoryStudio } from './history-studio'
+import { NetworkHistory, type HistoryExport, type HistoryRequest } from './network-history'
+import { YardPicker } from './yard-picker'
 
 const visibilityKey = 'railscope-next.layers'
 type Mode = 'detail' | 'operations' | 'analysis' | 'data'
@@ -102,7 +104,8 @@ export function App() {
   const [simulationPlaying,setSimulationPlaying]=useState(false)
   const [operationsDirty,setOperationsDirty]=useState(false)
   const [yard,setYard]=useState<YardContext>()
-  const [studio,setStudio]=useState<{lineId?:string}>()
+  const [history,setHistory]=useState<HistoryRequest>()
+  const [studio,setStudio]=useState<HistoryExport>()
   const [trackViews,setTrackViews]=useState(()=>readTrackViews(localStorage))
   const [settingsOpen,setSettingsOpen]=useState(false)
   const [settingsSection,setSettingsSection]=useState<SettingsSection>('map')
@@ -164,7 +167,7 @@ export function App() {
     clear()
     setGroup(undefined)
     setYard(undefined)
-    setStudio(undefined)
+    setStudio(undefined);setHistory(undefined)
     setConflicts([])
     if (active) {
       void api.conflicts(active.snapshot).then(items => {
@@ -391,7 +394,7 @@ export function App() {
         {modes.map(({id,title,description,icon:Icon})=><button key={id} className={mode===id?'selected':''} aria-current={mode===id?'page':undefined}
           aria-label={t(title)} title={t(description)} onClick={()=>setMode(id)}><Icon size={17}/><span>{t(title)}</span></button>)}
         <button className="studio-trigger" aria-haspopup="dialog" aria-label={t("建设动画")} title={t("建设动画")}
-          disabled={!active} onClick={()=>setStudio({})}><Clapperboard size={17}/><span>{t("建设动画")}</span></button>
+          disabled={!active} onClick={()=>{setMode('detail');setHistory(value=>value?undefined:{})}}><Clapperboard size={17}/><span>{t("建设动画")}</span></button>
         <button aria-haspopup="dialog" title={t("设置 (Ctrl+,)")} onClick={()=>setSettingsOpen(true)}><SettingsIcon size={17}/>{t("设置")}</button>
       </nav>
       <div className="workspace-tools">
@@ -426,7 +429,7 @@ export function App() {
         setLayouts(old=>({...old,detail:{...old.detail,hideRight:false}}))
         void select(id,undefined,true)
       }}/>}
-    {active&&studio&&<HistoryStudio key={active.snapshot} snapshot={active.snapshot} initialLine={studio.lineId}
+    {active&&studio&&<HistoryStudio key={active.snapshot} snapshot={active.snapshot} exported={studio}
       close={()=>setStudio(undefined)} importData={()=>{setStudio(undefined);openExternal()}}/>}
     <main className="workspace" data-mode={mode} data-left={!layout.hideLeft} data-right={!layout.hideRight}
       style={{gridTemplateColumns:`${layout.hideLeft?'0px':`min(${layout.left}px, 32vw)`} minmax(0, 1fr) ${layout.hideRight?'0px':`min(${layout.right}px, 33vw)`}`,
@@ -517,10 +520,16 @@ export function App() {
             <details className="rail-legend"><summary>{t("图例")}</summary><MapLegend views={trackViews}/></details>
           </div></details>
           {active&&<BoundaryExport map={controller.current} pack={active} visibility={visibility} key={active.snapshot}/>}
-          {active&&mode==='detail'&&details?.entity.kind==='line'&&!metroLine&&
+          {active&&mode==='detail'&&<YardPicker key={active.snapshot} snapshot={active.snapshot} local={active.region==='上海'}
+            open={station=>{void select(station.id,station);setYard({stationId:station.id,name:station.name})}}/>}
+          {active&&mode==='detail'&&!history&&details?.entity.kind==='line'&&!metroLine&&
             <HistoryPanel key={`${active.snapshot}:${details.entity.id}:${details.workspace.revision}`}
               map={controller.current} snapshot={active.snapshot} lineId={details.entity.id}/>}
         </div>
+        {active&&mode==='detail'&&history&&<NetworkHistory
+          key={active.snapshot+':'+(history.lineId??'')} snapshot={active.snapshot} national={active.region!=='上海'}
+          map={controller.current} initial={history} close={()=>setHistory(undefined)} exportVideo={setStudio}
+          importData={()=>{setHistory(undefined);openExternal()}}/>}
         {!active && !changing && !globalError && <div className="map-empty">
           <Database size={24} /><h2>{t("尚未加载离线地图")}</h2>
           <button className="primary compact" onClick={()=>setWelcomeOpen(true)}>{t("使用指南")}</button>
@@ -542,7 +551,11 @@ export function App() {
                 setLayouts(old=>({...old,operations:{...old.operations,hideLeft:false}}))
               }else setDetailError(t("该线路暂无已编排的通道或运行计划。"))
             }}>{t("打开运行图")}</button>}
-            {metroLine&&<button className="secondary compact" onClick={()=>setStudio({lineId:entity.id})}><Clapperboard size={14}/>{t("建设历史")}</button>}
+            {metroLine&&<button className="secondary compact" onClick={()=>setHistory({
+              lineId:entity.id,lineName:entity.name,lineBounds:[
+                entity.bounds[0]-.08,entity.bounds[1]-.08,entity.bounds[2]+.08,entity.bounds[3]+.08,
+              ],
+            })}><Clapperboard size={14}/>{t("建设历史")}</button>}
           </div>}
           {backStation&&details?.entity.kind==='line'&&<button className="secondary compact" onClick={()=>{void select(backStation.id,backStation);setBackStation(undefined)}}>{t("返回")} {backStation.name}</button>}
           {detailError && <p className="error-text" role="alert">{detailError}</p>}

@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from '
 import { Crosshair, MapPin, Minus, Plus, Save, SlidersHorizontal, TrainTrack, X } from 'lucide-react'
 import type { Position } from 'geojson'
 import { api, type DrawingSettings, type LayoutKind, type LayoutObject, type StationLayout, type Workspace, type YardStroke } from './api'
-import { destination, lineIndex, yardNetwork, yardPorts } from './yard-network'
+import { destination, lineIndex, yardNetwork, yardPorts, yardVerticalFrame } from './yard-network'
 import { t } from './i18n'
 import { statusName } from './catalog'
 import { FigureActions } from './presentation'
@@ -134,13 +134,16 @@ export function StationLayoutDialog({snapshot,context,close,locate,onSaved}:{sna
   const routes=useMemo(()=>new Set(context.edges),[context.edges])
   const active=layout?.objects.find(object=>object.id===selected)
   const handles=new Set([active?.from_node,active?.to_node,...Object.keys(drawing.pins??{})])
-  const meterScale=plot.width/(radius*2)*(view==='schematic' ? .83 : .82)*zoom
-  const originX=plot.x+plot.width/2+pan[0], originY=plot.y+plot.height/2+pan[1]
+  const baseScale=plot.width/(radius*2)*(view==='schematic' ? .83 : .82)
+  const vertical=useMemo(()=>plan?yardVerticalFrame(plan.tracks.map(track=>track.points),plot.width/(2*baseScale),baseScale,plot.height):
+    {center:0,scale:baseScale},[plan,plot,baseScale])
+  const meterScale=baseScale*zoom, verticalScale=vertical.scale*zoom
+  const originX=plot.x+plot.width/2+pan[0], originY=plot.y+plot.height/2+pan[1]+vertical.center*verticalScale
   const scaleMeters=[1000,500,200,100,50].find(length=>length*meterScale<115)??50
   const figures=useMemo(()=>{
     if(!layout)return []
     const local=stationProjection(layout,sourceAngle)
-    const screen=([x,y]:DrawingPoint):DrawingPoint=>[originX+x*meterScale,originY-y*meterScale]
+    const screen=([x,y]:DrawingPoint):DrawingPoint=>[originX+x*meterScale,originY-y*verticalScale]
     const projectLocal=([x,y]:DrawingPoint)=>screen([x,plan?plan.lateral(y):y])
     const project=(point:Position)=>projectLocal(schematic?schematic.point(point):local(point))
     const projectPath=(points:Position[],from?:string|null,to?:string|null)=>schematic
@@ -150,13 +153,13 @@ export function StationLayoutDialog({snapshot,context,close,locate,onSaved}:{sna
       if(trackKinds.has(object.kind))return visible.tracks&&(visible.other||object.status==='operating')
       if(areaKinds.has(object.kind))return visible.areas
       if(platformKinds.has(object.kind))return visible.platforms
-      if(equipmentKinds.has(object.kind))return visible.equipment
+      if(equipmentKinds.has(object.kind))return visible.equipment&&(!plan||!!(object.node_id&&network?.nodes.has(object.node_id)))
       return true
     }).sort((a,b)=>order.indexOf(a.kind)-order.indexOf(b.kind)).map(object=>{
       const anchor=object.node_id&&network?.nodes.get(object.node_id)
       return {object,...plotGeometry(object,anchor?()=>screen(anchor.point):project,projectPath,network?.paths.get(object.id)?.map(screen))}
     })
-  },[layout,sourceAngle,schematic,network,meterScale,originX,originY,visible,context.platform,context.track])
+  },[layout,sourceAngle,schematic,network,meterScale,verticalScale,originX,originY,visible,context.platform,context.track])
   const ports=useMemo(()=>annotated&&layout?yardPorts(layout,drawing,figures,plot,originX,schematic?.axis):[],
     [layout,drawing,figures,plot,originX,annotated,schematic])
   function choose(id:string){setSelected(id);setPortLine('')}
@@ -300,7 +303,7 @@ export function StationLayoutDialog({snapshot,context,close,locate,onSaved}:{sna
               const motion=drag.current
               if(!motion||!at)return
               if(motion.kind==='pan')setPan([motion.pan[0]+at[0]-motion.start[0],motion.pan[1]+at[1]-motion.start[1]])
-              else if(motion.kind==='node')pin(motion.id,[motion.offset[0]+(at[0]-motion.start[0])/meterScale,motion.offset[1]-(at[1]-motion.start[1])/meterScale])
+              else if(motion.kind==='node')pin(motion.id,[motion.offset[0]+(at[0]-motion.start[0])/meterScale,motion.offset[1]-(at[1]-motion.start[1])/verticalScale])
               else boundary(motion.side,motion.body[motion.side]+(at[0]-motion.start)/motion.scale,motion.body)
             }} onPointerUp={()=>{drag.current=null}} onPointerCancel={()=>{drag.current=null}} onLostPointerCapture={()=>{drag.current=null}}>
             <title>{title}</title><desc>{caption}</desc>
@@ -329,7 +332,12 @@ export function StationLayoutDialog({snapshot,context,close,locate,onSaved}:{sna
                 if(!object.reference&&(trackKinds.has(object.kind)||['铁路设施','站台','铁路用地'].includes(label)))label=''
                 if(schematic&&!isSelected&&!isAssignment&&(equipmentKinds.has(object.kind)||trackKinds.has(object.kind)||
                     (plan&&(areaKinds.has(object.kind)||object.kind==='station'))))label=''
-                if(platform)label=label.replaceAll(';',' / ')
+                if(platform){
+                  const stationName=layout.name.replace(/站$/,'')
+                  if(label.startsWith(stationName))label=label.slice(stationName.length).replace(/^站/,'')
+                  if(/[0-9]/.test(label))label=label.replace(/站台$/,'')
+                  label=label.replaceAll(';',' / ')
+                }
                 if(point&&label&&visible.labels){
                   const cell=platform?'platform'+Math.floor(point[0]/44)+'/'+Math.floor(point[1]/8):`${Math.floor(point[0]/88)}:${Math.floor(point[1]/23)}`
                   const key=object.kind+'/'+label+(platform?cell:'')
@@ -411,7 +419,7 @@ export function StationLayoutDialog({snapshot,context,close,locate,onSaved}:{sna
                 const node=network.nodes.get(id)
                 if(!node)return
                 const [x,y]=node.point
-                return <circle key={id} data-node={id} cx={originX+x*meterScale} cy={originY-y*meterScale}
+                return <circle key={id} data-node={id} cx={originX+x*meterScale} cy={originY-y*verticalScale}
                   r="6" stroke="#fff" strokeWidth="2" fill={drawing.pins?.[id]?'#da611a':'#2273bb'} style={{cursor:'move'}}
                   onDoubleClick={()=>{if(!saving)pin(id)}}
                   onPointerDown={event=>{

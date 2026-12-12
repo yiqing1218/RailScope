@@ -6,10 +6,12 @@ import { t } from './i18n'
 import { historyPlayback, historyScene, historyTimeline, lifecycleKeys, lifecycleNames, type HistoryLine, type Timing } from './history-model'
 import { historyColor, picture, recordBuildVideo, videoFormats, type PictureOptions } from './history-video'
 import { downloadFile,saveCanvas } from './presentation'
+import type {HistoryExport} from './network-history'
 
 type Stored=Map<string,{history:LineHistory;stations:FocusStation[]}|null>
 
-export function HistoryStudio({snapshot,initialLine,close,importData}:{snapshot:string;initialLine?:string;close:()=>void;importData:()=>void}) {
+export function HistoryStudio({snapshot,initialLine,exported,close,importData}:{snapshot:string;initialLine?:string;
+  exported?:HistoryExport;close:()=>void;importData:()=>void}) {
   const dialog=useRef<HTMLDialogElement>(null)
   const canvas=useRef<HTMLCanvasElement>(null)
   const recorder=useRef<AbortController|null>(null)
@@ -17,13 +19,15 @@ export function HistoryStudio({snapshot,initialLine,close,importData}:{snapshot:
   const loaded=useRef<Stored>(new Map())
   const [entries,setEntries]=useState<HistoryEntry[]>()
   const [page,setPage]=useState<'history'|'construction'|'operating'>('history')
-  const [atlas,setAtlas]=useState<MetroAtlas|null>()
+  const [atlas,setAtlas]=useState<MetroAtlas|null|undefined>(()=>exported?exported.atlas??null:undefined)
   const pending=useRef<string|null>(null)
   const [selection,setSelection]=useState<string[]>()
   const [cache,setCache]=useState<Stored>(new Map())
   const [requests,setRequests]=useState(0)
   const [boundary,setBoundary]=useState<Boundary|null>()
   const [showBoundary,setShowBoundary]=useState(true)
+  const bounds=exported?.bounds
+  const shanghaiBoundary=!exported||!!(bounds&&bounds[0]>=120.55&&bounds[1]>=30.45&&bounds[2]<=122.35&&bounds[3]<=32)
   const [error,setError]=useState('')
   const [sourceError,setSourceError]=useState('')
   const [progress,setProgress]=useState(0)
@@ -39,7 +43,7 @@ export function HistoryStudio({snapshot,initialLine,close,importData}:{snapshot:
   const formats=useMemo(()=>videoFormats(),[])
   const [format,setFormat]=useState(formats[0]?.type??'')
   const [options,setOptions]=useState<PictureOptions>(()=>({
-    title:t('上海地铁建设史'),base:'city',dark:false,showLabels:true,showDate:true,showCredits:true,showLegend:true,
+    title:exported?.title??t('上海地铁建设史'),base:'city',dark:false,showLabels:true,showDate:true,showCredits:true,showLegend:true,
     showFuture:false,highlight:true,count:'open',visible:{operating:true,construction:true,planned:true,disused:false,unknown:false},
     reveal:'grow',followCamera:true,showStations:true,direction:'connection',
   }))
@@ -70,11 +74,19 @@ export function HistoryStudio({snapshot,initialLine,close,importData}:{snapshot:
     return ()=>recorder.current?.abort()
   },[])
   useEffect(()=>{
+    if(exported)return
     let active=true
     void api.metroAtlas(snapshot).then(result=>{if(active)setAtlas(result)}).catch(()=>{if(active)setAtlas(null)})
     return ()=>{active=false}
-  },[snapshot])
+  },[snapshot,exported])
   useEffect(()=>{
+    if(exported){
+      setEntries(exported.lines.map(line=>({id:line.id,name:line.history.name,aliases:[line.id]})))
+      setSelection(exported.lines.map(line=>line.id))
+      loaded.current=new Map(exported.lines.map(line=>[line.id,{history:line.history,stations:line.stations??[]}]))
+      setCache(loaded.current)
+      return
+    }
     let active=true
     void api.metroHistories(snapshot).then(result=>{
       if(!active)return
@@ -83,7 +95,7 @@ export function HistoryStudio({snapshot,initialLine,close,importData}:{snapshot:
       setSelection(preferred?[preferred.id]:result.map(entry=>entry.id))
     }).catch(cause=>{if(active){setEntries([]);setSourceError(String(cause))}})
     return ()=>{active=false}
-  },[snapshot,initialLine])
+  },[snapshot,initialLine,exported])
   useEffect(()=>{
     const missing=entries?.map(entry=>entry.id).filter(id=>!loaded.current.has(id))??[]
     setRequests(missing.length)
@@ -110,7 +122,7 @@ export function HistoryStudio({snapshot,initialLine,close,importData}:{snapshot:
     return ()=>{active=false}
   },[snapshot,entries])
   useEffect(()=>{
-    if(!showBoundary||boundary!==undefined)return
+    if(!shanghaiBoundary||!showBoundary||boundary!==undefined)return
     let active=true
     void api.boundaryList(snapshot,'上海').then(async items=>{
       const city=items?.find(item=>item.level==='4'&&['上海市','上海'].includes(item.name))
@@ -118,7 +130,7 @@ export function HistoryStudio({snapshot,initialLine,close,importData}:{snapshot:
     }).then(shape=>{if(active)setBoundary(shape)})
       .catch(()=>{if(active)setBoundary(null)})
     return ()=>{active=false}
-  },[snapshot,showBoundary,boundary])
+  },[snapshot,showBoundary,boundary,shanghaiBoundary])
 
   useEffect(()=>{
     if(pending.current&&timeline.includes(pending.current)){
@@ -181,13 +193,13 @@ export function HistoryStudio({snapshot,initialLine,close,importData}:{snapshot:
     <label key={key}><input type="checkbox" checked={options[key]} onChange={event=>setOptions(old=>({...old,[key]:event.target.checked}))}/>{t(label)}</label>
   return <dialog ref={dialog} className="research-dialog build-studio" aria-label={t("建设动画")}
     onCancel={event=>{event.preventDefault();close()}}>
-    <header className="research-head"><Clapperboard size={21}/><div><h2>{t("上海地铁建设动画")}</h2>
+    <header className="research-head"><Clapperboard size={21}/><div><h2>{exported?'导出建设动画':t("上海地铁建设动画")}</h2>
       <small>{snapshot} · {t("按公开记录回放建设阶段")}</small></div>
-      <nav className="board-tabs">
+      {!exported&&<nav className="board-tabs">
         {(['history','construction','operating'] as const).map(key=><button key={key} disabled={exporting}
           aria-pressed={page===key} className="secondary compact" onClick={()=>{setPlaying(false);setPage(key)}}>
           {t(key==='history'?'历史演变':key==='construction'?'在建线路':'已开通线路')}</button>)}
-      </nav>
+      </nav>}
       <button className="icon framed" aria-label={t("关闭")} onClick={close}><X size={18}/></button></header>
     {page!=='history'?(atlas?<MetroBoard key={page} category={page} atlas={atlas} lines={allLines}
       replay={(id,date)=>{
@@ -279,7 +291,7 @@ export function HistoryStudio({snapshot,initialLine,close,importData}:{snapshot:
               <option value="open">{t("已开通分期")}</option><option value="visible">{t("可见分期")}</option><option value="none">{t("隐藏统计")}</option></select></label>
           </div>
           <div className="studio-checks">
-            <label><input type="checkbox" checked={showBoundary} onChange={event=>setShowBoundary(event.target.checked)}/>{t("上海市界")}</label>
+            {shanghaiBoundary&&<label><input type="checkbox" checked={showBoundary} onChange={event=>setShowBoundary(event.target.checked)}/>{t("上海市界")}</label>}
             {check('showFuture','后续走向')}{check('highlight','高亮新阶段')}{check('showLabels','线路与阶段文字')}
             {check('showDate','日期')}{check('showLegend','图例')}{check('showCredits','快照与来源说明')}
           </div>

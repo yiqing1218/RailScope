@@ -3,7 +3,7 @@ import type { Position } from 'geojson'
 import { t } from './i18n'
 import { historyPlayback, historyScene, lifecycleKeys, lifecycleNames, type CountScope, type HistoryLine, type Lifecycle } from './history-model'
 import { drawingEndpoints, lifecycle, planHistoryMotion,stationOffsets, type DrawingDirection, type MotionLayer } from './history-motion'
-import { localProjection, pointAlong, type DrawingEdge, type DrawingPoint } from './rail-drawing'
+import { interpolate, localProjection, pointAlong, type DrawingEdge, type DrawingPoint } from './rail-drawing'
 
 export type PictureOptions={
   base:'city'|'water'|'grid'|'plain'
@@ -139,17 +139,37 @@ export function picture(canvas:HTMLCanvasElement,lines:HistoryLine[],boundary:Bo
   let lastStage:string|undefined
   let scene:ReturnType<typeof historyScene>
   let motion:ReturnType<typeof planHistoryMotion>|undefined
+  const cameraEnds=new Map<string,DrawingPoint|undefined>()
+  const stages=[...new Set(lines.flatMap(line=>line.history.events.map(event=>event.date)))].sort()
+  function previousCenter(stage:string){
+    for(let i=stages.length-1;i>=0;i--){
+      const date=stages[i]
+      if(date>=stage)continue
+      if(!cameraEnds.has(date)){
+        const prior=planHistoryMotion(plots,date,options.visible,options.direction)
+        cameraEnds.set(date,prior.sample(.999999)?.camera)
+      }
+      const point=cameraEnds.get(date)
+      if(point)return point
+    }
+  }
+  let prior:DrawingPoint|undefined
   return (progress:number)=>{
     const frame=playback.frame(progress)
     if(frame.stage!==lastStage||!scene){
       scene=historyScene(lines,frame.stage,options.visible,options.count)
       motion=options.reveal==='grow'?planHistoryMotion(plots,frame.stage,options.visible,options.direction):undefined
+      prior=options.followCamera&&motion?previousCenter(frame.stage):undefined
+      if(motion)cameraEnds.set(frame.stage,motion.sample(.999999)?.camera)
       lastStage=frame.stage
     }
     const head=motion?.sample(frame.growth)
-    const follow=options.followCamera?(head?.follow??0):0
-    const center:DrawingPoint=head?[head.center[0]*follow,head.center[1]*follow]:[0,0]
-    const scale=overview*(1+2.35*follow)
+    const camera=motion?.sample(Math.min(frame.growth,.999999))?.camera
+    const ease=Math.min(1,frame.growth/.22)
+    const blend=ease*ease*(3-2*ease)
+    const follow=options.followCamera&&options.reveal==='grow'
+    const center:DrawingPoint=follow?(camera&&prior?interpolate(prior,camera,blend):camera??prior??[0,0]):[0,0]
+    const scale=overview*(follow?2.1:1)
     const shiftX=plotCenterX-center[0]*scale
     const shiftY=plotCenterY+center[1]*scale
     const screen=([x,y]:DrawingPoint)=>[shiftX+x*scale,shiftY-y*scale] as DrawingPoint

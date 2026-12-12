@@ -108,6 +108,7 @@ export class MapController {
   private basemapFailed=false
   private contextMaxZoom?:number
   private history=false
+  private networkStatus?:'all'|'operating'|'construction'|'planned'
   private trackViews: TrackViews = defaultTrackViews
   private filterZoom = -1
   private packId?: string
@@ -145,10 +146,12 @@ export class MapController {
           ...(['planned','construction','operating','disused','unknown'] as const).map((status):maplibre.LayerSpecification=>({
             id:`line-history-${status}`,type:'line',source:'line-history',filter:['==',['get','status'],status],
             layout:{'line-join':'round','line-cap':'round'},
-            paint:{'line-width':4,'line-color':{operating:'#e23349',construction:'#d0842d',
-              planned:'#8a68b3',disused:'#77838e',unknown:'#aab2b9'}[status],
+            paint:{'line-width':4,'line-color':['coalesce',['get','color'],{operating:'#e23349',construction:'#d0842d',
+              planned:'#8a68b3',disused:'#77838e',unknown:'#aab2b9'}[status]],
               ...(status==='planned'||status==='construction'?{'line-dasharray':status==='planned'?[1,3]:[5,3]}:{})}
-          }))],
+          })),{id:'line-history-head',type:'circle',source:'line-history',filter:['==',['get','status'],'head'],
+            paint:{'circle-radius':5,'circle-color':['coalesce',['get','color'],'#117568'],
+              'circle-stroke-color':'white','circle-stroke-width':2}}],
       },
       attributionControl: false,
     })
@@ -172,13 +175,20 @@ export class MapController {
         const train = this.map.queryRenderedFeatures([[x-6,y-6],[x+6,y+6]], {layers:trainLayers})[0]
         if (typeof train?.properties.run === 'string') {onTrainPick?.(train.properties.run); return}
       }
+      const zoom=this.map.getZoom()
+      const stationLayers=siteSymbols.filter(id=>this.map.getLayer(id))
+      const stationHits=stationLayers.length?this.map.queryRenderedFeatures([[x-13,y-13],[x+13,y+13]],{layers:stationLayers}):[]
+      const station=stationHits.find(hit=>zoom<16&&typeof hit.id==='number'&&!hit.state?.relocated&&
+        (hit.properties?.mode==='rail'||hit.layer.id.startsWith('rail-')))
+      if(station){this.selectFeature(station);onPick(station.id as number);return}
       const hits = this.map.queryRenderedFeatures([[x - 5, y - 5], [x + 5, y + 5]], {
         layers: interactiveLayers.filter(id => this.map.getLayer(id)),
       })
       const eligible=hits.filter(hit=>typeof hit.id==='number'&&!hit.state?.relocated)
       const point = eligible.find(hit=>hit.layer.id===editId||siteSymbols.includes(hit.layer.id)||hit.geometry.type==='Point')
-      const picked = point??eligible.find(hit=>hit.layer.type!=='fill')??eligible[0]
-      if (!point && onCorridorPick && this.map.getLayer(corridorInventory)) {
+      const precise=zoom>=16.5?eligible.find(hit=>(hit.layer.id==='exact-line'||/^(rail|metro)-/.test(hit.layer.id))&&hit.layer.type==='line'):undefined
+      const picked = precise??point??eligible.find(hit=>hit.layer.type!=='fill')??eligible[0]
+      if (!point && !precise && onCorridorPick && this.map.getLayer(corridorInventory)) {
         const matches = this.map.queryRenderedFeatures([[x-4,y-4],[x+4,y+4]],{layers:[corridorInventory]})
         const paths = new Map<string,CorridorMapProperties>()
         for (const hit of matches) {
@@ -456,11 +466,11 @@ export class MapController {
       const tint = stationColors[mode]
       const relocated:number|ExpressionSpecification = moved ? 1 :
         ['case',['boolean',['feature-state','relocated'],false],0,1]
-      this.map.addLayer({id:`${prefix}-stations`,...source,type:'circle',minzoom:9,filter:matchMode,
-        paint:{'circle-radius':4,'circle-color':'#fff','circle-stroke-width':1.8,
+      this.map.addLayer({id:`${prefix}-stations`,...source,type:'circle',minzoom:mode==='rail'?7:9,filter:matchMode,
+        paint:{'circle-radius':mode==='rail'?['interpolate',['linear'],['zoom'],7,4,11,5.5,17,4]:4,'circle-color':'#fff','circle-stroke-width':1.8,
           'circle-stroke-color':moved?color(['coalesce',['get','color'],tint]):color(tint),
           'circle-opacity':relocated,'circle-stroke-opacity':relocated}})
-      this.map.addLayer({id:`${prefix}-station-names`,...source,type:'symbol',minzoom:9,filter:matchMode,
+      this.map.addLayer({id:`${prefix}-station-names`,...source,type:'symbol',minzoom:mode==='rail'?7:9,filter:matchMode,
         layout:{'text-field':['get','label'],'text-font':['Microsoft YaHei UI'],'text-size':12,
           'text-variable-anchor':['top','bottom','right','left'],'text-radial-offset':1,'text-padding':4,
           'symbol-sort-key':['coalesce',['get','rank'],4]},
@@ -822,9 +832,16 @@ export class MapController {
   }
 
   setHistory(features:FeatureCollection|null) {
+    const changed=this.history!==!!features
     this.history=!!features
     const source=this.map.getSource('line-history') as GeoJSONSource|undefined
     source?.setData(features??{...empty,features:[]})
+    if(changed)this.refreshVisibility()
+  }
+
+  setNetworkStatus(value?:MapController['networkStatus']){
+    if(this.networkStatus===value)return
+    this.networkStatus=value
     this.refreshVisibility()
   }
 
@@ -876,6 +893,13 @@ export class MapController {
     for (const [group, ids] of Object.entries(layerIds) as [LayerGroup,string[]][]) for (const id of ids) {
       if (!this.map.getLayer(id)) continue
       let visible = this.visibility[group]
+      if(this.networkStatus){
+        if(['rail','metro','railNames','metroNames','station','railStationNames','metroStations','metroStationNames'].includes(group)){
+          visible=this.networkStatus==='all'||this.networkStatus==='operating'
+        }
+        if(['railConstruction','metroConstruction','localConstruction'].includes(group))visible=this.networkStatus==='all'||this.networkStatus==='construction'
+        if(['railPlanned','metroPlanned','localPlanned'].includes(group))visible=this.networkStatus==='all'||this.networkStatus==='planned'
+      }
       if(id==='operation-focus'&&this.mapLineFocus)visible=true
       if(this.history&&(!baseLayers.includes(id)&&id!=='poi-labels'&&id!=='poi'&&id!=='poi-area'))visible=false
       visible &&= this.allowsLayer(group)

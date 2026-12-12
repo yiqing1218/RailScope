@@ -136,7 +136,9 @@ export function planHistoryMotion(layers:MotionLayer[],stage:string,visible:Reco
       const nextIndex=trail.stations.findIndex(station=>station.offset>=offset)
       const next=nextIndex<0?undefined:trail.stations[nextIndex]
       const last=nextIndex<0?trail.stations.at(-1):trail.stations[nextIndex-1]
-      return {point,center,follow,name:trail.name,color:trail.color,last,next}
+      const previous=trails[Math.max(0,upperBound(starts,traveled)-1)-1]
+      const camera=previous?interpolate(onTrail(previous,previous.length),center,ease(fraction/.18)):center
+      return {point,center,camera,follow,name:trail.name,color:trail.color,last,next}
     },
     drawn(index:number,id:string,progress:number){
       const track=tracks.get(index+':'+id)

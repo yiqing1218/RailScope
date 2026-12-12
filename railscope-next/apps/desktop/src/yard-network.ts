@@ -189,8 +189,8 @@ export function lineIndex(layout:StationLayout){
   return {index,colors}
 }
 
+const norm=(name:string)=>name.trim().replace(/站$/,'')
 export function destination(line:LayoutLine,station:string,side?:Side,center?:P,axis=0){
-  const norm=(name:string)=>name.trim().replace(/站$/,'')
   const a=line.origin,b=line.destination
   if(a&&b&&norm(a)!==norm(b)){
     if(norm(a)===norm(station))return b
@@ -227,6 +227,7 @@ export function yardPorts(layout:StationLayout,settings:DrawingSettings,figures:
     const points=line.edges.flatMap(edge=>lookup.get(edge)??[])
     const names=new Set(line.edges.map(key=>trackNames.get(key)).filter(Boolean))
     const name=/^[（(]原[)）]/.test(line.name)&&names.size===1?[...names][0]!:line.name
+    if(!line.origin&&!line.destination&&/(桥|隧道)$/.test(name)&&!names.has(name)&&names.size)continue
     for(const side of ['left','right'] as const){
       const sign=side==='left'?-1:1
       const edge=side==='left'?plot.x:plot.x+plot.width
@@ -245,12 +246,34 @@ export function yardPorts(layout:StationLayout,settings:DrawingSettings,figures:
       const point=[...candidates,...points].filter(([x,y])=>(x-center)*sign>reach&&
         (x-edge)*sign<.01&&y>plot.y+1&&y<plot.y+plot.height-1)
         .sort((a,b)=>(b[0]-a[0])*sign)[0]
-      if(point)ports.push({id,side,name,point,
-        label:manual||terminal||compass(side,axis),manual:!!manual})
+      if(point){
+        const label=manual||terminal||compass(side,axis)
+        const duplicate=ports.findIndex(item=>item.side===side&&item.name===name&&item.label===label)
+        const port={id,side,name,point,label,manual:!!manual}
+        if(duplicate===-1)ports.push(port)
+        else if(manual||(!ports[duplicate].manual&&point[0]*sign>ports[duplicate].point[0]*sign))ports[duplicate]=port
+      }
     }
   }
+  // A terminal line may appear to extend to both sides because the relation
+  // includes turnback or station tracks. Only its outgoing end gets a label.
+  const terminals=new Map<string,Place>()
+  for(const port of ports){
+    if(port.manual)continue
+    const line=layout.lines[port.id]
+    const a=norm(line.origin??''),b=norm(line.destination??'')
+    if(!a||!b||(a!==norm(layout.name)&&b!==norm(layout.name)))continue
+    const existing=terminals.get(port.id)
+    if(!existing){terminals.set(port.id,port);continue}
+    const far=a===norm(layout.name)?line.destination_point:line.origin_point
+    const offset=far&&layout.center?localProjection(layout.center)(far):undefined
+    const directed=offset?offset[0]*Math.cos(axis*Math.PI/180)+offset[1]*Math.sin(axis*Math.PI/180):0
+    if(Math.abs(directed)>900?(port.side==='right')===(directed>0):
+      Math.abs(port.point[0]-center)>Math.abs(existing.point[0]-center))terminals.set(port.id,port)
+  }
   return (['left','right'] as const).flatMap(side=>{
-    const group=ports.filter(p=>p.side===side).sort((a,b)=>a.point[1]-b.point[1])
+    const group=ports.filter(p=>p.side===side&&(p.manual||!terminals.has(p.id)||terminals.get(p.id)===p))
+      .sort((a,b)=>a.point[1]-b.point[1])
     const gap=Math.min(40,(plot.height-42)/Math.max(1,group.length-1))
     let previous=plot.y+20-gap
     return group.map((port,index)=>{
@@ -259,4 +282,24 @@ export function yardPorts(layout:StationLayout,settings:DrawingSettings,figures:
       return {...port,y}
     })
   })
+}
+
+export function yardVerticalFrame(paths:Iterable<P[]>,xLimit:number,baseScale:number,plotHeight:number){
+  let low=Infinity,high=-Infinity
+  const add=(y:number)=>{low=Math.min(low,y);high=Math.max(high,y)}
+  for(const path of paths){
+    for(let i=1;i<path.length;i++){
+      const [a,b]=[path[i-1],path[i]]
+      for(const p of [a,b])if(Math.abs(p[0])<=xLimit)add(p[1])
+      if(a[0]!==b[0])for(const x of [-xLimit,xLimit]){
+        const f=(x-a[0])/(b[0]-a[0])
+        if(f>0&&f<1)add(interpolate(a,b,f)[1])
+      }
+    }
+  }
+  if(!Number.isFinite(low+high))return {center:0,scale:baseScale}
+  const span=high-low
+  // Sparse through stations get a taller track fan. Dense yards keep a
+  // margin around the visible throat, including tracks entering near a corner.
+  return {center:(low+high)/2,scale:Math.min(baseScale*3.4,plotHeight*.84/Math.max(1,span))}
 }

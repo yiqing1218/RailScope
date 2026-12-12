@@ -131,6 +131,8 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
     return available.filter(run=>keys.has(runCorridorKey(run)))
   },[available,line])
   const scopedRuns=activeCorridor?lineRuns.filter(run=>runCorridorKey(run)===scope.corridor):lineRuns
+  const recentLineDate=(activeCorridor?[activeCorridor]:line?.corridors??[])
+    .map(path=>data.latest_run_dates?.[corridorKey(path)]??'').sort().at(-1)
   const services=data.services.filter(service=>service.mode===editMode)
   const corridorList=data.corridors.filter(item=>item.current_version!==false&&(!item.mode||item.mode===editMode))
   const draftCorridor=editor?data.corridors.find(path=>corridorKey(path)===runCorridorKey(editor))??(
@@ -248,7 +250,10 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
         if(action!=='seek'&&action!=='reset')await opsApi.clock('seek',chinaWallClock().seconds)
       }
       const next=await opsApi.clock(action,value)
-      if(action==='play'&&mode)revealTrain(mode)
+      if(action==='play'){
+        if(mode)revealTrain(mode)
+        else for(const network of new Set(available.map(run=>byService.get(run.service_id)?.mode??'rail')))revealTrain(network)
+      }
       setClock(next)
     }
     catch(e){setError(describeError(e))}
@@ -315,6 +320,10 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
     propsMap.current.showCorridor(null)
     setScope(value);setSelected('');setFollow(false);setPhysicalFocus(false);setFocusChoice('auto')
     const group=groups.find(item=>item.id===value.line)
+    const paths=value.corridor?[value.corridor]:group?.corridors.map(corridorKey)??[]
+    const day=paths.map(key=>data.latest_run_dates?.[key]??'').sort().at(-1)
+    if(day&&day!==date&&!available.some(run=>paths.includes(runCorridorKey(run))))chooseDate(day)
+    if(group)revealTrain(group.mode)
     setBottomTab(group?.mode==='metro'?'metro':'chart');openBottom()
   }
   async function selectRun(id:string) {
@@ -360,12 +369,24 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
   async function startPlayback(fromDeparture=false){
     if(!snapshot)return
     const moving=new Set(simulation?.states.filter(state=>state.status==='moving'||state.status==='stopped').map(state=>state.run_id))
-    const active=scopedRuns.find(run=>moving.has(run.id))
-    const run=(fromDeparture?detail?.run:undefined)??active??scopedRuns.find(run=>run.corridor_id&&run.status==='scheduled')
-    if(!run)return
+    const chosen=scopedRuns.find(run=>run.id===selected&&run.corridor_id&&run.status==='scheduled')
+    const playableRun=(run:Run)=>!!run.corridor_id&&run.status==='scheduled'&&Number.isFinite(departure(run))
+    const active=chosen?(moving.has(chosen.id)?chosen:undefined):scopedRuns.find(run=>moving.has(run.id))
+    let run=(fromDeparture?detail?.run:undefined)??active??chosen??scopedRuns.find(playableRun)
+    if(!run&&line&&recentLineDate&&recentLineDate!==date){
+      const keys=new Set(activeCorridor?[corridorKey(activeCorridor)]:line.corridors.map(corridorKey))
+      try{
+        const latest=await opsApi.list(snapshot,recentLineDate)
+        if(snapshotRef.current!==snapshot||dateRef.current!==date)return
+        run=latest.runs.filter(item=>item.service_date===recentLineDate&&keys.has(runCorridorKey(item))&&playableRun(item))
+          .sort((a,b)=>departure(a)-departure(b))[0]
+        if(run){setInitialDate(false);setDate(recentLineDate);setData(latest)}
+      }catch(error){setError(describeError(error));return}
+    }
+    if(!run){setNotice(t('所选线路与运营日没有可播放的已绑定车次。'));return}
     const time=fromDeparture||!active?departure(run):clock.time_s
     if(!Number.isFinite(time))return
-    if(!selected){
+    if(selected!==run.id){
       if(line){setSelected(run.id);if(line.mode==='metro')setBottomTab('metro')}
       else changeRun(run.id)
     }
@@ -373,10 +394,11 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
       const {states}=await opsApi.simulate(snapshot,[run.id],time,level,scenario)
       const first=states[0]
       if(first?.lon!=null&&first.lat!=null)propsMap.current.focusTrain([first.lon,first.lat],false)
+      else {setNotice(t('当前场景没有可显示的列车位置。'));return}
     }catch(error){setError(describeError(error))}
     await control('seek',time)
     openBottom()
-    await control('play',undefined,byService.get(run.service_id)?.mode)
+    await control('play',undefined,line?.mode??byService.get(run.service_id)?.mode)
   }
   const contextMode=detail?.service?.mode??line?.mode??'rail'
   const vehicle=detail?.trainset
@@ -414,7 +436,7 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
           <p className="muted">{line?t(networkName[line.mode]):t('国铁与城市轨道')} · {date}</p>
           <p>{t("{0} 趟车次 · {1} 条通道",scopedRuns.length,activeCorridor?1:line?.corridors.length??data.corridors.length)}</p>
           <div className="ops-actions">
-            {!detail&&<button className="primary" disabled={!playable} onClick={()=>void startPlayback()}>
+            {!detail&&<button className="primary" disabled={!playable&&(!recentLineDate||recentLineDate===date)} onClick={()=>void startPlayback()}>
               <Play size={14}/>{t(activeCorridor?'从此通道开始播放':line?'从此线路开始播放':'播放当日计划')}</button>}
             {line&&<button className="secondary" onClick={()=>chooseScope({})}>{t('返回全网')}</button>}
           </div>
@@ -581,8 +603,8 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
         <div className="ops-time-top">
           <strong aria-label={t("运行时钟")}>{formatTime(scrub??clock.time_s)}</strong>
           <span className="ops-clock-kind">{live?t("北京时间"):t("模拟时间")}</span>
-          <button className="icon framed" aria-label={clock.playing?t("暂停模拟"):t("播放模拟")} disabled={!runIds.length&&!editor?.corridor_id}
-            onClick={()=>void control(clock.playing?'pause':'play',undefined,selected?contextMode:undefined)}>{clock.playing?<Pause size={16}/>:<Play size={16}/>}</button>
+          <button className="icon framed" aria-label={clock.playing?t("暂停模拟"):t("播放模拟")} disabled={!clock.playing&&!runIds.length&&!recentLineDate&&!editor?.corridor_id}
+            onClick={()=>void (clock.playing?control('pause'):editor?control('play',undefined,contextMode):startPlayback())}>{clock.playing?<Pause size={16}/>:<Play size={16}/>}</button>
           <select aria-label={t("播放倍率")} value={clock.rate} onChange={e=>void control('rate',Number(e.target.value))}>
             {[.25,.5,1,2,5,10,30,60].map(r=><option key={r} value={r}>{r}×</option>)}
           </select>
@@ -613,6 +635,9 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
         {live&&!available.length&&<p className="muted">{t("今天没有已导入的运行计划。")}</p>}
       </div>
       <div className="ops-map-controls">
+        <small aria-label="当前地图列车数">{t("地图列车")} · {simulation?.states.filter(state=>
+          state.lon!=null&&state.lat!=null&&['moving','stopped'].includes(state.status)&&
+          (!onlySelected||!selected||state.run_id===selected)).length??0}</small>
         <button className="secondary compact ops-follow" aria-pressed={follow} disabled={!selected} onClick={()=>{
           if(!follow)revealTrain(contextMode)
           setFollow(!follow)

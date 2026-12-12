@@ -72,11 +72,25 @@ pub fn metro_index(
     workspace: &Connection,
     snapshot: &str,
 ) -> Result<Vec<HistoryEntry>> {
+    history_index(db, workspace, snapshot, Some([120.6, 30.5, 122.3, 31.9]), true)
+}
+
+pub fn history_index(
+    db: &Connection,
+    workspace: &Connection,
+    snapshot: &str,
+    bounds: Option<[f64; 4]>,
+    urban_only: bool,
+) -> Result<Vec<HistoryEntry>> {
+    let [west, south, east, north] = bounds.unwrap_or([-180., -90., 180., 90.]);
     let mut available = db.prepare(
         "SELECT e.name FROM entity e JOIN geometry g ON g.entity_id=e.id
-         WHERE e.id=? AND e.kind='line' AND e.class IN ('subway','light_rail','tram')
-         AND g.min_x>=120.6 AND g.min_y>=30.5 AND g.max_x<=122.3 AND g.max_y<=31.9",
+         WHERE e.id=?1 AND e.kind='line' AND (NOT ?2 OR e.class IN ('subway','light_rail','tram','monorail'))
+         AND g.max_x>=?3 AND g.max_y>=?4 AND g.min_x<=?5 AND g.min_y<=?6",
     )?;
+    let mut find = |id: &str| available.query_row(
+        rusqlite::params![id,urban_only,west,south,east,north], |r| r.get::<_, String>(0)
+    ).optional();
     let mut query = workspace.prepare(
         "SELECT entity, nullif(json_extract(payload,'$.name'),'') FROM overrides WHERE snapshot=?
          AND EXISTS (SELECT 1 FROM json_each(payload,'$.profile.sections') phase
@@ -90,10 +104,7 @@ pub fn metro_index(
         Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
     })? {
         let (id, name) = row?;
-        if let Some(original) = available
-            .query_row([&id], |r| r.get::<_, String>(0))
-            .optional()?
-        {
+        if let Some(original) = find(&id)? {
             overrides.insert(id, name.unwrap_or(original));
         }
     }
@@ -105,11 +116,7 @@ pub fn metro_index(
         }
         let mut aliases = Vec::new();
         for id in seed.line_ids {
-            if available
-                .query_row([&id], |r| r.get::<_, String>(0))
-                .optional()?
-                .is_some()
-            {
+            if find(&id)?.is_some() {
                 aliases.push(id);
             }
         }
