@@ -1,6 +1,9 @@
 import type { LayerGroup } from './layers'
 
 export const basemaps = {
+  river: { name:'水系留白', detail:'仅保留水域、区界与交通图层，弱化城市背景。', group:'offline' },
+  blueprint: { name:'蓝晒配线', detail:'靛蓝地面配青色河道、街道与白色地名。', group:'offline' },
+  paper: { name:'暖白街区', detail:'米色街区与灰绿色公园，适合浅色印刷。', group:'offline' },
   light: { name:'浅灰制图', detail:'近白地面、低对比街道，适合常规浏览和制图。', group:'offline' },
   color: { name:'彩色地理图', detail:'蓝色水域、绿色植被和清晰区界，适合区域概览。', group:'offline' },
   dark: { name:'深色夜览', detail:'深蓝底色与低亮度地理参考，适合持续查看线路。', group:'offline' },
@@ -47,6 +50,7 @@ export function isImagery(theme:MapTheme) {
 }
 
 export function permitsGroup(theme:MapTheme,overlay:ImageryOverlay,group:LayerGroup) {
+  if(theme==='river'&&referenceGroups.includes(group))return ['geography','waterLines','boundaries'].includes(group)
   if(theme==='transport')return !referenceGroups.includes(group)
   if(!isImagery(theme)||overlay==='hybrid')return true
   if(group==='geography')return true // Local land and water stay underneath as a fallback.

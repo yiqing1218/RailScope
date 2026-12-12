@@ -1,13 +1,14 @@
-import type { HistoryEvent, LineHistory } from './api'
+import type { FocusStation, HistoryEvent, LineHistory } from './api'
 
 export const lifecycleKeys=['operating','construction','planned','disused','unknown'] as const
 export type Lifecycle=typeof lifecycleKeys[number]
 export const lifecycleNames:Record<Lifecycle,string>={
   operating:'已开通',construction:'建设中',planned:'规划',disused:'停用',unknown:'未知',
 }
-export type HistoryLine={id:string;history:LineHistory;color?:string}
+export type HistoryLine={id:string;history:LineHistory;color?:string;stations?:FocusStation[]}
 export type Timing='phases'|'calendar'
 export type CountScope='open'|'visible'|'none'
+export type PlaybackFrame={date:string;stage:string;growth:number}
 const dayMillis=86400000
 const dayNumber=(date:string)=>Date.parse(date+'T00:00:00Z')/dayMillis
 const dayLabel=(day:number)=>new Date(day*dayMillis).toISOString().slice(0,10)
@@ -21,26 +22,38 @@ export function historyTimeline(lines:HistoryLine[],from:string,to:string) {
   return [...dates].sort()
 }
 
-export function dateAt(timeline:string[],ratio:number,timing:Timing):string {
-  if(!timeline.length)return ''
-  const position=Math.min(1,Math.max(0,ratio))
-  if(timing==='phases')return timeline[Math.min(timeline.length-1,Math.floor(position*timeline.length+1e-8))]
-  const begin=dayNumber(timeline[0])
-  const end=dayNumber(timeline[timeline.length-1])
-  return dayLabel(Math.floor(begin+(end-begin)*position+1e-8))
+export function historyPlayback(timeline:string[],timing:Timing) {
+  const days=timeline.map(dayNumber)
+  const span=(days.at(-1)??0)-(days[0]??0)
+  const calendar=timing==='calendar'&&span>0
+  const growthLength=(calendar ? .46 : .82)/Math.max(1,timeline.length)
+  let offset=0
+  const shots=timeline.map((stage,index)=>{
+    const gap=index+1<days.length?days[index+1]-days[index]:0
+    const length=calendar ? .56/timeline.length+.44*gap/span : 1/timeline.length
+    const shot={stage,start:offset,end:offset+length,gap,day:days[index]}
+    offset=shot.end
+    return shot
+  })
+  return {
+    seek:(stage:string)=>shots.find(shot=>shot.stage===stage)?.start??0,
+    frame(ratio:number):PlaybackFrame {
+      const position=Math.min(1,Math.max(0,ratio))
+      const shot=shots.find(item=>position<item.end-1e-9)??shots.at(-1)
+      if(!shot)return {date:'',stage:'',growth:1}
+      const spent=Math.max(0,position-shot.start)
+      const growth=Math.min(1,spent/growthLength)
+      const paused=Math.max(0,spent-growthLength)/Math.max(1e-9,shot.end-shot.start-growthLength)
+      const elapsedDays=calendar&&shot.gap?Math.min(shot.gap-1,Math.floor(paused*shot.gap)):0
+      return {stage:shot.stage,date:elapsedDays?dayLabel(shot.day+elapsedDays):shot.stage,growth}
+    },
+  }
 }
 
-export function ratioAt(timeline:string[],date:string,timing:Timing) {
-  const index=timeline.indexOf(date)
-  if(index<0||timeline.length<2)return 0
-  if(timing==='phases')return index/timeline.length
-  return (dayNumber(date)-dayNumber(timeline[0]))/(dayNumber(timeline.at(-1)!)-dayNumber(timeline[0]))
-}
-
-export function eventsByEdge(history:LineHistory,date:string) {
+export function eventsByEdge(history:LineHistory,date:string,includeDate=true) {
   const last=new Map<string,HistoryEvent>()
   for(const event of history.events){
-    if(event.date>date)break
+    if(event.date>date||(!includeDate&&event.date===date))break
     for(const id of event.edge_ids)if(history.edges[id])last.set(id,event)
   }
   return last

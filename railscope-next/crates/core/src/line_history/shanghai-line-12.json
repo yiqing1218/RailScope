@@ -1,0 +1,99 @@
+{
+  "title": "上海地铁12号线",
+  "snapshots": [
+    "shanghai-osm-202609-v4",
+    "china-osm-202609-v3"
+  ],
+  "line_ids": [
+    "bc9d7875-285b-5eb0-956f-8b34bc711473",
+    "0307ed16-5f63-558a-a8d5-df572c0fe55a"
+  ],
+  "source": {
+    "reference": "https://www.thepaper.cn/newsDetail_forward_23236386",
+    "version": "2023",
+    "verification_status": "automatic_reference",
+    "confidence": 0.8
+  },
+  "events": [
+    {
+      "code": "east",
+      "name": "金海路—天潼路开通试运营",
+      "date": "2013-12-29",
+      "status": "operating",
+      "edge_ids": [
+        "b182ade5-bff7-53cb-be83-ac2327962d0e",
+        "54a3e099-0247-561f-bd1d-914ae229da0b",
+        "e45d27c8-4b81-5575-a1d1-6f4ae0cc7958",
+        "430f4590-d3ea-5369-9798-fe860f299476"
+      ],
+      "partial_edges": [
+        {
+          "edge_id": "e0d231d1-685e-5cb5-bf38-e3db38b58e09",
+          "start": 0,
+          "end": 0.45212934
+        }
+      ]
+    },
+    {
+      "code": "qufu",
+      "name": "天潼路—曲阜路开通",
+      "date": "2014-05-10",
+      "status": "operating",
+      "source": {
+        "reference": "https://www.china-emu.cn/UrbanRails/Line/310012/",
+        "version": "2026-12",
+        "verification_status": "automatic_reference",
+        "confidence": 0.75
+      },
+      "edge_ids": [
+        "021c79a7-a942-58c6-bcb8-05c758fc220d"
+      ],
+      "partial_edges": [
+        {
+          "edge_id": "e0d231d1-685e-5cb5-bf38-e3db38b58e09",
+          "start": 0.45212934,
+          "end": 1
+        }
+      ]
+    },
+    {
+      "code": "west",
+      "name": "曲阜路—七莘路开通试运营",
+      "date": "2015-12-19",
+      "status": "operating",
+      "edge_ids": [
+        "27f7861b-2627-52a5-90a5-4b677e90ab3c",
+        "24a676ba-68b4-5ca7-a7c1-8cb2a9fb5cfc",
+        "28e2e66c-6465-5a54-9602-65b11cc5bc23",
+        "ffd87ab9-0b11-5989-8b3b-f095d6561941",
+        "bfe5c848-44f3-5330-a5a2-794d31a866ac"
+      ]
+    },
+    {
+      "code": "west-work",
+      "name": "七莘路—洞泾西延伸工程开工",
+      "date": "2022-12-16",
+      "status": "construction",
+      "source": {
+        "reference": "https://www.songjiang.gov.cn/xwzx/001001/20221220/06bb29d0-b31c-4ec3-b892-e6d0b0ddabf9.html",
+        "version": "2022-12-20",
+        "verification_status": "automatic_reference",
+        "confidence": 0.8
+      },
+      "edge_ids": [
+        "d658999d-f3e5-5e92-8dc0-5c9814ea3443",
+        "9222cd5f-5f6b-5519-a27c-2702fcc56109",
+        "2083c546-c5ca-522f-b842-3977b75e1052",
+        "25c12b12-c0fd-54b0-91bc-9efd07dd9b13",
+        "d4b72255-692d-52f2-888f-594e10679dc0"
+      ],
+      "partial_edges": [
+        {
+          "edge_id": "ad4905cf-889c-5692-b689-f29f368970f9",
+          "start": 0,
+          "end": 0.63705837
+        }
+      ]
+    }
+  ]
+}

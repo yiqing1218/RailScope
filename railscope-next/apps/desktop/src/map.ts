@@ -73,6 +73,9 @@ const interactiveLayers = [editId,...Object.values(layerIds).flat().filter(id=>!
 const siteSymbols=[...stationModes.flatMap(mode=>[`${mode}-stations`,`${mode}-edited-stations`]),...stationLabels,...stationModes.flatMap(focusStationLayers),'operating-site-symbols','operating-site-labels']
 const empty = { type: 'FeatureCollection', features: [] } as const
 const palettes = {
+  river: {water:'#b8dbee',land:'#fff',green:'#fff',built:'#fff',road:'#fff',label:'#34495a',halo:'#fff',admin:'#a6b0c1'},
+  blueprint:{water:'#205276',land:'#122d50',green:'#183c5a',built:'#294867',road:'#407199',label:'#e3f4ff',halo:'#102e49',admin:'#528dad'},
+  paper:{water:'#bfd9de',land:'#f9f5eb',green:'#d2dfc1',built:'#e6dcc8',road:'#c9bca4',label:'#54493f',halo:'#fffdf5',admin:'#b38772'},
   light: {water:'#dbe5eb',land:'#f7f8f9',green:'#e8eeeb',built:'#dde1e6',road:'#c3cbd4',label:'#424f5e',halo:'#fff',admin:'#8894a2'},
   color: {water:'#90c5de',land:'#f6ebd4',green:'#afd1a7',built:'#d7bba4',road:'#bc9b75',label:'#294856',halo:'#fff7e8',admin:'#8a7584'},
   dark: {water:'#071a28',land:'#121b2b',green:'#1a352e',built:'#29374d',road:'#46556d',label:'#e0ecff',halo:'#0c1422',admin:'#665f87'},
@@ -121,6 +124,7 @@ export class MapController {
     onTrainPick?: (id: string) => void, onManualMove?:()=>void, onCorridorPick?:(id:string,version:number)=>void) {
     this.map = new maplibre.Map({
       container: element, center: [106, 33], zoom: 3.7, maxZoom: 22,
+      maxCanvasSize: [5760,5760],
       dragRotate: false, pitchWithRotate: false, renderWorldCopies: false,
       maxTileCacheSize: 144, maxTileCacheZoomLevels: 4,
       localIdeographFontFamily: 'Microsoft YaHei UI',
@@ -704,12 +708,12 @@ export class MapController {
 
   private stationTextColor():ExpressionSpecification {
     const palette=this.basemapPalette()
-    return ['case',this.stationFocus(),palette===palettes.imagery||this.theme==='dark'?'#98d6ff':'#005aaf',palette.label]
+    return ['case',this.stationFocus(),palette===palettes.imagery||this.theme==='dark'||this.theme==='blueprint'?'#98d6ff':'#005aaf',palette.label]
   }
 
   private paintBasemap() {
     const imagery=isImagery(this.theme)&&!this.basemapFailed
-    const night=this.theme==='dark'
+    const night=this.theme==='dark'||this.theme==='blueprint'
     const palette=this.basemapPalette()
     const paint:[string,string,string|number|ExpressionSpecification][] = [
       ['background','background-color',palette.water],['land','fill-color',palette.land],

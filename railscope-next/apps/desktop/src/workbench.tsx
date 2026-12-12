@@ -418,6 +418,9 @@ export function App() {
       onExternal={()=>{closeWelcome();openExternal()}}
       onData={()=>{closeWelcome();openData()}}/>
     {active&&yard&&<StationLayoutDialog key={`${active.snapshot}:${yard.stationId}`} snapshot={active.snapshot} context={yard}
+      onSaved={state=>setDetails(old=>old?{...old,workspace:old.entity.id===yard.stationId?state:{
+        ...old.workspace,revision:state.revision,can_undo:state.can_undo,can_redo:state.can_redo,
+      }}:old)}
       close={()=>setYard(undefined)} locate={id=>{
         setYard(undefined);setMode('detail')
         setLayouts(old=>({...old,detail:{...old.detail,hideRight:false}}))
@@ -513,7 +516,7 @@ export function App() {
             <LayerPreset onPreset={onPreset}/>
             <details className="rail-legend"><summary>{t("图例")}</summary><MapLegend views={trackViews}/></details>
           </div></details>
-          {active&&mode==='detail'&&<BoundaryExport map={controller.current} pack={active} visibility={visibility} key={active.snapshot}/>}
+          {active&&<BoundaryExport map={controller.current} pack={active} visibility={visibility} key={active.snapshot}/>}
           {active&&mode==='detail'&&details?.entity.kind==='line'&&!metroLine&&
             <HistoryPanel key={`${active.snapshot}:${details.entity.id}:${details.workspace.revision}`}
               map={controller.current} snapshot={active.snapshot} lineId={details.entity.id}/>}

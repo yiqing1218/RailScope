@@ -25,6 +25,15 @@ struct PartialEdge {
     end: f64,
 }
 
+#[derive(Serialize)]
+struct DrawingEdge {
+    edge_id: String,
+    from_node: String,
+    to_node: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    interval: Option<[f64; 2]>,
+}
+
 #[derive(Deserialize, Serialize)]
 struct History {
     source: Option<Source>,
@@ -47,6 +56,7 @@ const BUILT_IN: &[&str] = &[
     include_str!("line_history/shanghai-line-3.json"),
     include_str!("line_history/shanghai-line-5.json"),
     include_str!("line_history/shanghai-line-7.json"),
+    include_str!("line_history/shanghai-line-12.json"),
     include_str!("line_history/jinghu-high-speed.json"),
 ];
 
@@ -261,6 +271,25 @@ pub fn read(db: &Connection, snapshot: &str, line_id: &str, value: Override) -> 
         .events
         .sort_by(|a, b| a.date.cmp(&b.date).then(a.code.cmp(&b.code)));
     let mut edges = BTreeMap::new();
+    let mut drawing_edges = BTreeMap::new();
+    let mut endpoints = db.prepare_cached("SELECT from_node,to_node FROM edge WHERE id=?")?;
+    let mut index_edge = |key: &str, id: &str, interval| -> Result<()> {
+        if let Some((from_node, to_node)) = endpoints
+            .query_row([id], |row| Ok((row.get(0)?, row.get(1)?)))
+            .optional()?
+        {
+            drawing_edges.insert(
+                key.to_owned(),
+                DrawingEdge {
+                    edge_id: id.to_owned(),
+                    from_node,
+                    to_node,
+                    interval,
+                },
+            );
+        }
+        Ok(())
+    };
     let mut missing = Vec::new();
     let mut seen = BTreeSet::new();
     let mut bytes = 0;
@@ -269,6 +298,7 @@ pub fn read(db: &Connection, snapshot: &str, line_id: &str, value: Override) -> 
             if let Some(geometry) = catalog::geometry(db, id)? {
                 bytes += geometry.to_string().len();
                 ensure!(bytes <= 16 * 1024 * 1024, "线路历史几何超过 16 MiB");
+                index_edge(id, id, None)?;
                 edges.insert(id.clone(), geometry);
             } else {
                 missing.push(id.clone());
@@ -292,6 +322,7 @@ pub fn read(db: &Connection, snapshot: &str, line_id: &str, value: Override) -> 
             let geometry = clip_line(geometry, partial.start, partial.end)?;
             bytes += geometry.to_string().len();
             ensure!(bytes <= 16 * 1024 * 1024, "线路历史几何超过 16 MiB");
+            index_edge(&key, &partial.edge_id, Some([partial.start, partial.end]))?;
             edges.insert(key.clone(), geometry);
             event.edge_ids.push(key);
         }
@@ -301,6 +332,6 @@ pub fn read(db: &Connection, snapshot: &str, line_id: &str, value: Override) -> 
     Ok(serde_json::json!({
         "name": display_name, "color":color,
         "snapshot": snapshot, "source": history.source,
-        "events": history.events, "edges": edges, "missing_edges": missing,
+        "events": history.events, "edges": edges, "drawing_edges": drawing_edges, "missing_edges": missing,
     }))
 }

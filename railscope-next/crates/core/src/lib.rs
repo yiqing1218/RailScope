@@ -6,6 +6,7 @@ pub mod external_data;
 pub mod graph;
 pub mod line_display;
 pub mod line_history;
+pub mod metro_atlas;
 pub mod operations;
 pub mod pack;
 pub mod precision;

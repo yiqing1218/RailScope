@@ -2,7 +2,7 @@
 
 use anyhow::{Context, Result, ensure};
 use railscope_next_core::{
-    Engine, catalog, exchange, external_data, graph, line_display, line_history,
+    Engine, catalog, exchange, external_data, graph, line_display, line_history, metro_atlas,
     operations as rail_ops, pack, station_layout, workspace,
 };
 use serde::Serialize;
@@ -408,6 +408,12 @@ async fn get_line_history(snapshot: String, id: String, engine: Core<'_>) -> App
 }
 
 #[tauri::command]
+async fn get_metro_atlas(snapshot: String, engine: Core<'_>) -> AppResult<metro_atlas::Atlas> {
+    let engine = Arc::clone(engine.inner());
+    background(move || metro_atlas::read(engine.for_snapshot(&snapshot)?.as_ref())).await
+}
+
+#[tauri::command]
 async fn list_metro_histories(
     snapshot: String,
     engine: Core<'_>,
@@ -427,11 +433,47 @@ async fn get_station_layout(
     id: String,
     radius_m: u32,
     engine: Core<'_>,
-) -> AppResult<station_layout::Layout> {
+) -> AppResult<StationLayoutView> {
     let engine = Arc::clone(engine.inner());
     background(move || {
         let pack = engine.for_snapshot(&snapshot)?;
-        station_layout::read(&pack, &id, radius_m)
+        let layout = station_layout::read(&pack, &id, radius_m)?;
+        let settings =
+            engine.with_workspace(&snapshot, |db, _| workspace::state(db, &snapshot, &id))?;
+        Ok(StationLayoutView {
+            layout,
+            revision: settings.revision,
+            drawing: settings.value.station_drawing,
+        })
+    })
+    .await
+}
+
+#[derive(Serialize)]
+struct StationLayoutView {
+    #[serde(flatten)]
+    layout: station_layout::Layout,
+    revision: i64,
+    drawing: Option<station_layout::DrawingSettings>,
+}
+
+#[tauri::command]
+async fn save_station_drawing(
+    snapshot: String,
+    id: String,
+    expected: i64,
+    drawing: station_layout::DrawingSettings,
+    engine: Core<'_>,
+) -> AppResult<workspace::State> {
+    let engine = Arc::clone(engine.inner());
+    background(move || {
+        let pack = engine.for_snapshot(&snapshot)?;
+        let entity = catalog::get(&pack, &id)?
+            .filter(|entity| entity.site.is_some())
+            .context("当前快照没有可用的铁路场站")?;
+        engine.with_workspace(&snapshot, |db, _| {
+            workspace::set_station_drawing(db, &snapshot, &entity.summary.id, expected, drawing)
+        })
     })
     .await
 }
@@ -796,7 +838,9 @@ fn main() {
             get_geometry,
             get_line_history,
             list_metro_histories,
+            get_metro_atlas,
             get_station_layout,
+            save_station_drawing,
             presentation::publish_view,
             get_admin_boundary,
             get_export_station_labels,

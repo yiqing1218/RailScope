@@ -52,7 +52,7 @@ export type Entity = Summary & {
 }
 export type Override = { name: string; note: string; color: string; point: [number, number] | null; group: string;
   width?:number|null;opacity?:number|null;designation?:string;operator?:string;category?:string;associated_lines?:string[];
-  profile?:ObjectProfile;import_sources?:Record<string,ImportSource> }
+  profile?:ObjectProfile;import_sources?:Record<string,ImportSource>;station_drawing?:DrawingSettings }
 export type ImportSource = { reference:string;version:string;verification_status:string;confidence:number|null }
 export type ObjectProfile = {
   former_names:string[];other_names:string[];business:string|null;technical:string|null;station_grade:string|null;
@@ -87,18 +87,35 @@ export type FocusStation = MapStationLabel & {render_id:number;interchange:boole
 export type Boundary = Feature<Polygon|MultiPolygon>
 export type AdminBoundary = {id:number;name:string;level:string}
 export type HistoryEvent = {code:string;name:string;date:string;status:string;edge_ids:string[];source?:ImportSource}
+export type HistoryDrawingEdge = {edge_id:string;from_node:string;to_node:string;interval?:[number,number]}
 export type LineHistory = {name:string;snapshot:string;color?:string|null;source?:ImportSource|null;events:HistoryEvent[];
-  edges:Record<string,Geometry>;missing_edges:string[]}
+  edges:Record<string,Geometry>;drawing_edges?:Record<string,HistoryDrawingEdge>;missing_edges:string[]}
 export type HistoryEntry = {id:string;name:string;aliases:string[]}
+export type MetroAtlas={snapshot:string;truncated:boolean;base:{kind:string;geometry:Geometry}[];
+  tracks:{id:string;name:string;status:'construction'|'operating';geometry:Geometry;source_ref:string;source_version:number;verification:string;confidence:string}[]}
 export type LayoutKind = 'main'|'track'|'yard'|'siding'|'spur'|'crossover'|'platform'|'platform_source'|
   'boundary'|'building'|'railway_land'|'switch'|'signal'|'buffer_stop'|'station'
 export type LayoutObject = {
+  node_id?:string|null
   id:string;kind:LayoutKind;mode:'rail'|'metro'|null;name:string;reference:string|null;status:string;
   source_ref:string;source_version:number;verification:string;confidence:string;station_evidence:string|null;
   from_node:string|null;to_node:string|null;meters:number|null;geometry:Geometry
 }
 export type StationLayout = {
-  station_id:string;name:string;snapshot:string;mode:'rail'|'metro';center:[number,number];radius_m:number;objects:LayoutObject[];truncated:boolean
+  lines:Record<string,LayoutLine>
+  station_id:string;name:string;snapshot:string;mode:'rail'|'metro';center:[number,number];radius_m:number;
+  objects:LayoutObject[];nodes:Record<string,[number,number]>;truncated:boolean;revision:number;drawing:DrawingSettings|null
+}
+export type LayoutLine = {name:string;origin:string|null;destination:string|null;edges:string[];source_ref:string;source_version:number;verification:string;confidence:string
+  origin_point?:[number,number]|null;destination_point?:[number,number]|null}
+export type YardStroke='natural'|'straight'|'angled'|'rounded'
+export type DrawingSettings = {
+  strokes?:Record<string,YardStroke>;learn?:boolean;style?:YardStroke|null
+  pins?:Record<string,[number,number]>;detail?:number|null
+  free_alignment?:boolean;turnout_angle?:number|null
+  directions?:Record<string,{left?:string|null;right?:string|null}>
+  axis_deg:number|null;body_start_m:number|null;body_end_m:number|null;
+  body_scale:number;left_scale:number;right_scale:number;track_spacing:number;straighten:number
 }
 
 export const api = {
@@ -111,7 +128,10 @@ export const api = {
   geometry: (snapshot: string, id: string) => invoke<Geometry | null>('get_geometry', { snapshot, id }),
   lineHistory: (snapshot:string,id:string)=>invoke<LineHistory|null>('get_line_history',{snapshot,id}),
   metroHistories: (snapshot:string)=>invoke<HistoryEntry[]>('list_metro_histories',{snapshot}),
+  metroAtlas: (snapshot:string)=>invoke<MetroAtlas>('get_metro_atlas',{snapshot}),
   stationLayout: (snapshot:string,id:string,radiusM:number)=>invoke<StationLayout>('get_station_layout',{snapshot,id,radiusM}),
+  saveStationDrawing: (snapshot:string,id:string,expected:number,drawing:DrawingSettings)=>
+    invoke<Workspace>('save_station_drawing',{snapshot,id,expected,drawing}),
   boundaryList: (snapshot:string,region:string)=>invoke<AdminBoundary[]|null>('get_admin_boundary',{snapshot,region,id:null}),
   boundary: (snapshot:string,id:number)=>invoke<Boundary>('get_admin_boundary',{snapshot,region:'',id}),
   focusStations: (snapshot:string,lineIds:string[],stationIds:string[])=>invoke<FocusStation[]>('get_focus_stations',{snapshot,lineIds,stationIds}),

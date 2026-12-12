@@ -90,14 +90,63 @@ fn real_map_lines_and_boundary_history_use_snapshot_ids() -> Result<()> {
     assert_eq!(events.len(), 3);
     assert_eq!(events[0]["status"], "construction");
     assert_eq!(events[0]["edge_ids"], events[1]["edge_ids"]);
+    let drawing = line7["drawing_edges"].as_object().unwrap();
+    let cut = drawing
+        .values()
+        .find(|edge| edge["interval"].is_array())
+        .unwrap();
+    assert!(
+        cut["edge_id"].is_string() && cut["from_node"].is_string() && cut["to_node"].is_string()
+    );
     assert_eq!(events[2]["date"], "2010-12-28");
     assert!(line7["missing_edges"].as_array().unwrap().is_empty());
 
     let hongqiao = station_layout::read(&shanghai, "8806f39b-9cd5-5bf3-b216-36690d6f59d5", 1500)?;
     let layout = serde_json::to_value(hongqiao)?;
     let objects = layout["objects"].as_array().unwrap();
+    let line = &layout["lines"][jinghu];
+    assert_eq!(line["origin"], "北京南");
+    assert_eq!(line["destination"], "上海虹桥");
+    assert!(
+        line["edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|id| objects.iter().any(|part| part["id"] == *id))
+    );
+    let atlas = serde_json::to_value(railscope_next_core::metro_atlas::read(&shanghai)?)?;
+    assert!(!atlas["base"].as_array().unwrap().is_empty());
+    for kind in ["operating", "construction"] {
+        assert!(
+            atlas["tracks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|track| track["name"] == "上海地铁12号线" && track["status"] == kind)
+        );
+    }
+    for pack in [&national, &shanghai] {
+        let twelve = line_history::read(
+            &pack.connection()?,
+            &pack.manifest.snapshot,
+            "bc9d7875-285b-5eb0-956f-8b34bc711473",
+            Override::default(),
+        )?;
+        assert_eq!(twelve["events"][3]["date"], "2022-12-16");
+        assert_eq!(twelve["events"][3]["status"], "construction");
+        assert_eq!(twelve["missing_edges"].as_array().map(Vec::len), Some(0));
+    }
+    for track in objects.iter().filter(|part| part["meters"].is_number()) {
+        assert!(layout["nodes"][track["from_node"].as_str().unwrap()].is_array());
+        assert!(layout["nodes"][track["to_node"].as_str().unwrap()].is_array());
+    }
     assert!(!layout["truncated"].as_bool().unwrap());
     assert!(objects.iter().any(|part| part["kind"] == "switch"));
+    assert!(
+        objects
+            .iter()
+            .any(|part| part["kind"] == "switch" && part["node_id"].is_string())
+    );
     assert!(objects.iter().any(|part| part["meters"].is_number()
         && part["from_node"].is_string()
         && part["to_node"].is_string()));

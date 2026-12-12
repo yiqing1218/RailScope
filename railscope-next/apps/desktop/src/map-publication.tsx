@@ -5,7 +5,7 @@ import { t } from './i18n'
 import type { MapController } from './map'
 import type { Visibility } from './layers'
 import { eventsByEdge } from './history-model'
-import { downloadFile } from './presentation'
+import { downloadFile,saveCanvas } from './presentation'
 
 type Polygons = Position[][][]
 
@@ -180,7 +180,32 @@ async function exportBoundary(map:MapController, polygons:Polygons,title:string,
   }
 }
 
+async function renderMap(map:MapController,pack:Pack,side:number){
+  const view=map.map,previous=view.getPixelRatio()
+  const canvas=view.getCanvas()
+  const scale=side/Math.max(canvas.clientWidth,canvas.clientHeight)
+  let image:HTMLCanvasElement|undefined
+  try{
+    view.setPixelRatio(scale)
+    await frame(map,source=>{
+      if(Math.max(source.width,source.height)<side-2)throw new Error(t("设备画布尺寸不足，请降低出图分辨率。"))
+      const size=side/192
+      const credit=map.basemapCredit()
+      const output=canvas2d(source.width,source.height+Math.ceil(size*(credit?3.8:2.4)))
+      const ctx=output.ctx
+      ctx.drawImage(source,0,0)
+      ctx.fillStyle='#f5f7fa';ctx.fillRect(0,source.height,source.width,output.canvas.height-source.height)
+      ctx.font=size+'px Microsoft YaHei UI';ctx.fillStyle='#20394a'
+      ctx.fillText(pack.snapshot+' · © OpenStreetMap contributors · ODbL'+(pack.basemap?' · Natural Earth':''),size,source.height+1.55*size,source.width-2*size)
+      if(credit)ctx.fillText(credit,size,source.height+2.95*size,source.width-2*size)
+      image=output.canvas
+    })
+  }finally{view.setPixelRatio(previous)}
+  if(image)await saveCanvas(image,t("铁路交通图")+'-'+side)
+}
+
 export function BoundaryExport({map,pack,visibility}:{map?:MapController;pack:Pack;visibility:Visibility}) {
+  const [side,setSide]=useState(3840)
   const [open,setOpen]=useState(false)
   const [query,setQuery]=useState('')
   const [matches,setMatches]=useState<AdminBoundary[]|null>(null)
@@ -216,8 +241,17 @@ export function BoundaryExport({map,pack,visibility}:{map?:MapController;pack:Pa
     }catch(error){setError(String(error))}
     finally{setBusy(false)}
   }
-  return <details className="view-settings" onToggle={event=>setOpen(event.currentTarget.open)}><summary>{t("边界出图")}</summary>
+  return <details className="view-settings" onToggle={event=>setOpen(event.currentTarget.open)}><summary>{t("渲染出图")}</summary>
     <div className="publication-panel">
+      <label>{t("地图长边")}<select value={side} onChange={event=>setSide(+event.target.value)}>
+        {[2560,3840,5760].map(px=><option key={px} value={px}>{px} px</option>)}
+      </select></label>
+      <button className="primary compact" disabled={!map||busy} onClick={()=>{
+        if(!map)return
+        setBusy(true);setError('')
+        void renderMap(map,pack,side).catch(error=>setError(String(error))).finally(()=>setBusy(false))
+      }}>{t("渲染当前地图 PNG")}</button>
+      <strong>{t("边界出图")}</strong>
       <label>{t("行政区")}<input value={query} maxLength={80} onChange={event=>setQuery(event.target.value)} placeholder={t("输入省、市或区县名称")}/></label>
       {matches&&<select aria-label={t("行政区边界")} disabled={busy} value={selected} onChange={event=>{
         const item=matches.find(item=>String(item.id)===event.target.value);if(item)void choose(item)
