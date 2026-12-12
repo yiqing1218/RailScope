@@ -10,6 +10,7 @@ pub mod metro_atlas;
 pub mod operations;
 pub mod pack;
 pub mod precision;
+pub mod research;
 pub mod station_layout;
 mod station_marks;
 mod tile_cache;
@@ -153,6 +154,11 @@ impl Engine {
 
     pub fn active(&self) -> ActivePack {
         self.active.read().unwrap().clone()
+    }
+
+    pub fn research(&self, request: research::Request) -> Result<serde_json::Value> {
+        let folder = self.root.parent().unwrap_or(&self.root).join("research");
+        research::read(&folder.join("research.sqlite"), request)
     }
 
     pub fn activate(&self, snapshot: &str) -> Result<Manifest> {

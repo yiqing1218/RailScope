@@ -1,0 +1,88 @@
+import {invoke} from '@tauri-apps/api/core'
+import type { Geometry } from 'geojson'
+import type { HistoryLine } from './history-model'
+
+export type PlanDate={day:string;runs:number;bound:number}
+export type PlanIndex={days:PlanDate[];categories:string[];cities:string[]}
+export type PlanRun={
+  id:string;day:string;code:string;aliases:string;category:string;record:string;origin:string;destination:string;
+  departure:number|null;arrival:number|null;corridor:string|null;reason:string;stop_count:number
+}
+export type PlanStop={
+  station_id:string;name:string;rail_id:string|null;x:number|null;y:number|null;seq:number;code:string;
+  arrival:number|null;departure:number|null;evidence:string;
+}
+export type PlanDetail=PlanRun&{stops:PlanStop[];geometry?:Geometry;meters?:number;edges?:number;
+  parallel?:{id:string;code:string;stops:PlanStop[]}[];source?:{label:string;url:string;version:string}}
+export type PlanMarker={id:string;label:string;point:[number,number]}
+export type PlanPage={items:PlanRun[];next:number|null;total:number}
+export type ArchiveEvent={
+  date:string|null;precision:'year'|'month'|'day'|null;kind:string;status:string|null;forecast:boolean;
+  label:string;locator:string;section:string|null;section_name:string;origin:string;destination:string;
+  source:string;url:string;version:string;geometry:Geometry|null;geometry_source:string
+}
+export type ArchiveLine={
+  id:string;mode:'rail'|'metro';city:string;name:string;class:string;status:string;origin:string;destination:string;
+  operator:string;color:string;events:ArchiveEvent[];
+  stations?:{seq:number;name:string;section:string;x:number|null;y:number|null;current:boolean}[];
+  sections?:{name:string;origin:string;destination:string;status:string}[];
+  profile?:{label:string;value:string;date:string;url:string}[];
+}
+
+function read<T>(action:string,fields:Record<string,unknown>={}){
+  return invoke<T>('research_data',{request:{action,...fields}})
+}
+export const research={
+  status:()=>read<PlanIndex|null>('status'),
+  runs:(day:string,query:string,category:string,offset=0)=>read<PlanPage|null>('runs',{day,query,category,offset}),
+  run:(id:string)=>read<PlanDetail|null>('run',{id}),
+  frame:(day:string,seconds:number)=>read<PlanMarker[]|null>('frame',{day,seconds}),
+  history:(city?:string)=>read<ArchiveLine[]>('history',{city:city??null}),
+  line:(id:string)=>read<ArchiveLine|null>('line',{id}),
+}
+
+export const externalUrl=(value?:string|null)=>value&&/^https?:\/\//i.test(value)?value:undefined
+export const lineTitle=(line:ArchiveLine)=>line.mode==='metro'&&!line.name.startsWith(line.city)?line.city+' · '+line.name:line.name
+export const archiveColor=(value:string|null|undefined)=>value&&/^#[0-9a-fA-F]{6}$/.test(value)?value:undefined
+
+function endOfPeriod(date:string){
+  if(date.length===10)return date
+  if(date.length===4)return date+'-12-31'
+  const [year,month]=date.split('-').map(Number)
+  return new Date(Date.UTC(year,month,0)).toISOString().slice(0,10)
+}
+
+export function archiveHistory(lines:ArchiveLine[]):HistoryLine[]{
+  return lines.map(line=>{
+    const edges:Record<string,Geometry>={}
+    const drawing_edges:NonNullable<HistoryLine['history']['drawing_edges']>={}
+    const events=line.events.flatMap((event,i)=>{
+      if(!event.date||event.forecast)return []
+      const id=event.section
+      if(id&&event.geometry&&event.status){
+        if(event.geometry.type==='MultiLineString'){
+          event.geometry.coordinates.forEach((coords,part)=>{
+            const key=id+'/'+part
+            edges[key]={type:'LineString',coordinates:coords}
+            drawing_edges[key]={edge_id:key,from_node:key+':start',to_node:key+':end'}
+          })
+        }else if(event.geometry.type==='LineString'){
+          edges[id]=event.geometry
+          drawing_edges[id]={edge_id:id,from_node:id+':start',to_node:id+':end'}
+        }
+      }
+      const edge_ids=id&&event.geometry&&event.status?Object.keys(edges).filter(key=>key===id||key.startsWith(id+'/')):[]
+      const label=[event.section_name,event.kind,event.precision==='day'?'':event.date,edge_ids.length?'现状轨道参考':''].filter(Boolean).join(' · ')
+      return [{
+        code:id??line.id+'/'+i,
+        name:label,date:endOfPeriod(event.date),status:event.status??'unknown',edge_ids,
+        display_date:event.date,
+        source:{reference:externalUrl(event.url)??event.source??'移交资料',version:event.version??'',
+          verification_status:'automatic_reference',confidence:null},
+      }]
+    }).sort((a,b)=>a.date.localeCompare(b.date))
+    return {id:line.id,color:archiveColor(line.color),history:{
+      name:lineTitle(line),snapshot:'移交资料',events,edges,drawing_edges,missing_edges:[],
+    }}
+  })
+}

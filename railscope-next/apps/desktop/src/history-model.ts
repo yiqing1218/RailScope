@@ -36,7 +36,10 @@ export function historyPlayback(timeline:string[],timing:Timing) {
     return shot
   })
   return {
-    seek:(stage:string)=>shots.find(shot=>shot.stage===stage)?.start??0,
+    seek:(stage:string,settled=false)=>{
+      const shot=shots.find(item=>item.stage===stage)
+      return shot?shot.start+(settled?growthLength:0):0
+    },
     frame(ratio:number):PlaybackFrame {
       const position=Math.min(1,Math.max(0,ratio))
       const shot=shots.find(item=>position<item.end-1e-9)??shots.at(-1)

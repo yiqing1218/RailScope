@@ -81,10 +81,30 @@ function properties(group:HistoryGroup,status:string){
 }
 
 export function snapshotFeatures(groups:HistoryGroup[],status:string):FeatureCollection {
-  return {type:'FeatureCollection',features:groups.flatMap(group=>group.tracks
-    .filter(track=>status==='all'||track.status===status).map(track=>({
-      type:'Feature',geometry:track.geometry,properties:properties(group,track.status),
-    })))}
+  const features:FeatureCollection['features']=[]
+  for(const group of groups){
+    if(group.tracks.length){
+      for(const track of group.tracks){
+        if(status==='all'||track.status===status)features.push({
+          type:'Feature',geometry:track.geometry,properties:properties(group,track.status),
+        })
+      }
+      continue
+    }
+    for(const {history} of group.lines){
+      const current=new Map<string,string>()
+      for(const event of [...history.events].sort((a,b)=>a.date.localeCompare(b.date))){
+        for(const id of event.edge_ids)current.set(id,lifecycle(event))
+      }
+      for(const [id,state] of current){
+        const geometry=history.edges[id]
+        if(geometry&&(status==='all'||state===status))features.push({
+          type:'Feature',geometry,properties:properties(group,state),
+        })
+      }
+    }
+  }
+  return {type:'FeatureCollection',features}
 }
 
 const latitudeScale=111195

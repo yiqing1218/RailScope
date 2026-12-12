@@ -1,5 +1,6 @@
 import { t } from './i18n'
 import { useEffect, useRef, useState } from 'react'
+import { ChevronDown, Factory, Layers3, Map as MapIcon, Mountain, Route, Search, TrainFront, TramFront } from 'lucide-react'
 
 export const layerGroups = [
   {name:'底图与地理参考', items:[
@@ -53,25 +54,44 @@ export function LayerPreset({onPreset}:{onPreset:(value:Partial<Visibility>)=>vo
 export function LayerTree({visibility,onLayer,onPreset}:{
   visibility:Visibility;onLayer:(key:LayerGroup,value:boolean)=>void;onPreset:(value:Partial<Visibility>)=>void
 }){
-  return <div className="layer-controls">
-    {layerGroups.map((group,index)=><LayerSection key={group.name} name={group.name}
-      items={group.items} visibility={visibility}
-      onLayer={onLayer} onPreset={onPreset} initiallyOpen={index<3}/>)}
+  const [query,setQuery]=useState('')
+  const needle=query.trim().toLocaleLowerCase()
+  const icons=[Mountain,TrainFront,TramFront,Factory,Route,MapIcon,Layers3]
+  const total=keys.filter(key=>visibility[key]).length
+  const groups=layerGroups.flatMap((group,i)=>{
+    const items=t(group.name).toLocaleLowerCase().includes(needle)?group.items:
+      group.items.filter(([,label])=>t(label).toLocaleLowerCase().includes(needle))
+    return items.length?[{...group,items,Icon:icons[i],index:i}]:[]
+  })
+  return <div className="layer-controls atlas-layer-tree">
+    <div className="atlas-layer-head">
+      <div className="atlas-layer-title"><span className="atlas-panel-icon"><Layers3 size={18}/></span>
+        <div><strong>{t('地图图层')}</strong><small>{total} / {keys.length} 显示</small></div></div>
+      <label className="atlas-layer-search"><Search size={15}/>
+        <input value={query} placeholder="搜索图层" aria-label="搜索图层" onChange={event=>setQuery(event.target.value)}/></label>
+    </div>
+    {groups.map(group=><LayerSection key={group.name} name={group.name}
+      items={group.items} visibility={visibility} Icon={group.Icon} filtering={!!needle}
+      onLayer={onLayer} onPreset={onPreset} initiallyOpen={group.index<3}/>)}
+    {!groups.length&&<p className="atlas-empty">没有匹配的图层。</p>}
   </div>
 }
 
-function LayerSection({name,items,visibility,onLayer,onPreset,initiallyOpen}:{
+function LayerSection({name,items,visibility,onLayer,onPreset,initiallyOpen,Icon,filtering}:{
   name:string;items:readonly (readonly [LayerGroup,string])[];visibility:Visibility;onLayer:(key:LayerGroup,value:boolean)=>void;
-  onPreset:(value:Partial<Visibility>)=>void;initiallyOpen:boolean
+  onPreset:(value:Partial<Visibility>)=>void;initiallyOpen:boolean;Icon:typeof TrainFront;filtering:boolean;
 }){
   const enabled=items.filter(([key])=>visibility[key]).length
   const [expanded,setExpanded]=useState(initiallyOpen)
   const checkbox=useRef<HTMLInputElement>(null)
   useEffect(()=>{if(checkbox.current)checkbox.current.indeterminate=enabled>0&&enabled<items.length},[enabled,items.length])
-  return <details className="layer-section" open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}>
-    <summary><input ref={checkbox} type="checkbox" aria-label={t(name)} checked={enabled===items.length}
-      onClick={event=>event.stopPropagation()} onChange={event=>onPreset(Object.fromEntries(items.map(([key])=>[key,event.target.checked])))}/>{t(name)}</summary>
-    {items.map(([key,label])=><label className="layer-control" key={key}><span>{t(label)}</span>
+  return <details className="layer-section" open={filtering||expanded} onToggle={event=>{if(!filtering)setExpanded(event.currentTarget.open)}}>
+    <summary><span className="atlas-group-icon"><Icon size={15}/></span><strong>{t(name)}</strong><small>{enabled}/{items.length}</small>
+      <input ref={checkbox} type="checkbox" aria-label={t(name)} checked={enabled===items.length}
+        onClick={event=>event.stopPropagation()} onChange={event=>onPreset(Object.fromEntries(items.map(([key])=>[key,event.target.checked])))}/>
+      <ChevronDown size={13} className="atlas-layer-chevron"/></summary>
+    {items.map(([key,label])=><label className="layer-control" key={key}><span className="atlas-layer-dot" data-on={visibility[key]}/>
+      <span>{t(label)}</span>
       <input aria-label={t(key==='railConstruction'?'国铁在建线路':key==='metroConstruction'?'城轨在建线路':label)}
         type="checkbox" checked={visibility[key]} onChange={event=>onLayer(key,event.target.checked)}/></label>)}
   </details>

@@ -391,6 +391,15 @@ async fn get_geometry(snapshot: String, id: String, engine: Core<'_>) -> AppResu
 }
 
 #[tauri::command]
+async fn research_data(
+    request: railscope_next_core::research::Request,
+    engine: Core<'_>,
+) -> AppResult<Value> {
+    let engine = Arc::clone(engine.inner());
+    background(move || engine.research(request)).await
+}
+
+#[tauri::command]
 async fn get_line_history(snapshot: String, id: String, engine: Core<'_>) -> AppResult<Value> {
     let engine = Arc::clone(engine.inner());
     background(move || {
@@ -414,23 +423,52 @@ async fn get_metro_atlas(snapshot: String, engine: Core<'_>) -> AppResult<metro_
 }
 
 #[tauri::command]
-async fn list_urban_networks(snapshot: String, engine: Core<'_>) -> AppResult<Vec<metro_atlas::Network>> {
+async fn list_urban_networks(
+    snapshot: String,
+    engine: Core<'_>,
+) -> AppResult<Vec<metro_atlas::Network>> {
     let engine = Arc::clone(engine.inner());
     background(move || metro_atlas::networks(engine.for_snapshot(&snapshot)?.as_ref())).await
 }
 
 #[tauri::command]
-async fn get_urban_tracks(snapshot: String, bounds: [f64;4], shanghai: bool, engine: Core<'_>) -> AppResult<metro_atlas::Atlas> {
+async fn get_urban_tracks(
+    snapshot: String,
+    bounds: [f64; 4],
+    shanghai: bool,
+    engine: Core<'_>,
+) -> AppResult<metro_atlas::Atlas> {
     let engine = Arc::clone(engine.inner());
-    background(move || metro_atlas::read_area(engine.for_snapshot(&snapshot)?.as_ref(), bounds, shanghai, true)).await
+    background(move || {
+        metro_atlas::read_area(
+            engine.for_snapshot(&snapshot)?.as_ref(),
+            bounds,
+            shanghai,
+            true,
+        )
+    })
+    .await
 }
 
 #[tauri::command]
-async fn list_network_histories(snapshot: String, bounds: Option<[f64;4]>, engine: Core<'_>) -> AppResult<Vec<line_history::HistoryEntry>> {
+async fn list_network_histories(
+    snapshot: String,
+    bounds: Option<[f64; 4]>,
+    engine: Core<'_>,
+) -> AppResult<Vec<line_history::HistoryEntry>> {
     let engine = Arc::clone(engine.inner());
-    background(move || engine.with_workspace(&snapshot, |db, pack| {
-        line_history::history_index(&pack.connection()?, db, &snapshot, bounds, bounds.is_some())
-    })).await
+    background(move || {
+        engine.with_workspace(&snapshot, |db, pack| {
+            line_history::history_index(
+                &pack.connection()?,
+                db,
+                &snapshot,
+                bounds,
+                bounds.is_some(),
+            )
+        })
+    })
+    .await
 }
 
 #[tauri::command]
@@ -857,6 +895,7 @@ fn main() {
             get_entity,
             get_geometry,
             get_line_history,
+            research_data,
             list_metro_histories,
             get_metro_atlas,
             list_urban_networks,

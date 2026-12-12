@@ -1,0 +1,361 @@
+//! Indexed, read-only imports of the dated plan and published development records.
+use anyhow::{Result, ensure};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::path::Path;
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum Request {
+    Status,
+    Runs {
+        day: String,
+        query: String,
+        category: String,
+        offset: u32,
+    },
+    Run {
+        id: String,
+    },
+    Frame {
+        day: String,
+        seconds: i64,
+    },
+    History {
+        city: Option<String>,
+    },
+    Line {
+        id: String,
+    },
+}
+
+fn read_json(row: &Row<'_>, col: usize) -> rusqlite::Result<Value> {
+    let text: Option<String> = row.get(col)?;
+    Ok(text
+        .and_then(|value| serde_json::from_str(&value).ok())
+        .unwrap_or(Value::Null))
+}
+
+fn column(row: &Row<'_>, col: usize) -> rusqlite::Result<Option<String>> {
+    row.get(col)
+}
+
+fn dates(db: &Connection) -> Result<Value> {
+    let mut stmt = db.prepare("SELECT day,count(*),sum(corridor IS NOT NULL) FROM run WHERE record='dated_plan' GROUP BY day ORDER BY day")?;
+    let days = stmt
+        .query_map([], |r| {
+            Ok(json!({"day":column(r,0)?,"runs":r.get::<_,u32>(1)?,"bound":r.get::<_,u32>(2)?}))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut stmt = db
+        .prepare("SELECT DISTINCT category FROM run WHERE record='dated_plan' ORDER BY category")?;
+    let categories = stmt
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut stmt = db.prepare("SELECT DISTINCT city FROM line WHERE mode='metro' ORDER BY city")?;
+    let cities = stmt
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(json!({"days":days,"categories":categories,"cities":cities}))
+}
+
+const RUN_COLUMNS: &str = "id,day,code,aliases,category,record,origin,destination,departure,arrival,corridor,reason,stop_count";
+fn run_row(r: &Row<'_>) -> rusqlite::Result<Value> {
+    Ok(
+        json!({"id":column(r,0)?,"day":column(r,1)?,"code":column(r,2)?,"aliases":column(r,3)?,"category":column(r,4)?,
+        "record":column(r,5)?,"origin":column(r,6)?,"destination":column(r,7)?,
+        "departure":r.get::<_,Option<i64>>(8)?,"arrival":r.get::<_,Option<i64>>(9)?,"corridor":column(r,10)?,
+        "reason":column(r,11)?,"stop_count":r.get::<_,u32>(12)?}),
+    )
+}
+
+fn runs(db: &Connection, day: &str, query: &str, category: &str, offset: u32) -> Result<Value> {
+    ensure!(
+        query.chars().count() <= 100 && category.chars().count() <= 80,
+        "筛选文字过长"
+    );
+    let clause = "WHERE day=?1 AND (?3='' OR category=?3)
+      AND (?2='' OR instr(upper(code),upper(?2)) OR instr(coalesce(upper(aliases),''),upper(?2))
+      OR instr(origin,?2) OR instr(destination,?2)
+      OR EXISTS (SELECT 1 FROM stop p JOIN station st ON st.id=p.station WHERE p.run=run.id AND instr(st.name,?2)))";
+    let total: u32 = db.query_row(
+        &format!("SELECT count(*) FROM run {clause}"),
+        params![day, query, category],
+        |r| r.get(0),
+    )?;
+    let mut stmt = db.prepare(&format!(
+        "SELECT {RUN_COLUMNS} FROM run {clause} ORDER BY record,code,id LIMIT 80 OFFSET ?4"
+    ))?;
+    let items = stmt
+        .query_map(params![day, query, category, offset], run_row)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(
+        json!({"total":total,"items":items,"next":(offset.saturating_add(80)<total).then(||offset+80)}),
+    )
+}
+
+fn stops(db: &Connection, id: &str) -> Result<Vec<Value>> {
+    let mut stmt = db.prepare(
+        "SELECT st.id,st.name,st.rail_id,st.x,st.y,s.seq,s.code,s.arrival,s.departure,s.evidence
+       FROM stop s JOIN station st ON st.id=s.station WHERE s.run=? ORDER BY s.seq",
+    )?;
+    let points=stmt.query_map([id],|r| Ok(json!({"station_id":column(r,0)?,"name":column(r,1)?,"rail_id":column(r,2)?,
+        "x":r.get::<_,Option<f64>>(3)?,"y":r.get::<_,Option<f64>>(4)?,"seq":r.get::<_,u32>(5)?,"code":column(r,6)?,
+        "arrival":r.get::<_,Option<i64>>(7)?,"departure":r.get::<_,Option<i64>>(8)?,"evidence":column(r,9)?})))?
+       .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(points)
+}
+
+fn run(db: &Connection, id: &str) -> Result<Value> {
+    let mut result = db
+        .query_row(
+            &format!("SELECT {RUN_COLUMNS} FROM run WHERE id=?"),
+            [id],
+            run_row,
+        )
+        .optional()?;
+    let Some(result) = result.as_mut() else {
+        return Ok(Value::Null);
+    };
+    result["stops"] = json!(stops(db, id)?);
+    let source = db
+        .query_row(
+            "SELECT s.label,s.url,s.version FROM run r JOIN source s ON s.id=r.source WHERE r.id=?",
+            [id],
+            |r| Ok(json!({"label":column(r,0)?,"url":column(r,1)?,"version":column(r,2)?})),
+        )
+        .optional()?;
+    result["source"] = json!(source);
+    let Some(corridor) = result["corridor"].as_str() else {
+        return Ok(result.clone());
+    };
+    let (parts, meters, edges): (String, f64, u32) = db.query_row(
+        "SELECT parts,meters,json_array_length(edges) FROM corridor WHERE id=?",
+        [corridor],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    let mut stmt=db.prepare(
+        "SELECT l.points FROM json_each(?1) p JOIN leg l ON l.id=p.value ORDER BY CAST(p.key AS INT)")?;
+    let parts = stmt
+        .query_map([parts], |r| {
+            let points: String = r.get(0)?;
+            Ok(serde_json::from_str::<Vec<[f64; 3]>>(&points)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|[x, y, _]| [x, y])
+                .collect::<Vec<_>>())
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut compare=db.prepare("SELECT id,code FROM run WHERE day=?1 AND corridor=?2 AND id<>?3 ORDER BY departure LIMIT 55")?;
+    let comparable = compare
+        .query_map(params![result["day"].as_str(), corridor, id], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    result["parallel"] = json!(
+        comparable
+            .into_iter()
+            .map(|(id, code)| Ok(json!({"id":id,"code":code,"stops":stops(db,&id)?})))
+            .collect::<Result<Vec<_>>>()?
+    );
+    result["geometry"] = json!({"type":"MultiLineString","coordinates":parts});
+    result["meters"] = json!(meters);
+    result["edges"] = json!(edges);
+    Ok(result.clone())
+}
+
+fn point_at(rail: &[[f64; 3]], fraction: f64) -> Option<[f64; 2]> {
+    let length = rail.last()?[2];
+    let offset = length * fraction.clamp(0., 1.);
+    let hi = rail.partition_point(|p| p[2] < offset);
+    if hi == 0 {
+        return Some([rail[0][0], rail[0][1]]);
+    }
+    let a = rail[hi - 1];
+    let b = rail[hi.min(rail.len() - 1)];
+    let f = (offset - a[2]) / (b[2] - a[2]).max(1e-9);
+    Some([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f])
+}
+
+fn frame(db: &Connection, day: &str, seconds: i64) -> Result<Value> {
+    ensure!((0..=259200).contains(&seconds), "时刻超出范围");
+    let mut stmt = db.prepare(
+        "WITH offsets(n) AS (VALUES(-2),(-1),(0),(1),(2),(3)),
+         clocks(day,t) AS (SELECT date(?1,printf('%+d days',n)),?2-n*86400 FROM offsets)
+         SELECT r.id,r.code,m.start,m.end,m.stationary,l.points,c.t
+         FROM clocks c CROSS JOIN motion m CROSS JOIN run r ON r.id=m.run
+         CROSS JOIN leg l ON l.id=m.leg
+         WHERE c.t>=0 AND m.day=c.day AND m.bucket=c.t/600 AND m.start<=c.t AND m.end>c.t
+         ORDER BY r.id LIMIT 6501",
+    )?;
+    let rows = stmt.query_map(params![day, seconds], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, i64>(2)?,
+            r.get::<_, i64>(3)?,
+            r.get::<_, i64>(4)?,
+            r.get::<_, String>(5)?,
+            r.get::<_, i64>(6)?,
+        ))
+    })?;
+    let mut result = vec![];
+    for row in rows {
+        let (id, label, start, end, stationary, shape, clock) = row?;
+        let shape: Vec<[f64; 3]> = serde_json::from_str(&shape)?;
+        let fraction = match stationary {
+            1 => 0.,
+            2 => 1.,
+            _ => (clock - start) as f64 / (end - start) as f64,
+        };
+        if let Some(point) = point_at(&shape, fraction) {
+            result.push(json!({"id":id,"label":label,"point":point}));
+        }
+    }
+    Ok(json!(result))
+}
+
+const LINE_COLUMNS: &str =
+    "l.id,l.mode,l.city,l.name,l.class,l.status,l.origin,l.destination,l.operator,l.color";
+fn line_row(r: &Row<'_>) -> rusqlite::Result<Value> {
+    Ok(
+        json!({"id":column(r,0)?,"mode":column(r,1)?,"city":column(r,2)?,"name":column(r,3)?,"class":column(r,4)?,
+        "status":column(r,5)?,"origin":column(r,6)?,"destination":column(r,7)?,"operator":column(r,8)?,"color":column(r,9)?}),
+    )
+}
+
+fn milestones(db: &Connection, id: &str, geometry: bool) -> Result<Vec<Value>> {
+    let mut stmt = db.prepare(
+        "SELECT m.date,m.precision,m.kind,m.status,m.forecast,m.label,m.locator,
+      sec.id,sec.name,sec.origin,sec.destination,s.label,s.url,s.version,
+      CASE WHEN ?2 AND m.forecast=0 AND m.date IS NOT NULL AND m.status IS NOT NULL
+           THEN sec.geometry END, sec.geometry_source
+      FROM milestone m LEFT JOIN section sec ON sec.id=m.section LEFT JOIN source s ON s.id=m.source
+      WHERE m.line=?1 ORDER BY m.date IS NULL,m.date,m.id",
+    )?;
+    let events=stmt.query_map(params![id,geometry],|r| Ok(json!({"date":column(r,0)?,"precision":column(r,1)?,
+       "kind":column(r,2)?,"status":column(r,3)?,"forecast":r.get::<_,bool>(4)?,"label":column(r,5)?,"locator":column(r,6)?,
+       "section":column(r,7)?,"section_name":column(r,8)?,"origin":column(r,9)?,"destination":column(r,10)?,
+       "source":column(r,11)?,"url":column(r,12)?,"version":column(r,13)?,
+       "geometry":read_json(r,14)?,"geometry_source":column(r,15)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(events)
+}
+
+fn history(db: &Connection, city: Option<String>) -> Result<Value> {
+    let sql = format!(
+        "SELECT {LINE_COLUMNS} FROM line l WHERE ?1 IS NULL OR l.city=?1 ORDER BY l.mode,l.city,l.name,l.id"
+    );
+    let mut stmt = db.prepare(&sql)?;
+    let mut lines = stmt
+        .query_map([city], line_row)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for line in &mut lines {
+        line["events"] = json!(milestones(
+            db,
+            line["id"].as_str().unwrap_or_default(),
+            true
+        )?);
+    }
+    Ok(json!(lines))
+}
+
+fn line(db: &Connection, id: &str) -> Result<Value> {
+    let sql = format!(
+        "SELECT {LINE_COLUMNS} FROM line l LEFT JOIN line_entity a ON a.line=l.id
+       WHERE l.id=?1 OR a.entity=?1 GROUP BY l.id ORDER BY l.id=?1 DESC,
+       (SELECT count(*) FROM milestone m WHERE m.line=l.id) DESC LIMIT 1"
+    );
+    let Some(mut value) = db.query_row(&sql, [id], line_row).optional()? else {
+        return Ok(Value::Null);
+    };
+    let key = value["id"].as_str().unwrap_or_default();
+    let mut stmt=db.prepare("SELECT s.name,s.origin,s.destination,s.status,s.geometry_source FROM section s WHERE s.line=? ORDER BY s.id")?;
+    let sections = stmt
+        .query_map([key], |r| {
+            Ok(
+                json!({"name":column(r,0)?,"origin":column(r,1)?,"destination":column(r,2)?,
+       "status":column(r,3)?,"geometry_source":column(r,4)?}),
+            )
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut stmt=db.prepare("SELECT ls.name,sec.name,ls.seq,ls.x,ls.y,ls.source='urban:current-overlay' FROM line_station ls LEFT JOIN section sec ON sec.id=ls.section
+      WHERE ls.line=? ORDER BY ls.section,ls.seq")?;
+    let stations=stmt.query_map([key],|r| Ok(json!({"name":column(r,0)?,"section":column(r,1)?,"seq":r.get::<_,u32>(2)?,
+       "x":r.get::<_,Option<f64>>(3)?,"y":r.get::<_,Option<f64>>(4)?,"current":r.get::<_,Option<bool>>(5)?.unwrap_or(false)})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut stmt=db.prepare("SELECT p.label,p.value,p.date,s.label,s.url FROM profile p LEFT JOIN source s ON s.id=p.source
+      WHERE p.line=? ORDER BY p.date DESC,p.label LIMIT 24")?;
+    let profile = stmt
+        .query_map([key], |r| {
+            Ok(
+                json!({"label":column(r,0)?,"value":column(r,1)?,"date":column(r,2)?,
+       "source":column(r,3)?,"url":column(r,4)?}),
+            )
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let timeline = milestones(db, key, false)?;
+    value["events"] = json!(timeline);
+    value["sections"] = json!(sections);
+    value["stations"] = json!(stations);
+    value["profile"] = json!(profile);
+    Ok(value)
+}
+
+pub fn read(path: &Path, request: Request) -> Result<Value> {
+    if !path.is_file() {
+        return Ok(match request {
+            Request::History { .. } => json!([]),
+            _ => Value::Null,
+        });
+    }
+    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let version: String = db.query_row("SELECT value FROM meta WHERE key='schema'", [], |r| {
+        r.get(0)
+    })?;
+    ensure!(version == "1", "资料编译版本不兼容");
+    match request {
+        Request::Status => dates(&db),
+        Request::Runs {
+            day,
+            query,
+            category,
+            offset,
+        } => runs(&db, &day, &query, &category, offset),
+        Request::Run { id } => run(&db, &id),
+        Request::Frame { day, seconds } => frame(&db, &day, seconds),
+        Request::History { city } => history(&db, city),
+        Request::Line { id } => line(&db, &id),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn published_plan_interpolation_uses_curved_alignment() {
+        let curve = [[120., 30., 0.], [120., 31., 100.], [121., 31., 200.]];
+        assert_eq!(point_at(&curve, 0.75), Some([120.5, 31.]));
+        assert_eq!(point_at(&curve, 1.0), Some([121., 31.]));
+    }
+
+    #[test]
+    fn plan_clock_includes_overnight_trains_from_previous_operating_day() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch(
+            "CREATE TABLE run(id TEXT, code TEXT);
+             CREATE TABLE leg(id INT, points TEXT);
+             CREATE TABLE motion(day TEXT,bucket INT,start INT,end INT,stationary INT,run TEXT,leg INT);
+             INSERT INTO run VALUES('overnight','K1'),('morning','D1');
+             INSERT INTO leg VALUES(1,'[[120,30,0],[121,30,600]]');
+             INSERT INTO motion VALUES
+                 ('2026-12-02',144,86400,87000,0,'overnight',1),
+                 ('2026-12-03',0,0,600,0,'morning',1);",
+        )?;
+        let at_midnight = frame(&db, "2026-12-03", 300)?;
+        assert_eq!(at_midnight.as_array().unwrap().len(), 2);
+        assert_eq!(at_midnight[1]["id"], "overnight");
+        assert_eq!(at_midnight[1]["point"], json!([120.5, 30.]));
+        assert_eq!(frame(&db, "2026-12-02", 86700)?, at_midnight);
+        Ok(())
+    }
+}

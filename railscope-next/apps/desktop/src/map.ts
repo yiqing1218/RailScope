@@ -46,10 +46,13 @@ const baseLayers=['land','base-green','base-water','base-water-line','base-build
 const labelLayers = [...lineLabels,'road-names',...stationLabels,'facility-labels','poi-labels','business-badges','technical-badges','city-core','place-labels','minor-places','local-road-names']
 const trainKinds=['rail','metro'] as const
 const trainMarkers=trainKinds.map(mode=>`${mode}-train-marker`)
+const nationalMarker='national-train-marker'
+const nationalLabel='national-train-label'
+const nationalRoute='national-plan-route'
 const trainLabels=trainKinds.map(mode=>`${mode}-train-label`)
 const corridorInventory = 'saved-corridors'
 export const corridorColors = {rail:'#7550b9',metro:'#05887e'}
-const overlays=[...trainMarkers,...trainLabels,'train-route','corridor-route',corridorInventory,'operation-focus','exact-point','exact-line','exact-area',editId]
+const overlays=[...trainMarkers,...trainLabels,nationalMarker,nationalLabel,nationalRoute,'train-route','corridor-route',corridorInventory,'operation-focus','exact-point','exact-line','exact-area',editId]
 const layerIds: Record<LayerGroup, string[]> = {
   geography:['land','base-green','base-water','context-base-green','context-base-water'],
   referenceRoads:['base-road','context-base-road'],waterLines:['base-water-line','context-base-water-line'],buildings:['base-buildings'],
@@ -67,7 +70,8 @@ const layerIds: Record<LayerGroup, string[]> = {
   interchanges:[],metroFacilities:[...facilityLayers('urban'),'urban-facility-points','metro-entrances','metro-site-fill','metro-site-outline'],
   metroTechnical:['metro-device-symbols'],
   road:['road'],roadConstruction:['road-construction',constructionNames[2]],roadPlanned:['road-proposed',plannedNames[2]],roadNames:['road-names'],roadSites:['poi','poi-area'],
-  route:['train-route'],corridor:[corridorInventory,'corridor-route','operation-focus'],railTrains:[trainMarkers[0],trainLabels[0]],metroTrains:[trainMarkers[1],trainLabels[1]],edit:['exact-point','exact-line','exact-area',editId],
+  route:['train-route',nationalRoute],corridor:[corridorInventory,'corridor-route','operation-focus'],
+  railTrains:[trainMarkers[0],trainLabels[0],nationalMarker,nationalLabel],metroTrains:[trainMarkers[1],trainLabels[1]],edit:['exact-point','exact-line','exact-area',editId],
 }
 const interactiveLayers = [editId,...Object.values(layerIds).flat().filter(id=>!baseLayers.includes(id)&&!overlays.includes(id)&&id!=='poi-labels').reverse()]
 const siteSymbols=[...stationModes.flatMap(mode=>[`${mode}-stations`,`${mode}-edited-stations`]),...stationLabels,...stationModes.flatMap(focusStationLayers),'operating-site-symbols','operating-site-labels']
@@ -140,6 +144,8 @@ export class MapController {
           [corridorInventory]: { type: 'geojson', data: { ...empty, features: [] } },
           'operation-focus': { type:'geojson',data:{ ...empty,features:[] } },
           trains: { type: 'geojson', data: { ...empty, features: [] } },
+          'national-trains':{type:'geojson',data:{...empty,features:[]}},
+          'national-route':{type:'geojson',data:{...empty,features:[]}},
           [editId]: { type: 'geojson', promoteId: 'rid', data: { ...empty, features: [] } },
         },
         layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#cadde0' } },
@@ -170,7 +176,7 @@ export class MapController {
     this.map.addControl(new maplibre.ScaleControl({ unit: 'metric' }), 'bottom-left')
     this.map.on('click', event => {
       const { x, y } = event.point
-      const trainLayers=trainMarkers.filter(id=>this.map.getLayer(id))
+      const trainLayers=[...trainMarkers,nationalMarker].filter(id=>this.map.getLayer(id))
       if (trainLayers.length) {
         const train = this.map.queryRenderedFeatures([[x-6,y-6],[x+6,y+6]], {layers:trainLayers})[0]
         if (typeof train?.properties.run === 'string') {onTrainPick?.(train.properties.run); return}
@@ -358,8 +364,18 @@ export class MapController {
         paint:{'text-color':mode==='metro'?'#174740':'#322359','text-halo-color':'#fff','text-halo-width':1.1,
           'text-opacity':['case',['boolean',['get','dimmed'],false],.13,1]}})
     }
+    this.map.addLayer({id:nationalRoute,source:'national-route',type:'line',
+      layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':4,'line-color':'#185e70','line-opacity':.90}})
+    this.map.addLayer({id:nationalMarker,source:'national-trains',type:'circle',
+      layout:{'circle-sort-key':['case',['get','selected'],1,0]},paint:{
+        'circle-radius':['interpolate',['linear'],['zoom'],4,['case',['get','selected'],7,2.8],9,['case',['get','selected'],8,4.9]],
+        'circle-color':['case',['get','selected'],'#d97132','#147a87'],'circle-stroke-width':1,'circle-stroke-color':'#fff'}})
+    this.map.addLayer({id:nationalLabel,source:'national-trains',type:'symbol',minzoom:8,
+      layout:{'text-field':['get','label'],'text-font':['Microsoft YaHei UI'],'text-size':11,'text-offset':[0,1.15]},
+      paint:{'text-color':'#105867','text-halo-color':'#fff','text-halo-width':1.3}})
     for(const mode of stationModes)for(const id of focusStationLayers(mode))this.map.moveLayer(id)
     for(const status of ['planned','construction','operating','disused','unknown'])this.map.moveLayer(`line-history-${status}`)
+    for(const id of ['line-history-head',nationalRoute,nationalMarker,nationalLabel])this.map.moveLayer(id)
     this.orderBasemap()
     this.paintBasemap()
     this.setTrackViews(this.trackViews)
@@ -839,6 +855,19 @@ export class MapController {
     if(changed)this.refreshVisibility()
   }
 
+  setNationalTrains(points:{id:string;label:string;point:[number,number]}[],selected?:string){
+    const source=this.map.getSource('national-trains') as GeoJSONSource|undefined
+    source?.setData({type:'FeatureCollection',features:points.map(train=>({
+      type:'Feature',geometry:{type:'Point',coordinates:train.point},
+      properties:{run:'national:'+train.id,label:train.label,selected:train.id===selected},
+    }))})
+  }
+
+  setNationalRoute(geometry:Geometry|null){
+    const source=this.map.getSource('national-route') as GeoJSONSource|undefined
+    source?.setData({type:'FeatureCollection',features:geometry?[{type:'Feature',geometry,properties:{}}]:[]})
+  }
+
   setNetworkStatus(value?:MapController['networkStatus']){
     if(this.networkStatus===value)return
     this.networkStatus=value
@@ -901,7 +930,7 @@ export class MapController {
         if(['railPlanned','metroPlanned','localPlanned'].includes(group))visible=this.networkStatus==='all'||this.networkStatus==='planned'
       }
       if(id==='operation-focus'&&this.mapLineFocus)visible=true
-      if(this.history&&(!baseLayers.includes(id)&&id!=='poi-labels'&&id!=='poi'&&id!=='poi-area'))visible=false
+      if(this.history&&(!baseLayers.includes(id)&&![nationalMarker,nationalLabel,nationalRoute,'poi-labels','poi','poi-area'].includes(id)))visible=false
       visible &&= this.allowsLayer(group)
       if(group==='geography'&&id!=='land'&&isImagery(this.theme)&&!this.basemapFailed&&this.imageryOverlay!=='hybrid')visible=false
       if (/-abandoned$|-razed$/.test(id)) visible &&= this.visibility.relics

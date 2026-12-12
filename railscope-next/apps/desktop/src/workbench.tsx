@@ -21,6 +21,8 @@ import { StationLayoutDialog, type YardContext } from './station-layout'
 import { HistoryStudio } from './history-studio'
 import { NetworkHistory, type HistoryExport, type HistoryRequest } from './network-history'
 import { YardPicker } from './yard-picker'
+import { LineDossier } from './line-dossier'
+import { NationalSchedule } from './national-schedule'
 
 const visibilityKey = 'railscope-next.layers'
 type Mode = 'detail' | 'operations' | 'analysis' | 'data'
@@ -105,6 +107,9 @@ export function App() {
   const [operationsDirty,setOperationsDirty]=useState(false)
   const [yard,setYard]=useState<YardContext>()
   const [history,setHistory]=useState<HistoryRequest>()
+  const [nationalPlan,setNationalPlan]=useState(false)
+  const [nationalRun,setNationalRun]=useState('')
+  const [archiveLine,setArchiveLine]=useState('')
   const [studio,setStudio]=useState<HistoryExport>()
   const [trackViews,setTrackViews]=useState(()=>readTrackViews(localStorage))
   const [settingsOpen,setSettingsOpen]=useState(false)
@@ -134,6 +139,7 @@ export function App() {
   useEffect(() => {
     try {
       const map = new MapController(canvas.current!, id => {
+        setArchiveLine('')
         if (id === null) {
           clear()
           return
@@ -142,6 +148,10 @@ export function App() {
         requestAnimationFrame(() => recordSelection(performance.now() - started))
         void select(String(id))
       }, () => setView(controller.current?.view()), setMapError, id=>{
+        if(id.startsWith('national:')){
+          setNationalRun(id.slice(9));setNationalPlan(true)
+          return
+        }
         setMode('operations')
         if(id!=='draft-preview')operations.current?.selectRun(id)
       },()=>operations.current?.releaseCamera(),(id,version)=>{
@@ -387,6 +397,13 @@ export function App() {
   const precise=!overview && active && (zoom>=15||zoom>active.max_zoom||(active.source_schema>=3&&zoom>=9))
   const entity=details?.entity
   const metroLine=entity?.kind==='line'&&['subway','light_rail','tram'].includes(entity.class)
+  function showLineHistory(id?:string,city?:string,name?:string,date?:string){
+    const b=entity?.kind==='line'?entity.bounds:undefined
+    const lineBounds:Bounds|undefined=b&&b[2]-b[0]<5.6&&b[3]-b[1]<5.6?[b[0]-.08,b[1]-.08,b[2]+.08,b[3]+.08]:undefined
+    setMode('detail')
+    setHistory({archiveId:id,archiveCity:city,lineId:entity?.kind==='line'?entity.id:undefined,
+      lineName:name??entity?.name,lineBounds:metroLine?lineBounds:undefined,milestone:date})
+  }
   return <div className="app" data-theme={theme} data-language={language}>
     <header className="top">
       <div className="brand"><div className="brand-icon"><TrainFront size={23} strokeWidth={1.7} /></div><strong>RailScope <span>Next</span></strong></div>
@@ -519,6 +536,10 @@ export function App() {
             <LayerPreset onPreset={onPreset}/>
             <details className="rail-legend"><summary>{t("图例")}</summary><MapLegend views={trackViews}/></details>
           </div></details>
+          {active&&<button className="atlas-map-button" aria-pressed={nationalPlan} onClick={()=>{
+            setNationalPlan(!nationalPlan)
+            if(!nationalPlan) operationsMap.revealLayer('railTrains')
+          }}><TrainFront size={15}/>全国时刻表</button>}
           {active&&<BoundaryExport map={controller.current} pack={active} visibility={visibility} key={active.snapshot}/>}
           {active&&mode==='detail'&&<YardPicker key={active.snapshot} snapshot={active.snapshot} local={active.region==='上海'}
             open={station=>{void select(station.id,station);setYard({stationId:station.id,name:station.name})}}/>}
@@ -527,9 +548,12 @@ export function App() {
               map={controller.current} snapshot={active.snapshot} lineId={details.entity.id}/>}
         </div>
         {active&&mode==='detail'&&history&&<NetworkHistory
-          key={active.snapshot+':'+(history.lineId??'')} snapshot={active.snapshot} national={active.region!=='上海'}
+          key={[active.snapshot,history.lineId,history.archiveId,history.milestone].join(':')} snapshot={active.snapshot} national={active.region!=='上海'}
           map={controller.current} initial={history} close={()=>setHistory(undefined)} exportVideo={setStudio}
+          openLine={id=>{setArchiveLine(id);setLayout(old=>({...old,hideRight:false}))}}
           importData={()=>{setHistory(undefined);openExternal()}}/>}
+        {active&&nationalPlan&&<NationalSchedule map={controller.current} selection={nationalRun} select={setNationalRun}
+          locateStation={([x,y])=>controller.current?.fit([x,y,x,y],14)} close={()=>setNationalPlan(false)}/>}
         {!active && !changing && !globalError && <div className="map-empty">
           <Database size={24} /><h2>{t("尚未加载离线地图")}</h2>
           <button className="primary compact" onClick={()=>setWelcomeOpen(true)}>{t("使用指南")}</button>
@@ -540,7 +564,10 @@ export function App() {
         {!globalError && changing && <div className="map-loading">{t("正在校验本地数据包…")}</div>}
       </section>
       <aside className="inspector" aria-label={t("工作面板")} hidden={layout.hideRight}>
-        <div hidden={mode==='data'||mode==='operations'}>
+        {active&&archiveLine&&mode==='detail'&&<LineDossier key={archiveLine} id={archiveLine} snapshot={active.snapshot}
+          title="线路档案" preview={showLineHistory}
+          locate={([x,y])=>controller.current?.fit([x,y,x,y],14)} close={()=>setArchiveLine('')}/>}
+        <div hidden={mode==='data'||mode==='operations'||(mode==='detail'&&!!archiveLine)}>
           <div className="panel-title"><FileText size={16} /><h2>{t("对象属性")}</h2>{details && <button className="icon" aria-label={t("清除选中")} onClick={clear}><X size={17} /></button>}</div>
           {entity&&(entity.site||entity.kind==='line')&&<div className="inspector-links">
             {entity.site&&<button className="secondary compact" onClick={()=>setYard({stationId:entity.id,name:details?.workspace.value.name||entity.name})}>
@@ -551,21 +578,22 @@ export function App() {
                 setLayouts(old=>({...old,operations:{...old.operations,hideLeft:false}}))
               }else setDetailError(t("该线路暂无已编排的通道或运行计划。"))
             }}>{t("打开运行图")}</button>}
-            {metroLine&&<button className="secondary compact" onClick={()=>setHistory({
-              lineId:entity.id,lineName:entity.name,lineBounds:[
-                entity.bounds[0]-.08,entity.bounds[1]-.08,entity.bounds[2]+.08,entity.bounds[3]+.08,
-              ],
-            })}><Clapperboard size={14}/>{t("建设历史")}</button>}
+            {entity.kind==='line'&&<button className="secondary compact" onClick={()=>showLineHistory()}><Clapperboard size={14}/>{t("建设历史")}</button>}
           </div>}
           {backStation&&details?.entity.kind==='line'&&<button className="secondary compact" onClick={()=>{void select(backStation.id,backStation);setBackStation(undefined)}}>{t("返回")} {backStation.name}</button>}
           {detailError && <p className="error-text" role="alert">{detailError}</p>}
           {busy ? <div className="blank">{t("正在读取对象…")}</div> : details && active
-            ? <Properties key={details.entity.id} inspection={details} pack={active} exact={exact}
+            ? <>{entity?.kind==='line'&&<LineDossier key={entity.id} id={entity.id} snapshot={active.snapshot}
+                title={details.workspace.value.name||entity.name} tint={details.workspace.value.color}
+                classification={className(entity.class)} preview={showLineHistory}
+                locate={([x,y])=>controller.current?.fit([x,y,x,y],14)}/>}
+              <details className="atlas-raw-details" open={entity?.kind!=='line'}><summary>对象参数与编辑</summary>
+              <Properties key={details.entity.id} inspection={details} pack={active} exact={exact}
                 showMembers={line=>{setGroup(line);setMode('detail')}} update={(state, target) => applyWorkspace(state, target, active)}
                 openLine={item=>{if(details.entity.kind==='station')setBackStation(details.entity);else if(item.kind==='station')setBackStation(undefined);void select(item.id,item)}}
                 openEdge={id=>{void api.entity(active.snapshot,id).then(result=>select(id,result.entity)).catch(error=>setDetailError(String(error)))}}
                 useForCorridor={()=>showOperations(details.entity)} useForAnalysis={()=>{setAnalysisTab('route');setMode('analysis')}}
-                zoomOverride={point => controller.current?.fit([point[0], point[1], point[0], point[1]])} />
+                zoomOverride={point => controller.current?.fit([point[0], point[1], point[0], point[1]])} /></details></>
             : <div className="blank"><MapPin size={24} /><strong>{t("选择地图对象")}</strong><p>{t("点击地图或打开搜索结果即可查看资料。")}</p></div>}
         </div>
         {mode==='detail'&&active&&details?.entity.kind==='line'&&<BusinessLines key={active.snapshot} snapshot={active.snapshot} selection={details?.entity}
