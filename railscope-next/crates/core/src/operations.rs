@@ -297,6 +297,12 @@ enum Request {
     GetRun {
         id: String,
     },
+    CorridorChart {
+        corridor_id: String,
+        version: u32,
+        service_date: String,
+        time_zone: String,
+    },
     PreviewRun {
         run: Run,
         time_s: f64,
@@ -897,7 +903,11 @@ fn save_run(db: &Connection, canonical: &Connection, snapshot: &str, mut run: Ru
             );
         }
         if let Some(id) = &stop.station_track_id {
-            track(canonical, id)?;
+            let station_track = track(canonical, id)?;
+            ensure!(
+                station_track.kind == service.mode && station_track.status == "operating",
+                "INVALID_STATION_TRACK · 到发股道须为同制式运营轨道"
+            );
         }
         if stop.stop_edge_id.is_some()
             || stop.stop_edge_sequence.is_some()
@@ -1363,6 +1373,20 @@ pub fn execute(db: &mut Connection, pack: &Pack, request: Value) -> Result<Value
             Ok(serde_json::to_value(assignment)?)
         }
         Request::GetRun { id } => sim::details(db, &canonical, snapshot, &id),
+        Request::CorridorChart {
+            corridor_id,
+            version,
+            service_date,
+            time_zone,
+        } => sim::corridor_chart(
+            db,
+            &canonical,
+            snapshot,
+            &corridor_id,
+            version,
+            &service_date,
+            &time_zone,
+        ),
         Request::PreviewRun { run, time_s } => {
             sim::preview_run(db, &canonical, snapshot, &run, time_s)
         }

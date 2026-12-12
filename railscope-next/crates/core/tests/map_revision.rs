@@ -1,5 +1,10 @@
 use anyhow::{Context, Result};
-use railscope_next_core::{catalog, line_display, line_history, pack::Pack, workspace::Override};
+use railscope_next_core::{
+    catalog, line_display, line_history,
+    pack::Pack,
+    station_layout,
+    workspace::{self, Override},
+};
 use serde_json::Value;
 use std::{env, path::PathBuf};
 
@@ -67,6 +72,46 @@ fn real_map_lines_and_boundary_history_use_snapshot_ids() -> Result<()> {
 
     let shanghai = Pack::open(&packs.join("shanghai-osm-202609-v4"))?;
     let db = shanghai.connection()?;
+    let workspace = rusqlite::Connection::open_in_memory()?;
+    workspace::initialize(&workspace)?;
+    let snapshot = &shanghai.manifest.snapshot;
+    let index = serde_json::to_value(line_history::metro_index(&db, &workspace, snapshot)?)?;
+    let line7 = "bbf6ad05-8266-5fa5-990f-f585dae1745f";
+    let named: Vec<_> = index
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|line| line["name"] == "上海地铁7号线")
+        .collect();
+    assert_eq!(named.len(), 1);
+    assert_eq!(named[0]["aliases"].as_array().unwrap().len(), 2);
+    let line7 = line_history::read(&db, snapshot, line7, Override::default())?;
+    let events = line7["events"].as_array().unwrap();
+    assert_eq!(events.len(), 3);
+    assert_eq!(events[0]["status"], "construction");
+    assert_eq!(events[0]["edge_ids"], events[1]["edge_ids"]);
+    assert_eq!(events[2]["date"], "2010-12-28");
+    assert!(line7["missing_edges"].as_array().unwrap().is_empty());
+
+    let hongqiao = station_layout::read(&shanghai, "8806f39b-9cd5-5bf3-b216-36690d6f59d5", 1500)?;
+    let layout = serde_json::to_value(hongqiao)?;
+    let objects = layout["objects"].as_array().unwrap();
+    assert!(!layout["truncated"].as_bool().unwrap());
+    assert!(objects.iter().any(|part| part["kind"] == "switch"));
+    assert!(objects.iter().any(|part| part["meters"].is_number()
+        && part["from_node"].is_string()
+        && part["to_node"].is_string()));
+    assert!(objects.iter().any(|part| part["kind"] == "platform"));
+    assert!(
+        objects
+            .iter()
+            .filter(|part| part["kind"] == "platform")
+            .all(|part| matches!(
+                part["geometry"]["type"].as_str(),
+                Some("Polygon" | "MultiPolygon")
+            ) && part["source_ref"].is_string()
+                && part["source_version"].is_number())
+    );
     let line = "e3c340f6-6f02-56dd-8229-cdad35f17efe";
     assert_eq!(line_display::service_group(&db, line)?.len(), 4);
     assert!(

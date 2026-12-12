@@ -3,7 +3,7 @@
 use anyhow::{Context, Result, ensure};
 use railscope_next_core::{
     Engine, catalog, exchange, external_data, graph, line_display, line_history,
-    operations as rail_ops, pack, workspace,
+    operations as rail_ops, pack, station_layout, workspace,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -18,6 +18,8 @@ use std::{
 };
 use tauri::{Manager, State, http};
 use tokio::sync::Semaphore;
+
+mod presentation;
 
 type AppResult<T> = std::result::Result<T, String>;
 type Core<'a> = State<'a, Arc<Engine>>;
@@ -406,6 +408,35 @@ async fn get_line_history(snapshot: String, id: String, engine: Core<'_>) -> App
 }
 
 #[tauri::command]
+async fn list_metro_histories(
+    snapshot: String,
+    engine: Core<'_>,
+) -> AppResult<Vec<line_history::HistoryEntry>> {
+    let engine = Arc::clone(engine.inner());
+    background(move || {
+        engine.with_workspace(&snapshot, |db, pack| {
+            line_history::metro_index(&pack.connection()?, db, &snapshot)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn get_station_layout(
+    snapshot: String,
+    id: String,
+    radius_m: u32,
+    engine: Core<'_>,
+) -> AppResult<station_layout::Layout> {
+    let engine = Arc::clone(engine.inner());
+    background(move || {
+        let pack = engine.for_snapshot(&snapshot)?;
+        station_layout::read(&pack, &id, radius_m)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn get_admin_boundary(
     snapshot: String,
     region: String,
@@ -764,6 +795,9 @@ fn main() {
             get_entity,
             get_geometry,
             get_line_history,
+            list_metro_histories,
+            get_station_layout,
+            presentation::publish_view,
             get_admin_boundary,
             get_export_station_labels,
             get_focus_stations,

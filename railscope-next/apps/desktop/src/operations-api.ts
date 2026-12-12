@@ -64,6 +64,7 @@ export type Stop = {
   pass_through?: boolean
   platform_id?: string | null
   station_route_id?: string | null
+  station_track_id?: string | null
   stop_edge_id?: string | null
   stop_edge_sequence?: number | null
   stop_offset_m?: number | null
@@ -117,7 +118,8 @@ export type OperationList = {
 }
 
 export type ChartStop = Stop & { station_name?: string | null; distance_m?: number | null }
-export type RunChart = { run_id: string; corridor_id?: string | null; corridor_version?: number | null; stops: ChartStop[] }
+export type ChartRun = {run_id:string;train_number:string;stops:ChartStop[]}
+export type CorridorChart = {corridor_id:string;version:number;service_date:string;time_zone:string;length_m:number;runs:ChartRun[];omitted:number}
 export type Diagnostic = { code: string; message: string; run_id?: string | null }
 export type RunDetail = {
   run: Run
@@ -197,6 +199,8 @@ export const opsApi = {
   saveService: (snapshot: string, service: Service) => operations<Service>(snapshot, 'save_service', { service }),
   saveRun: (snapshot: string, run: Run) => operations<Run>(snapshot, 'save_run', { run }),
   getRun: (snapshot: string, id: string) => operations<RunDetail>(snapshot, 'get_run', { id }),
+  corridorChart: (snapshot:string, corridor_id:string, version:number, service_date:string, time_zone:string) =>
+    operations<CorridorChart>(snapshot, 'corridor_chart', {corridor_id,version,service_date,time_zone}),
   previewRun: (snapshot: string, run: Run, time_s: number) =>
     operations<TrainState>(snapshot, 'preview_run', { run, time_s }),
   suggestAnchors: (snapshot:string,run:Run) =>

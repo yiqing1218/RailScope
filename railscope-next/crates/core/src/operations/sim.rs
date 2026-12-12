@@ -507,6 +507,92 @@ fn diagnostic(id: &str, error: impl std::fmt::Display) -> Value {
         .unwrap_or(("OPERATIONS_ERROR", &message));
     json!({"run_id":id,"code":code,"message":rest})
 }
+fn chart_stops(
+    workspace: &Connection,
+    canonical: &Connection,
+    snapshot: &str,
+    run: &Run,
+    corridor: Option<&Corridor>,
+    names: &mut HashMap<String, Option<String>>,
+) -> Result<Vec<Value>> {
+    run.stops
+        .iter()
+        .map(|stop| {
+            if !names.contains_key(&stop.station_id) {
+                let override_name: Option<String> = workspace
+                    .query_row(
+                        "SELECT nullif(json_extract(payload,'$.name'),'') FROM overrides
+                         WHERE snapshot=? AND entity=?",
+                        params![snapshot, stop.station_id],
+                        |row| row.get(0),
+                    )
+                    .optional()?
+                    .flatten();
+                let name = match override_name {
+                    Some(name) => Some(name),
+                    None => catalog::by_id(canonical, &stop.station_id)?.map(|row| row.name),
+                };
+                names.insert(stop.station_id.clone(), name);
+            }
+            let mut value = serde_json::to_value(stop)?;
+            value["station_name"] = json!(names[&stop.station_id]);
+            value["distance_m"] = json!(corridor.and_then(|c| stop_distance(c, stop)));
+            Ok(value)
+        })
+        .collect()
+}
+
+pub(super) fn corridor_chart(
+    db: &Connection,
+    canonical: &Connection,
+    snapshot: &str,
+    corridor_id: &str,
+    version: u32,
+    service_date: &str,
+    time_zone: &str,
+) -> Result<Value> {
+    identifier(corridor_id)?;
+    service_epoch(service_date, time_zone)?;
+    let corridor: Corridor = from_row(
+        db,
+        "SELECT payload FROM ops_corridor WHERE id=?1 AND version=?2 AND snapshot=?3",
+        params![corridor_id, version, snapshot],
+    )?
+    .context("DATA_VERSION_CONFLICT · 当前快照没有指定通道版本")?;
+    let mut query = db.prepare(
+        "SELECT payload FROM ops_run r
+         WHERE r.service_date=?1 AND r.corridor_id=?2 AND r.corridor_version=?3
+           AND r.version=(SELECT max(version) FROM ops_run WHERE id=r.id)
+           AND json_extract(payload,'$.status')='scheduled'
+           AND json_extract(payload,'$.time_zone')=?4
+         ORDER BY coalesce(json_extract(payload,'$.stops[0].departure_time_s'),
+                           json_extract(payload,'$.stops[0].arrival_time_s')), r.id",
+    )?;
+    let rows = query.query_map(
+        params![service_date, corridor_id, version, time_zone],
+        |row| row.get::<_, String>(0),
+    )?;
+    let mut runs = Vec::new();
+    let mut names = HashMap::new();
+    let mut stops = 0;
+    let mut omitted = 0;
+    for row in rows {
+        if runs.len() >= 250 || stops >= 20000 {
+            omitted += 1;
+            continue;
+        }
+        let run: Run = serde_json::from_str(&row?)?;
+        let chart = chart_stops(db, canonical, snapshot, &run, Some(&corridor), &mut names)?;
+        stops += chart.len();
+        runs.push(json!({"run_id":run.id,"train_number":run.train_number,"stops":chart}));
+    }
+    Ok(json!({
+        "corridor_id":corridor_id,"version":version,"service_date":service_date,"time_zone":time_zone,
+        "runs":runs,"omitted":omitted,
+        "length_m":corridor.edge_refs.last().map_or(0., |edge| edge.end_distance_m),
+    }))
+}
+
 pub(super) fn details(
     db: &Connection,
     canonical: &Connection,
@@ -526,14 +612,14 @@ pub(super) fn details(
     };
     let trainset = assignment(db, &run)?;
     let stock = stock_for(db, trainset.as_ref())?;
-    let mut chart = Vec::new();
-    for stop in &run.stops {
-        let mut value = serde_json::to_value(stop)?;
-        value["station_name"] =
-            json!(catalog::by_id(canonical, &stop.station_id)?.map(|row| row.name));
-        value["distance_m"] = json!(corridor.as_ref().and_then(|c| stop_distance(c, stop)));
-        chart.push(value);
-    }
+    let chart = chart_stops(
+        db,
+        canonical,
+        snapshot,
+        &run,
+        corridor.as_ref(),
+        &mut HashMap::new(),
+    )?;
     Ok(
         json!({"run":run,"service":service,"corridor":corridor,"chart":chart,"trainset":trainset,
              "stock_type":stock,"geometry":geometry,"diagnostics":diagnostics,"service_epoch_utc":service_epoch(&run.service_date,&run.time_zone)?}),

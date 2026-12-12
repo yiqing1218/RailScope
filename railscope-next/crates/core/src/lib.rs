@@ -9,6 +9,7 @@ pub mod line_history;
 pub mod operations;
 pub mod pack;
 pub mod precision;
+pub mod station_layout;
 mod station_marks;
 mod tile_cache;
 pub mod workspace;

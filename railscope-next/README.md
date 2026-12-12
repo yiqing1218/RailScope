@@ -75,7 +75,7 @@ python railscope-next/pipelines/enrich_pack.py `
 
 卫星底图默认使用纯影像。也可选择铁路叠加，或恢复按图层叠加。道路、水系、建筑、行政区界和地名可分别控制。选择叠加方式会保留现有图层偏好。
 
-选择有历史记录的线路后打开 **建设历史**，可拖动时间轴、播放阶段并导出 WebM。上海 v4 和全国 v3 收录上海地铁 1、3、5 号线的分期，全国 v3 还收录京沪高铁开工及开通。阶段依据公开记录，区段参考当前轨道几何。分界落在物理边内部时仅裁切演示几何。其他线路可在原有资料导入流程中为 `profile.sections` 填入稳定 `edge_ids` 和 `events`。每个事件填写 `date`（YYYY-MM-DD）、`status`（`planned`、`construction`、`operating`、`disused` 或 `unknown`），可选填 `label`。同一区段可记录多个日期，已有 `opened_on` 自动生成开通事件。[上海地铁 1 号线资料](https://www.shlgbj.gov.cn/view/6181) · [EOxCloudless 影像说明](https://cloudless.eox.at/documentation/faq)
+从顶栏打开 **建设动画**，可组合播放上海地铁分期并导出视频。上海 v4 和全国 v3 收录上海地铁 1、3、5、7 号线的若干分期，全国 v3 还保留京沪高铁单线建设历史。阶段依据公开记录，区段参考当前轨道几何。分界落在物理边内部时仅裁切演示几何。其他线路可在资料导入流程中为 `profile.sections` 填入稳定 `edge_ids` 和 `events`。每个事件填写 `date`（YYYY-MM-DD）、`status`（`planned`、`construction`、`operating`、`disused` 或 `unknown`），可选填 `label`。同一区段可记录多个日期，已有 `opened_on` 自动生成开通事件。[建设动画操作说明](../docs/workbench.md#上海地铁建设动画) · [EOxCloudless 影像说明](https://cloudless.eox.at/documentation/faq)
 
 在 **地图 → 图层 → 运行图层** 勾选 **共享通道** 可查看当前快照中已保存的通道。点击虚线可打开通道及其车次。**国家铁路 → 线路所、运营场站与道岔** 从区域尺度显示有名称的线路所和编组站，放大地图可查看更多设施。
 

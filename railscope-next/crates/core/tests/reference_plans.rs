@@ -154,6 +154,30 @@ fn line7_and_g1_run_on_shared_directed_corridors() -> Result<()> {
     let mut run = rail_runs["runs"][0].clone();
     assert_eq!(run["train_number"], "G1");
     let detail = plans(&engine, rail, "get_run", json!({"id":run["id"]}))?;
+    let chart_request = json!({
+        "corridor_id":run["corridor_id"],"version":run["corridor_version"],
+        "service_date":run["service_date"],"time_zone":run["time_zone"]
+    });
+    let chart = plans(&engine, rail, "corridor_chart", chart_request.clone())?;
+    assert_eq!(chart["runs"][0]["run_id"], run["id"]);
+    assert_eq!(chart["runs"][0]["stops"], detail["chart"]);
+    assert_eq!(chart["runs"].as_array().unwrap().len(), 1);
+    let mut wrong_zone = chart_request.clone();
+    wrong_zone["time_zone"] = json!("UTC");
+    assert!(
+        plans(&engine, rail, "corridor_chart", wrong_zone)?["runs"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    let mut wrong_day = chart_request;
+    wrong_day["service_date"] = json!("2026-09-18");
+    assert!(
+        plans(&engine, rail, "corridor_chart", wrong_day)?["runs"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
         detail["corridor"]["edge_refs"].as_array().unwrap().len(),
         670

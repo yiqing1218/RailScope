@@ -4,6 +4,8 @@ import { api, type AdminBoundary, type Bounds, type LineHistory, type MapStation
 import { t } from './i18n'
 import type { MapController } from './map'
 import type { Visibility } from './layers'
+import { eventsByEdge } from './history-model'
+import { downloadFile } from './presentation'
 
 type Polygons = Position[][][]
 
@@ -68,15 +70,6 @@ function canvas2d(width:number,height:number) {
   const ctx=canvas.getContext('2d')
   if(!ctx)throw new Error(t("无法创建出图画布"))
   return {canvas,ctx}
-}
-
-function download(blob:Blob,name:string,extension:string) {
-  const href=URL.createObjectURL(blob)
-  const a=document.createElement('a')
-  a.href=href
-  a.download=(name.replace(/[\\/:*?"<>|]/g,'-').trim()||'RailScope')+'.'+extension
-  a.click()
-  window.setTimeout(()=>URL.revokeObjectURL(href),5000)
 }
 
 function drawScale(ctx:CanvasRenderingContext2D, map: MapController, x:number,y:number,scale:number) {
@@ -181,7 +174,7 @@ async function exportBoundary(map:MapController, polygons:Polygons,title:string,
     if(!output)throw new Error(t("未生成导出图"))
     const image:Blob|null=await new Promise(resolve=>output!.toBlob(resolve,'image/png'))
     if(!image)throw new Error(t("PNG 导出失败"))
-    download(image,title,'png')
+    downloadFile(image,title,'png')
   } finally {
     map.map.jumpTo(camera)
   }
@@ -244,15 +237,9 @@ export function BoundaryExport({map,pack,visibility}:{map?:MapController;pack:Pa
 }
 
 export function historyFrame(history:LineHistory, date:string):FeatureCollection {
-  const statuses=new Map<string,string>()
-  for(const event of history.events){
-    if(event.date>date)break
-    for(const id of event.edge_ids)statuses.set(id,event.status)
-  }
-  return {type:'FeatureCollection',features:[...statuses].flatMap(([id,status])=>{
-    const geometry=history.edges[id]
-    return geometry?[{type:'Feature',id,geometry,properties:{status}}]:[]
-  })}
+  return {type:'FeatureCollection',features:[...eventsByEdge(history,date)].map(([id,event])=>({
+    type:'Feature',id,geometry:history.edges[id],properties:{status:event.status},
+  }))}
 }
 
 function historyBounds(history:LineHistory) {
@@ -362,7 +349,7 @@ export function HistoryPanel({map,snapshot,lineId}:{map?:MapController;snapshot:
     const controller=new AbortController()
     recorder.current=controller
     void recordHistory(map,history,controller.signal,setStep).then(blob=>{
-      if(!controller.signal.aborted)download(blob,history.name+'建设历史','webm')
+      if(!controller.signal.aborted)downloadFile(blob,history.name+'建设历史','webm')
     }).catch(error=>{if(!controller.signal.aborted)setError(String(error))}).finally(()=>{
       if(!controller.signal.aborted)setRecording(false)
     })

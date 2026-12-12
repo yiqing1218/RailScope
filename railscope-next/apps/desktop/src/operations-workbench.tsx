@@ -7,15 +7,17 @@ import { api, type Entity, type Summary } from './api'
 import type { FocusAppearance, FocusLevel, MapTrain } from './map'
 import { ControlCorridorEditor } from './corridor-workbench'
 import { MetroDiagram } from './metro-diagram'
+import { RunChart } from './run-chart'
 import { OperationsDirectory, networkName, operationLines, type DirectorySelection, type NetworkMode } from './operations-directory'
 import { simulationLevels } from './settings'
 import {
   chinaDate,chinaWallClock,corridorKey,datedRunLabel,describeError,formatTime,opsApi,parseTime,runCorridorKey,sourceLabel,stateLabel,trustLabel,
-  type Clock,type Corridor,type CorridorMap,type Cycle,type Level,type OperationList,type Provenance,type Run,type RunDetail,type Scenario,
+  type ChartStop,type Clock,type Corridor,type CorridorMap,type Cycle,type Level,type OperationList,type Provenance,type Run,type RunDetail,type Scenario,
   type ScheduleFormat,type Service,type Simulation,type Stop,type TrainState,
 } from './operations-api'
 
-export type OperationsHandle={selectRun:(id:string)=>void;selectCorridor:(id:string,version:number)=>void;startCorridor:(start?:Summary,end?:Summary)=>void;openScenario:()=>void;pause:()=>void;releaseCamera:()=>void;refresh:(day?:string)=>void}
+export type OperationsHandle={selectRun:(id:string)=>void;selectCorridor:(id:string,version:number)=>void;openLine:(ids:string[])=>boolean;
+  startCorridor:(start?:Summary,end?:Summary)=>void;openScenario:()=>void;pause:()=>void;releaseCamera:()=>void;refresh:(day?:string)=>void}
 export type OperationsMap={
   setTrains:(trains:MapTrain[],selected?:string)=>void
   showPath:(shape:Geometry|null,tint?:string)=>void
@@ -27,7 +29,7 @@ export type OperationsMap={
   stopFollowing:()=>void
 }
 type Props={snapshot?:string; visible:boolean; corridorsVisible:boolean; selection?:Entity; map:OperationsMap; rightDock:HTMLElement|null;bottomDock:HTMLElement|null;
-  openBottom:(focus?:boolean)=>void;inspectStop:(id:string)=>void;onPlaying:(playing:boolean)=>void;onDirty:(dirty:boolean)=>void;
+  openBottom:(focus?:boolean)=>void;inspectStop:(id:string)=>void;openYard:(stop:ChartStop,detail?:RunDetail)=>void;onPlaying:(playing:boolean)=>void;onDirty:(dirty:boolean)=>void;
   level:Level;setLevel:(level:Level)=>void}
 const blank:OperationList={corridors:[],services:[],runs:[],dates:[],scenarios:[],assignments:[],trainsets:[],stock_types:[],cycles:[]}
 const userSource:Provenance={source_kind:'user_defined',source_url_or_reference:'工作区人工录入'}
@@ -36,7 +38,7 @@ const departure=(run:Run)=>run.stops[0]?.departure_time_s??run.stops[0]?.arrival
 const focusNames:Record<FocusLevel,string>={line:'线路',corridor:'通道',run:'车次',train:'列车'}
 
 export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function OperationsWorkbench(
-  {snapshot,visible,corridorsVisible,selection,map,rightDock,bottomDock,openBottom,inspectStop,onPlaying,onDirty,level,setLevel},ref
+  {snapshot,visible,corridorsVisible,selection,map,rightDock,bottomDock,openBottom,inspectStop,openYard,onPlaying,onDirty,level,setLevel},ref
 ){
   const [scope,setScope]=useState<DirectorySelection>({})
   const [popup,setPopup]=useState<'plans'|'scenario'|'new-run'|'run'|'corridor'|'vehicle'>()
@@ -86,6 +88,13 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
       const key=corridorKey({id,version})
       chooseScope({corridor:key,line:groups.find(group=>group.corridors.some(value=>corridorKey(value)===key))?.id})
     },
+    openLine:(ids)=>{
+      const group=groups.find(group=>ids.includes(group.id)||group.corridors.some(path=>path.lines?.some(item=>ids.includes(item.id))))
+      if(!group)return false
+      const path=group.mode==='rail'&&group.corridors.length===1?group.corridors[0]:undefined
+      chooseScope({line:group.id,corridor:path?corridorKey(path):undefined})
+      return true
+    },
     startCorridor:(start,end)=>{if(!corridorDirty||window.confirm(t("以所选对象替换通道草稿？"))){
       const target=start?.kind==='metro'||start?.class==='metro_station'?'metro':'rail'
       setEditMode(target);setCorridor(undefined);setPrefill({start,end});setPopup('corridor')
@@ -124,6 +133,8 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
   const scopedRuns=activeCorridor?lineRuns.filter(run=>runCorridorKey(run)===scope.corridor):lineRuns
   const services=data.services.filter(service=>service.mode===editMode)
   const corridorList=data.corridors.filter(item=>item.current_version!==false&&(!item.mode||item.mode===editMode))
+  const draftCorridor=editor?data.corridors.find(path=>corridorKey(path)===runCorridorKey(editor))??(
+    detail?.corridor&&corridorKey(detail.corridor)===runCorridorKey(editor)?detail.corridor:undefined):undefined
   const runIds=useMemo(()=>available.map(run=>run.id),[available])
   const selectedState=simulation?.states.find(state=>state.run_id===selected)
   const automaticFocus:FocusLevel|undefined=selected?(physicalFocus||follow?'train':'run'):activeCorridor?'corridor':line?'line':undefined
@@ -319,12 +330,12 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
       setPhysicalFocus(true)
     }catch(error){setError(describeError(error))}
   }
-  const changeRun=(id:string,run=byRun.get(id),knownMode?:NetworkMode)=>{
+  const changeRun=(id:string,run=byRun.get(id),knownMode?:NetworkMode,keepChart=false)=>{
     propsMap.current.showCorridor(null)
     const mode=knownMode??(run&&byService.get(run.service_id)?.mode)
     const key=run?runCorridorKey(run):''
     setScope(key?{corridor:key}:{});setSelected(id);setPhysicalFocus(false);setFocusChoice('auto');openBottom()
-    if(!editor)setBottomTab(mode==='metro'?'metro':'chart')
+    if(!editor&&!keepChart)setBottomTab(mode==='metro'?'metro':'chart')
   }
   const beginEdit=(run:Run)=>{if(!editor||window.confirm(t("以所选车次替换时刻草稿？"))){
     const mode=byService.get(run.service_id)?.mode
@@ -629,13 +640,19 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
       </div>}
       <div hidden={bottomTab!=='table'}>
         {detail?
-          <table className="ops-table bottom-timetable"><thead><tr><th>{t("站序")}</th><th>{t("车站")}</th><th>{t("到达")}</th><th>{t("出发")}</th><th>{t("站台")}</th><th>{t("性质")}</th></tr></thead><tbody>
-            {detail.chart.map((stop,i)=><tr key={i}><td>{i+1}</td><td><button className="station-link" onClick={()=>inspectStop(stop.platform_id??stop.station_id)}>{stop.station_name??stop.station_id}</button></td>
-              <td>{formatTime(stop.arrival_time_s)}</td><td>{formatTime(stop.departure_time_s)}</td><td>{stop.platform_id??'—'}</td><td title={stop.timing_evidence}>{stop.pass_through?t("通过"):t("停站")}{stop.timing_evidence&&<small className="timing-evidence">{stop.timing_evidence}</small>}</td></tr>)}
+          <table className="ops-table bottom-timetable"><thead><tr><th>{t("站序")}</th><th>{t("车站")}</th><th>{t("到达")}</th><th>{t("出发")}</th><th>{t("站台")}</th><th>{t("性质")}</th><th>{t("站场平面图")}</th></tr></thead><tbody>
+            {detail.chart.map((stop,i)=><tr key={i}><td>{i+1}</td><td><button className="station-link" onClick={()=>inspectStop(stop.station_id)}>{stop.station_name??stop.station_id}</button></td>
+              <td>{formatTime(stop.arrival_time_s)}</td><td>{formatTime(stop.departure_time_s)}</td>
+              <td>{stop.platform_id?<button className="station-link" onClick={()=>inspectStop(stop.platform_id!)}>{stop.platform_id}</button>:'—'}</td>
+              <td title={stop.timing_evidence}>{stop.pass_through?t("通过"):t("停站")}{stop.timing_evidence&&<small className="timing-evidence">{stop.timing_evidence}</small>}</td>
+              <td><button className="secondary compact" onClick={()=>openYard(stop,detail)}>{t("打开站场")}</button></td></tr>)}
           </tbody></table>:<p className="muted">{t("选择车次查看逐站到发时刻。")}</p>}
       </div>
-      <div hidden={bottomTab!=='chart'}><RunGraph detail={detail} editor={editor} corridors={corridorList} time={clock.time_s}
-        distance={(editor?draftPosition:selectedState)?.distance_m??null} seek={time=>void control('seek',time)} edit={updateDraft}/></div>
+      {visible&&bottomTab==='chart'&&<RunChart snapshot={snapshot} date={date} selected={selected} detail={detail} editor={editor} corridor={activeCorridor}
+        draftCorridor={draftCorridor} runRevision={data.runs} time={clock.time_s}
+        distance={(editor?draftPosition:selectedState)?.distance_m??null} seek={time=>void control('seek',time)}
+        select={id=>changeRun(id,byRun.get(id),undefined,true)} edit={updateDraft}
+        openYard={stop=>openYard(stop,editor?undefined:detail)} focus={()=>openBottom(true)}/>}
       {bottomTab==='metro'&&<MetroDiagram key={line?.id} lineName={line?.name} line7={line?.id==='metro:reference:shanghai-metro:7'}
         detail={detail} axis={metroAxis} runs={lineRuns} date={date} dates={data.dates_by_mode?.metro??[]} onDate={chooseDate}
         time={clock.time_s} select={changeRun} seek={time=>void control('seek',time)} locate={inspectStop} openTimetable={()=>setBottomTab('table')}/>}
@@ -762,7 +779,10 @@ function RunEditor({snapshot,mode,run,services,corridors,stationNames,selection,
   const [matching,setMatching]=useState(false)
   const [matchReport,setMatchReport]=useState('')
   const set=(i:number,value:Partial<Stop>)=>setRun({...run,stops:run.stops.map((stop,n)=>n===i?{...stop,...value}:stop)})
-  const setStation=(i:number,station_id:string)=>set(i,{station_id,platform_id:null,stop_edge_id:null,stop_edge_sequence:null,stop_offset_m:null,anchor_source:null})
+  const setStation=(i:number,station_id:string)=>{
+    if(run.stops[i].station_id===station_id)return
+    set(i,{station_id,platform_id:null,station_track_id:null,station_route_id:null,stop_edge_id:null,stop_edge_sequence:null,stop_offset_m:null,anchor_source:null})
+  }
   async function suggest(){
     setMatching(true);setParseError('');setMatchReport('')
     try{
@@ -826,6 +846,10 @@ function RunEditor({snapshot,mode,run,services,corridors,stationNames,selection,
       <label className="ops-inline"><input type="checkbox" checked={!!stop.pass_through} onChange={e=>set(i,{pass_through:e.target.checked})}/>{t("通过站")}</label>
       <label>{t("已确认站台")}<input value={stop.platform_id??''} onChange={e=>set(i,{platform_id:e.target.value||null})} placeholder={t("稳定站台 ID，可留空")}/></label>
       <button className="secondary compact" type="button" disabled={selection?.class!=='platform'} onClick={()=>set(i,{platform_id:selection!.id})}>{t("填入选中站台")}</button>
+      <label>{t("到发股道")}<input value={stop.station_track_id??''} onChange={event=>set(i,{station_track_id:event.target.value||null})}
+        placeholder={t("稳定区段 ID，可留空")}/></label>
+      <button className="secondary compact" type="button" disabled={!selection?.has_edge||selection.kind!==mode||selection.status!=='operating'}
+        onClick={()=>set(i,{station_track_id:selection!.id})}>{t("填入选中股道")}</button>
       {corridor&&<div className="ops-fields two">
         <label>{t("通道内区段序号")}<input value={stop.stop_edge_sequence==null?'':stop.stop_edge_sequence+1} type="number" min={1}
           max={corridor.edge_refs.length} onChange={e=>{
@@ -1003,53 +1027,4 @@ function CycleForm({snapshot,data,date,execute,busy}:{snapshot:string;data:Opera
       {message&&<p role="status">{message}</p>}
     </div>
   </details>
-}
-
-function RunGraph({detail,editor,corridors,time,distance,seek,edit}:{detail?:RunDetail;editor?:Run;corridors:Corridor[];
-  time:number;distance:number|null;seek:(time:number)=>void;edit:(run:Run)=>void}){
-  const drag=useRef<{index:number;field:'arrival_time_s'|'departure_time_s';value:number;initial:number}|undefined>(undefined)
-  const [dragTime,setDragTime]=useState<number>()
-  const corridor=editor&&(corridors.find(c=>c.id===editor.corridor_id&&c.version===editor.corridor_version)??
-    (detail?.corridor?.id===editor.corridor_id&&detail?.corridor?.version===editor.corridor_version?detail?.corridor:undefined))
-  const chart=editor?editor.stops.map(stop=>{
-    const edge=corridor?.edge_refs[stop.stop_edge_sequence??-1]
-    return {...stop,distance_m:edge?.edge_id===stop.stop_edge_id&&edge&&stop.stop_offset_m!=null?edge.start_distance_m+stop.stop_offset_m:null}
-  }):detail?.chart??[]
-  const points=chart.flatMap((stop,index)=>(['arrival_time_s','departure_time_s'] as const).flatMap(field=>{
-    const time=stop[field]
-    return time!=null&&stop.distance_m!=null?[{time,distance:stop.distance_m,index,field}]:[]
-  }))
-  if(points.length<2)return <p className="muted">{t("运行图需要已锚定的时刻与通道。")}</p>
-  const begin=Math.min(...points.map(item=>item.time))
-  const end=Math.max(begin+1,...points.map(item=>item.time))
-  const total=Math.max(1,...points.map(item=>item.distance))
-  const x=(time:number)=>55+625*(time-begin)/(end-begin)
-  const y=(meters:number)=>175-151*meters/total
-  const pointerValue=(svg:SVGSVGElement,px:number)=>{
-    const box=svg.getBoundingClientRect()
-    return Math.max(0,Math.min(604800,Math.round(begin+((px-box.left)/box.width*720-55)/625*(end-begin))))
-  }
-  return <figure className="run-graph">
-    <figcaption>{t("时间—距离运行图")}</figcaption>
-    <svg viewBox="0 0 720 205" role="img" aria-label={t("所选列车计划线和当前时刻")} preserveAspectRatio="none"
-      onClick={event=>{if(!editor)seek(pointerValue(event.currentTarget,event.clientX))}}
-      onPointerMove={event=>{if(drag.current){drag.current.value=pointerValue(event.currentTarget,event.clientX);setDragTime(drag.current.value)}}}
-      onPointerUp={()=>{
-        const final=drag.current;drag.current=undefined;setDragTime(undefined)
-        if(editor&&final&&final.value!==final.initial)edit({...editor,stops:editor.stops.map((s,i)=>i===final.index?{...s,[final.field]:final.value}:s)})
-      }} onPointerCancel={()=>{drag.current=undefined;setDragTime(undefined)}}>
-      <path d="M55 20 V175 H680" fill="none" stroke="currentColor" opacity=".35"/>
-      {[0,.25,.5,.75,1].map(p=><line key={p} x1={x(begin+p*(end-begin))} x2={x(begin+p*(end-begin))} y1="20" y2="175" opacity=".18" stroke="currentColor"/>)}
-      <text x="2" y="23">{(total/1000).toFixed(1)} km</text>
-      <text x="44" y="198">{formatTime(begin)}</text><text x="632" y="198">{formatTime(end)}</text>
-      <polyline points={points.map(item=>`${x(dragTime!=null&&drag.current?.index===item.index&&drag.current.field===item.field?dragTime:item.time)},${y(item.distance)}`).join(' ')} fill="none" stroke="#785acb" strokeWidth="2"/>
-      {editor&&points.map(item=><circle key={`${item.index}-${item.field}`} cx={x(dragTime!=null&&drag.current?.index===item.index&&drag.current.field===item.field?dragTime:item.time)}
-        cy={y(item.distance)} r="5" fill="#785acb" className="time-handle" onPointerDown={event=>{
-          event.preventDefault();const svg=event.currentTarget.ownerSVGElement;if(!svg)return
-          svg.setPointerCapture(event.pointerId);drag.current={index:item.index,field:item.field,value:item.time,initial:item.time}
-        }}><title>{t("第 {0} 站 {1} {2}", item.index+1, item.field==='arrival_time_s'?'到达':'出发', formatTime(item.time))}</title></circle>)}
-      {time>=begin&&time<=end&&<line x1={x(time)} x2={x(time)} y1="20" y2="175" stroke="#158962" strokeDasharray="3 2"/>}
-      {time>=begin&&time<=end&&distance!=null&&<circle cx={x(time)} cy={y(distance)} r="4" fill="#158962"/>}
-    </svg>
-  </figure>
 }

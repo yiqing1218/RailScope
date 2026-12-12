@@ -87,8 +87,19 @@ export type FocusStation = MapStationLabel & {render_id:number;interchange:boole
 export type Boundary = Feature<Polygon|MultiPolygon>
 export type AdminBoundary = {id:number;name:string;level:string}
 export type HistoryEvent = {code:string;name:string;date:string;status:string;edge_ids:string[];source?:ImportSource}
-export type LineHistory = {name:string;snapshot:string;source?:ImportSource|null;events:HistoryEvent[];
+export type LineHistory = {name:string;snapshot:string;color?:string|null;source?:ImportSource|null;events:HistoryEvent[];
   edges:Record<string,Geometry>;missing_edges:string[]}
+export type HistoryEntry = {id:string;name:string;aliases:string[]}
+export type LayoutKind = 'main'|'track'|'yard'|'siding'|'spur'|'crossover'|'platform'|'platform_source'|
+  'boundary'|'building'|'railway_land'|'switch'|'signal'|'buffer_stop'|'station'
+export type LayoutObject = {
+  id:string;kind:LayoutKind;mode:'rail'|'metro'|null;name:string;reference:string|null;status:string;
+  source_ref:string;source_version:number;verification:string;confidence:string;station_evidence:string|null;
+  from_node:string|null;to_node:string|null;meters:number|null;geometry:Geometry
+}
+export type StationLayout = {
+  station_id:string;name:string;snapshot:string;mode:'rail'|'metro';center:[number,number];radius_m:number;objects:LayoutObject[];truncated:boolean
+}
 
 export const api = {
   packs: () => invoke<{ active: Pack | null; packs: Pack[] }>('list_data_packs'),
@@ -99,6 +110,8 @@ export const api = {
   entity: (snapshot: string, id: string) => invoke<Inspection>('get_entity', { snapshot, id }),
   geometry: (snapshot: string, id: string) => invoke<Geometry | null>('get_geometry', { snapshot, id }),
   lineHistory: (snapshot:string,id:string)=>invoke<LineHistory|null>('get_line_history',{snapshot,id}),
+  metroHistories: (snapshot:string)=>invoke<HistoryEntry[]>('list_metro_histories',{snapshot}),
+  stationLayout: (snapshot:string,id:string,radiusM:number)=>invoke<StationLayout>('get_station_layout',{snapshot,id,radiusM}),
   boundaryList: (snapshot:string,region:string)=>invoke<AdminBoundary[]|null>('get_admin_boundary',{snapshot,region,id:null}),
   boundary: (snapshot:string,id:number)=>invoke<Boundary>('get_admin_boundary',{snapshot,region:'',id}),
   focusStations: (snapshot:string,lineIds:string[],stationIds:string[])=>invoke<FocusStation[]>('get_focus_stations',{snapshot,lineIds,stationIds}),

@@ -1,6 +1,6 @@
 import { t, useLanguage } from './i18n'
-import { Activity, ArrowUpRight, Check, ChevronRight, CircleHelp, Compass, Crosshair, Database, FileText, Map as MapIcon,
-  MapPin, Maximize2, PanelBottom, PanelLeft, PanelRight, Redo2, Route as RouteIcon, Save, Settings as SettingsIcon, TrainFront, Undo2, X } from 'lucide-react'
+import { Activity, ArrowUpRight, Check, ChevronRight, CircleHelp, Clapperboard, Compass, Crosshair, Database, FileText, Map as MapIcon,
+  MapPin, Maximize2, PanelBottom, PanelLeft, PanelRight, Redo2, Route as RouteIcon, Save, Settings as SettingsIcon, TrainFront, TrainTrack, Undo2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { api, type Bounds, type BusinessLineList, type Conflict, type Inspection, type Override, type Pack, type RawSource, type Route, type Stats, type Summary, type Visual, type Workspace } from './api'
@@ -17,6 +17,8 @@ import { Settings, type SettingsSection } from './settings'
 import { LanguageSelect, Welcome } from './welcome'
 import { ExternalData, ProfileDetails } from './external-data'
 import { BoundaryExport, HistoryPanel } from './map-publication'
+import { StationLayoutDialog, type YardContext } from './station-layout'
+import { HistoryStudio } from './history-studio'
 
 const visibilityKey = 'railscope-next.layers'
 type Mode = 'detail' | 'operations' | 'analysis' | 'data'
@@ -99,6 +101,8 @@ export function App() {
   const [analysisDock,setAnalysisDock]=useState<HTMLDivElement|null>(null)
   const [simulationPlaying,setSimulationPlaying]=useState(false)
   const [operationsDirty,setOperationsDirty]=useState(false)
+  const [yard,setYard]=useState<YardContext>()
+  const [studio,setStudio]=useState<{lineId?:string}>()
   const [trackViews,setTrackViews]=useState(()=>readTrackViews(localStorage))
   const [settingsOpen,setSettingsOpen]=useState(false)
   const [settingsSection,setSettingsSection]=useState<SettingsSection>('map')
@@ -159,6 +163,8 @@ export function App() {
     current.current = active
     clear()
     setGroup(undefined)
+    setYard(undefined)
+    setStudio(undefined)
     setConflicts([])
     if (active) {
       void api.conflicts(active.snapshot).then(items => {
@@ -245,7 +251,7 @@ export function App() {
     controller.current?.clearSelection()
   }
 
-  async function select(id: string, summary?: Summary) {
+  async function select(id: string, summary?: Summary, locate=false) {
     const pack = current.current
     if (!pack) return
     const generation = ++selection.current
@@ -269,6 +275,10 @@ export function App() {
       if (generation !== selection.current) return
       recordQuery(performance.now() - start)
       setDetails(result)
+      if(locate){
+        controller.current?.selectSummary(result.entity)
+        controller.current?.fit(result.entity.bounds)
+      }
       if(result.entity.has_geometry&&result.entity.site) {
         await displayGeometry(pack,result.entity,generation,false)
       }
@@ -372,12 +382,16 @@ export function App() {
 
   const zoom=view?Math.floor(view.zoom):0
   const precise=!overview && active && (zoom>=15||zoom>active.max_zoom||(active.source_schema>=3&&zoom>=9))
+  const entity=details?.entity
+  const metroLine=entity?.kind==='line'&&['subway','light_rail','tram'].includes(entity.class)
   return <div className="app" data-theme={theme} data-language={language}>
     <header className="top">
       <div className="brand"><div className="brand-icon"><TrainFront size={23} strokeWidth={1.7} /></div><strong>RailScope <span>Next</span></strong></div>
       <nav aria-label={t("工作台")}>
         {modes.map(({id,title,description,icon:Icon})=><button key={id} className={mode===id?'selected':''} aria-current={mode===id?'page':undefined}
           aria-label={t(title)} title={t(description)} onClick={()=>setMode(id)}><Icon size={17}/><span>{t(title)}</span></button>)}
+        <button className="studio-trigger" aria-haspopup="dialog" aria-label={t("建设动画")} title={t("建设动画")}
+          disabled={!active} onClick={()=>setStudio({})}><Clapperboard size={17}/><span>{t("建设动画")}</span></button>
         <button aria-haspopup="dialog" title={t("设置 (Ctrl+,)")} onClick={()=>setSettingsOpen(true)}><SettingsIcon size={17}/>{t("设置")}</button>
       </nav>
       <div className="workspace-tools">
@@ -403,6 +417,14 @@ export function App() {
       onOperations={()=>{closeWelcome();setMode('operations')}}
       onExternal={()=>{closeWelcome();openExternal()}}
       onData={()=>{closeWelcome();openData()}}/>
+    {active&&yard&&<StationLayoutDialog key={`${active.snapshot}:${yard.stationId}`} snapshot={active.snapshot} context={yard}
+      close={()=>setYard(undefined)} locate={id=>{
+        setYard(undefined);setMode('detail')
+        setLayouts(old=>({...old,detail:{...old.detail,hideRight:false}}))
+        void select(id,undefined,true)
+      }}/>}
+    {active&&studio&&<HistoryStudio key={active.snapshot} snapshot={active.snapshot} initialLine={studio.lineId}
+      close={()=>setStudio(undefined)} importData={()=>{setStudio(undefined);openExternal()}}/>}
     <main className="workspace" data-mode={mode} data-left={!layout.hideLeft} data-right={!layout.hideRight}
       style={{gridTemplateColumns:`${layout.hideLeft?'0px':`min(${layout.left}px, 32vw)`} minmax(0, 1fr) ${layout.hideRight?'0px':`min(${layout.right}px, 33vw)`}`,
         gridTemplateRows:`minmax(${layout.focusBottom&&!layout.hideBottom?'115px':'0'},1fr) ${layout.hideBottom?'0px':layout.focusBottom?'min(67vh, 760px)':`min(${layout.bottom}px, 55vh)`}`}}>
@@ -413,7 +435,9 @@ export function App() {
         onLayer={onLayer} onPreset={onPreset} /></div>
       <OperationsWorkbench ref={operations} key={active?.snapshot} snapshot={active?.snapshot} visible={mode==='operations'} corridorsVisible={visibility.corridor}
         selection={details?.entity} map={operationsMap} rightDock={rightDock} bottomDock={bottomDock} openBottom={openBottom}
-        inspectStop={id=>void api.entity(active!.snapshot,id).then(result=>select(id,result.entity)).catch(error=>setDetailError(String(error)))}
+        inspectStop={id=>void select(id,undefined,true)}
+        openYard={(stop,detail)=>setYard({stationId:stop.station_id,name:stop.station_name??undefined,train:detail?.run.train_number,
+          platform:detail?stop.platform_id:undefined,track:detail?stop.station_track_id:undefined,edges:detail?.corridor?.edge_refs.map(edge=>edge.edge_id)})}
         onPlaying={setSimulationPlaying} onDirty={setOperationsDirty} level={level} setLevel={setLevel}/>
       <div className="task-pane" hidden={mode!=='analysis'}>
         <div className="panel-title"><Activity size={17}/><h2>{t("分析与诊断")}</h2></div>
@@ -490,7 +514,7 @@ export function App() {
             <details className="rail-legend"><summary>{t("图例")}</summary><MapLegend views={trackViews}/></details>
           </div></details>
           {active&&mode==='detail'&&<BoundaryExport map={controller.current} pack={active} visibility={visibility} key={active.snapshot}/>}
-          {active&&mode==='detail'&&details?.entity.kind==='line'&&
+          {active&&mode==='detail'&&details?.entity.kind==='line'&&!metroLine&&
             <HistoryPanel key={`${active.snapshot}:${details.entity.id}:${details.workspace.revision}`}
               map={controller.current} snapshot={active.snapshot} lineId={details.entity.id}/>}
         </div>
@@ -506,6 +530,17 @@ export function App() {
       <aside className="inspector" aria-label={t("工作面板")} hidden={layout.hideRight}>
         <div hidden={mode==='data'||mode==='operations'}>
           <div className="panel-title"><FileText size={16} /><h2>{t("对象属性")}</h2>{details && <button className="icon" aria-label={t("清除选中")} onClick={clear}><X size={17} /></button>}</div>
+          {entity&&(entity.site||entity.kind==='line')&&<div className="inspector-links">
+            {entity.site&&<button className="secondary compact" onClick={()=>setYard({stationId:entity.id,name:details?.workspace.value.name||entity.name})}>
+              <TrainTrack size={14}/>{t("站场平面图")}</button>}
+            {entity.kind==='line'&&<button className="secondary compact" onClick={()=>{
+              if(operations.current?.openLine([entity.id,...(details?.map_service_group??[]).map(line=>line.id)])){
+                setMode('operations')
+                setLayouts(old=>({...old,operations:{...old.operations,hideLeft:false}}))
+              }else setDetailError(t("该线路暂无已编排的通道或运行计划。"))
+            }}>{t("打开运行图")}</button>}
+            {metroLine&&<button className="secondary compact" onClick={()=>setStudio({lineId:entity.id})}><Clapperboard size={14}/>{t("建设历史")}</button>}
+          </div>}
           {backStation&&details?.entity.kind==='line'&&<button className="secondary compact" onClick={()=>{void select(backStation.id,backStation);setBackStation(undefined)}}>{t("返回")} {backStation.name}</button>}
           {detailError && <p className="error-text" role="alert">{detailError}</p>}
           {busy ? <div className="blank">{t("正在读取对象…")}</div> : details && active

@@ -46,8 +46,82 @@ const BUILT_IN: &[&str] = &[
     include_str!("line_history/shanghai-line-1.json"),
     include_str!("line_history/shanghai-line-3.json"),
     include_str!("line_history/shanghai-line-5.json"),
+    include_str!("line_history/shanghai-line-7.json"),
     include_str!("line_history/jinghu-high-speed.json"),
 ];
+
+#[derive(Serialize)]
+pub struct HistoryEntry {
+    id: String,
+    name: String,
+    aliases: Vec<String>,
+}
+
+pub fn metro_index(
+    db: &Connection,
+    workspace: &Connection,
+    snapshot: &str,
+) -> Result<Vec<HistoryEntry>> {
+    let mut available = db.prepare(
+        "SELECT e.name FROM entity e JOIN geometry g ON g.entity_id=e.id
+         WHERE e.id=? AND e.kind='line' AND e.class IN ('subway','light_rail','tram')
+         AND g.min_x>=120.6 AND g.min_y>=30.5 AND g.max_x<=122.3 AND g.max_y<=31.9",
+    )?;
+    let mut query = workspace.prepare(
+        "SELECT entity, nullif(json_extract(payload,'$.name'),'') FROM overrides WHERE snapshot=?
+         AND EXISTS (SELECT 1 FROM json_each(payload,'$.profile.sections') phase
+           WHERE json_array_length(phase.value,'$.edge_ids')>0
+             AND (json_extract(phase.value,'$.opened_on') IS NOT NULL
+               OR json_array_length(phase.value,'$.events')>0))
+         ORDER BY entity",
+    )?;
+    let mut overrides = BTreeMap::new();
+    for row in query.query_map([snapshot], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+    })? {
+        let (id, name) = row?;
+        if let Some(original) = available
+            .query_row([&id], |r| r.get::<_, String>(0))
+            .optional()?
+        {
+            overrides.insert(id, name.unwrap_or(original));
+        }
+    }
+    let mut result = Vec::new();
+    for json in BUILT_IN {
+        let seed: Seed = serde_json::from_str(json)?;
+        if !seed.snapshots.iter().any(|id| id == snapshot) {
+            continue;
+        }
+        let mut aliases = Vec::new();
+        for id in seed.line_ids {
+            if available
+                .query_row([&id], |r| r.get::<_, String>(0))
+                .optional()?
+                .is_some()
+            {
+                aliases.push(id);
+            }
+        }
+        let Some(id) = aliases
+            .iter()
+            .find(|id| overrides.contains_key(*id))
+            .or(aliases.first())
+            .cloned()
+        else {
+            continue;
+        };
+        let name = overrides.remove(&id).unwrap_or(seed.title);
+        aliases.retain(|alias| !overrides.contains_key(alias));
+        result.push(HistoryEntry { id, name, aliases });
+    }
+    result.extend(overrides.into_iter().map(|(id, name)| HistoryEntry {
+        aliases: vec![id.clone()],
+        id,
+        name,
+    }));
+    Ok(result)
+}
 
 fn built_in(db: &Connection, snapshot: &str, line_id: &str) -> Result<Option<Seed>> {
     for json in BUILT_IN {
@@ -120,16 +194,23 @@ fn clip_line(geometry: Value, start: f64, end: f64) -> Result<Value> {
 /// Date and lifecycle are attached to stable edges independently of service
 /// timetables. One edge may change state as successive events take effect.
 pub fn read(db: &Connection, snapshot: &str, line_id: &str, value: Override) -> Result<Value> {
-    let name: Option<String> = db
+    let row: Option<(String, Option<String>)> = db
         .query_row(
-            "SELECT name FROM entity WHERE id=? AND kind='line'",
+            "SELECT e.name,json_extract(s.tags,'$.colour') FROM entity e
+             JOIN source_object s ON s.ref=e.source_ref WHERE e.id=? AND e.kind='line'",
             [line_id],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
-    let Some(name) = name else {
+    let Some((name, color)) = row else {
         return Ok(Value::Null);
     };
+    let color = if value.color.is_empty() {
+        color
+    } else {
+        Some(value.color.clone())
+    };
+    let has_name_override = !value.name.is_empty();
     let mut display_name = if value.name.is_empty() {
         name
     } else {
@@ -169,7 +250,9 @@ pub fn read(db: &Connection, snapshot: &str, line_id: &str, value: Override) -> 
         }
     } else if let Some(seed) = built_in(db, snapshot, line_id)? {
         history = seed.history;
-        display_name = seed.title;
+        if !has_name_override {
+            display_name = seed.title;
+        }
     }
     if history.events.is_empty() {
         return Ok(Value::Null);
@@ -194,14 +277,18 @@ pub fn read(db: &Connection, snapshot: &str, line_id: &str, value: Override) -> 
     }
     for event in &mut history.events {
         for partial in &event.partial_edges {
-            let Some(geometry) = catalog::geometry(db, &partial.edge_id)? else {
-                missing.push(partial.edge_id.clone());
-                continue;
-            };
             let key = format!(
                 "{}@{:.8}-{:.8}",
                 partial.edge_id, partial.start, partial.end
             );
+            if edges.contains_key(&key) {
+                event.edge_ids.push(key);
+                continue;
+            }
+            let Some(geometry) = catalog::geometry(db, &partial.edge_id)? else {
+                missing.push(partial.edge_id.clone());
+                continue;
+            };
             let geometry = clip_line(geometry, partial.start, partial.end)?;
             bytes += geometry.to_string().len();
             ensure!(bytes <= 16 * 1024 * 1024, "线路历史几何超过 16 MiB");
@@ -212,7 +299,7 @@ pub fn read(db: &Connection, snapshot: &str, line_id: &str, value: Override) -> 
     missing.sort_unstable();
     missing.dedup();
     Ok(serde_json::json!({
-        "name": display_name,
+        "name": display_name, "color":color,
         "snapshot": snapshot, "source": history.source,
         "events": history.events, "edges": edges, "missing_edges": missing,
     }))
