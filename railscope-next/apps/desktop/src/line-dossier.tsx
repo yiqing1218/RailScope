@@ -16,7 +16,7 @@ export function LineDossier({id,snapshot,title,classification,tint,preview,locat
   useEffect(()=>{
     let active=true
     void research.line(id).then(result=>{if(active)setLine(result)}).catch(()=>{if(active)setLine(null)})
-    if(!id.startsWith('rail:')&&!id.startsWith('urban:')){
+    if(!/^(rail|urban|osmdate):/.test(id)){
       void api.lineHistory(snapshot,id).then(result=>{if(active)setExisting(result)}).catch(()=>{if(active)setExisting(null)})
     }
     return ()=>{active=false}

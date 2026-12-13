@@ -2,7 +2,8 @@ import {useEffect,useState} from 'react'
 import {TrainTrack} from 'lucide-react'
 import {api,type Summary} from './api'
 
-const stations=['上海虹桥','苏州北','北京南','天津西','济南西','徐州东','南京南','杭州东','郑州东','武汉']
+const stations=['上海虹桥','苏州北','北京南','天津西','济南西','徐州东','南京南','杭州东','郑州东','武汉',
+  '宁波','天津','丹东','太仓','重庆北','重庆西','肥东','桐庐东','长沙','太原','滨海西','福田','南京北','西丽']
 
 export function YardPicker({snapshot,local,open}:{snapshot:string;local:boolean;open:(station:Summary)=>void}){
   const [expanded,setExpanded]=useState(false)

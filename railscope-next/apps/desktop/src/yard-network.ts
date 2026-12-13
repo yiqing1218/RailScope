@@ -123,7 +123,40 @@ function moveGraph(tracks:Track[],offsets:Map<string,P>,plan?:ReturnType<typeof 
   return {moved:tracks,factor:0}
 }
 
-export function arrangeTracks(source:Track[],settings:DrawingSettings,body:P,plan?:ReturnType<typeof horizontalPlan>){
+// A chain may only be hidden from its free end up to the first switch.
+// Use original incidence and source lengths, independent of drawing scales.
+export type YardBranch=Track&{meters:number}
+export function terminalBranches(tracks:YardBranch[],body:P,limit:number,protect:Set<string>){
+  const hidden=new Set<string>()
+  if(!limit)return hidden
+  const byNode=new Map<string,YardBranch[]>()
+  for(const edge of tracks)for(const id of [edge.from,edge.to]){
+    if(id)byNode.set(id,[...byNode.get(id)??[],edge])
+  }
+  for(const [start,incident] of byNode){
+    if(incident.length!==1)continue
+    let node=start,total=0
+    const chain=new Set<string>()
+    while(true){
+      const edges=byNode.get(node)??[]
+      if(edges.length>=3){
+        for(const id of chain)hidden.add(id)
+        break
+      }
+      const edge=edges.find(t=>!chain.has(t.id))
+      if(!edge||!['yard','spur','siding','track'].includes(edge.kind)||protect.has(edge.id))break
+      total+=edge.meters
+      if(total>limit||!(edge.points.every(p=>p[0]<body[0])||edge.points.every(p=>p[0]>body[1])))break
+      chain.add(edge.id)
+      const next=node===edge.from?edge.to:edge.from
+      if(!next)break
+      node=next
+    }
+  }
+  return hidden
+}
+
+export function arrangeTracks(source:Track[],settings:DrawingSettings,body:P,plan?:ReturnType<typeof horizontalPlan>,curves=true){
   const model=nodeLayout(source,settings.pins??{},!!settings.learn)
   if(plan)for(const node of plan.mainNodes.keys()){
     const offset=model.offsets.get(node)
@@ -148,9 +181,11 @@ export function arrangeTracks(source:Track[],settings:DrawingSettings,body:P,pla
     const inBody=Math.max(a[0],b[0])>=body[0]&&Math.min(a[0],b[0])<=body[1]
     const straight=inBody&&Math.abs(a[1]-b[1])<.035*distance(a,b)&&p.every(v=>deviation(v,a,b)<9)
     const locked=!!plan?.mainRows.has(track.id)
-    const style=locked?'straight':labels[index]||settings.style||(plan?'angled':straight?'straight':track.kind==='main'?'rounded':'angled')
+    const link=plan&&curves&&!inBody&&track.kind==='connector'&&distance(a,b)>75
+    const style=locked?'straight':labels[index]||settings.style||(link?'rounded':plan?'angled':straight?'straight':track.kind==='main'?'rounded':'angled')
     const candidate=locked||plan&&style==='angled'?p:
       plan&&style==='natural'?plan.natural(track.id,a,b):
+      plan&&style==='rounded'&&link?rounded(simplify(plan.natural(track.id,a,b),Math.max(4,distance(a,b)*.018))):
       plan&&style==='rounded'?rounded(p):routeStroke(p,style)
     const next=plan||labels[index]?candidate:blendPaths(candidate,p,settings.detail??.2)
     const rect=box(next)
@@ -167,15 +202,38 @@ export function arrangeTracks(source:Track[],settings:DrawingSettings,body:P,pla
 }
 
 export function yardNetwork(layout:StationLayout,settings:DrawingSettings,schematic:ReturnType<typeof stationSchematic>,
-  other=false,mixed=false){
-  const tracks=layout.objects.flatMap(object=>object.meters!=null&&object.geometry.type==='LineString'&&
+  other=false,mixed=false,options:{limit?:number;protect?:string[];curves?:boolean;scale?:number;width?:number;height?:number}={}){
+  const protect=new Set(options.protect)
+  const links=new Set<string>()
+  const connector=/联络|疏解|接轨|出入段|走行线/
+  for(const line of Object.values(layout.lines)){
+    if(connector.test(line.name))for(const id of line.edges)links.add(id)
+  }
+  for(const object of layout.objects){
+    if(connector.test(object.name))links.add(object.id)
+    if(settings.strokes?.[object.id]||settings.pins?.[object.from_node??'']||
+      settings.pins?.[object.to_node??'']||object.reference)protect.add(object.id)
+  }
+  const body:P=[schematic.x(schematic.body[0]),schematic.x(schematic.body[1])]
+  const source=layout.objects.flatMap(object=>object.meters!=null&&object.geometry.type==='LineString'&&
     (mixed||object.mode===layout.mode)&&(other||object.status==='operating')?
-    [{id:object.id,from:object.from_node,to:object.to_node,kind:object.kind,
+    [{id:object.id,from:object.from_node,to:object.to_node,kind:String(object.kind),meters:object.meters,
       points:schematic.path(object.geometry.coordinates,object.from_node,object.to_node)}]:[])
     .filter(track=>track.points.length>1)
-  const body:P=[schematic.x(schematic.body[0]),schematic.x(schematic.body[1])]
-  const plan=settings.free_alignment?undefined:horizontalPlan(tracks,body,settings.track_spacing,settings.turnout_angle??45)
-  return {...arrangeTracks(plan?.tracks??tracks,settings,body,plan),plan}
+  for(const track of source){
+    if(links.has(track.id)&&track.kind!=='crossover'&&
+      (track.points.every(p=>p[0]<body[0])||track.points.every(p=>p[0]>body[1])))track.kind='connector'
+  }
+  const pruned=terminalBranches(source,body,options.limit??0,protect)
+  const tracks=source.filter(track=>!pruned.has(track.id))
+  const angle=settings.turnout_angle??45
+  let plan=settings.free_alignment?undefined:horizontalPlan(tracks,body,settings.track_spacing,angle)
+  if(plan&&options.scale&&options.width&&options.height){
+    const vertical=yardVerticalFrame(plan.tracks.map(t=>t.points),options.width/(2*options.scale),options.scale,options.height)
+    const adjusted=Math.atan(Math.tan(angle*Math.PI/180)*options.scale/vertical.scale)*180/Math.PI
+    plan=horizontalPlan(tracks,body,settings.track_spacing,adjusted)
+  }
+  return {...arrangeTracks(plan?.tracks??tracks,settings,body,plan,options.curves),plan,pruned}
 }
 
 export const lineColors=['#225899','#007973','#ad5131','#7b55a2','#ae416a','#296d8e','#647733','#9a6924']
@@ -227,7 +285,7 @@ export function yardPorts(layout:StationLayout,settings:DrawingSettings,figures:
     const points=line.edges.flatMap(edge=>lookup.get(edge)??[])
     const names=new Set(line.edges.map(key=>trackNames.get(key)).filter(Boolean))
     const name=/^[（(]原[)）]/.test(line.name)&&names.size===1?[...names][0]!:line.name
-    if(!line.origin&&!line.destination&&/(桥|隧道)$/.test(name)&&!names.has(name)&&names.size)continue
+    if(!line.origin&&!line.destination&&/(桥|隧道)$/.test(name))continue
     for(const side of ['left','right'] as const){
       const sign=side==='left'?-1:1
       const edge=side==='left'?plot.x:plot.x+plot.width

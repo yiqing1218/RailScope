@@ -40,6 +40,26 @@ export function stationAxis(layout:StationLayout,selected?:LayoutObject) {
       axis=normalizeAxis(Math.atan2(dy,dx)/radians)
     }
   }
+  if(selected)return axis
+  // Average long platform edges as undirected bearings. A nearby
+  // crossover or a curved approach should not rotate the whole yard.
+  let sumX=0,sumY=0,total=0
+  for(const object of candidates){
+    if(object.kind!=='platform'||(object.mode&&object.mode!==layout.mode))continue
+    const shape=object.geometry
+    const rings=shape.type==='Polygon'?[shape.coordinates[0]]:shape.type==='MultiPolygon'?shape.coordinates.map(p=>p[0]):[]
+    for(const ring of rings){
+      const points=ring.map(projection)
+      for(let i=1;i<points.length;i++){
+        const a=points[i-1],b=points[i],dx=b[0]-a[0],dy=b[1]-a[1]
+        const length=Math.hypot(dx,dy)
+        if(length<30||closestDistance(a,b)>340)continue
+        const angle=2*Math.atan2(dy,dx)
+        sumX+=length*Math.cos(angle);sumY+=length*Math.sin(angle);total+=length
+      }
+    }
+  }
+  if(total>120&&Math.hypot(sumX,sumY)>.85*total)return Math.atan2(sumY,sumX)/(2*radians)
   return axis
 }
 

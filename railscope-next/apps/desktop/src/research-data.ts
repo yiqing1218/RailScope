@@ -23,7 +23,7 @@ export type ArchiveEvent={
 }
 export type ArchiveLine={
   id:string;mode:'rail'|'metro';city:string;name:string;class:string;status:string;origin:string;destination:string;
-  operator:string;color:string;events:ArchiveEvent[];
+  operator:string;color:string;events:ArchiveEvent[];context?:Geometry;
   stations?:{seq:number;name:string;section:string;x:number|null;y:number|null;current:boolean}[];
   sections?:{name:string;origin:string;destination:string;status:string}[];
   profile?:{label:string;value:string;date:string;url:string}[];
@@ -81,7 +81,7 @@ export function archiveHistory(lines:ArchiveLine[]):HistoryLine[]{
           verification_status:'automatic_reference',confidence:null},
       }]
     }).sort((a,b)=>a.date.localeCompare(b.date))
-    return {id:line.id,color:archiveColor(line.color),history:{
+    return {id:line.id,context:line.context,color:archiveColor(line.color),history:{
       name:lineTitle(line),snapshot:'移交资料',events,edges,drawing_edges,missing_edges:[],
     }}
   })

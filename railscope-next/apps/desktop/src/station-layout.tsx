@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from '
 import { Crosshair, MapPin, Minus, Plus, Save, SlidersHorizontal, TrainTrack, X } from 'lucide-react'
 import type { Position } from 'geojson'
 import { api, type DrawingSettings, type LayoutKind, type LayoutObject, type StationLayout, type Workspace, type YardStroke } from './api'
+import {platformBox} from './yard-platform'
 import { destination, lineIndex, yardNetwork, yardPorts, yardVerticalFrame } from './yard-network'
 import { t } from './i18n'
 import { statusName } from './catalog'
@@ -93,9 +94,11 @@ export function StationLayoutDialog({snapshot,context,close,locate,onSaved}:{sna
   const [pan,setPan]=useState<[number,number]>([0,0])
   const [selected,setSelected]=useState('')
   const [portLine,setPortLine]=useState('')
+  const [limit,setLimit]=useState(220)
+  const [curves,setCurves]=useState(true)
   const [showPorts,setShowPorts]=useState(true)
   const [error,setError]=useState('')
-  const [visible,setVisible]=useState<Record<Group,boolean>>({tracks:true,platforms:true,areas:true,equipment:true,labels:true,other:false,mixed:false,route:true})
+  const [visible,setVisible]=useState<Record<Group,boolean>>({tracks:true,platforms:true,areas:false,equipment:true,labels:true,other:false,mixed:false,route:true})
   const drag=useRef<YardDrag|null>(null)
   const initialized=useRef(false)
   useEffect(()=>{dialog.current?.showModal()},[])
@@ -120,21 +123,22 @@ export function StationLayoutDialog({snapshot,context,close,locate,onSaved}:{sna
   const title=view==='source'?t("{0} · 站场平面图",name):t("{0} · 站场示意图",name)
   const automaticAxis=useMemo(()=>layout?stationAxis(layout):0,[layout])
   const schematic=useMemo(()=>view==='schematic'&&layout?stationSchematic(layout,drawing,automaticAxis):undefined,[view,layout,drawing,automaticAxis])
-  const network=useMemo(()=>layout&&schematic?yardNetwork(layout,drawing,schematic,visible.other,visible.mixed):undefined,
-    [layout,schematic,drawing,visible.other,visible.mixed])
+  const annotated=!!(schematic&&showPorts&&layout&&Object.keys(layout.lines).length&&visible.tracks)
+  const plot=annotated?insetPlot:fullPlot
+  const baseScale=plot.width/(radius*2)*(view==='schematic' ? .83 : .82)
+  const network=useMemo(()=>layout&&schematic?yardNetwork(layout,drawing,schematic,visible.other,visible.mixed,{
+    limit,curves,scale:baseScale,width:plot.width,height:plot.height,protect:[...context.edges??[],context.track??'',selected],
+  }):undefined,[layout,schematic,drawing,visible.other,visible.mixed,limit,curves,baseScale,plot,context.edges,context.track,selected])
   const plan=network?.plan
   const memberships=useMemo(()=>layout?lineIndex(layout):undefined,[layout])
   const currentLine=layout?.lines[portLine]?portLine:memberships?.index.get(selected)?.[0]??''
   const line=layout?.lines[currentLine]
   const editResult=network?.results.get(selected)
-  const annotated=!!(schematic&&showPorts&&layout&&Object.keys(layout.lines).length&&visible.tracks)
-  const plot=annotated?insetPlot:fullPlot
   const sourceAngle=aligned?automaticAxis:0
   const angle=sourceAngle*Math.PI/180
   const routes=useMemo(()=>new Set(context.edges),[context.edges])
   const active=layout?.objects.find(object=>object.id===selected)
   const handles=new Set([active?.from_node,active?.to_node,...Object.keys(drawing.pins??{})])
-  const baseScale=plot.width/(radius*2)*(view==='schematic' ? .83 : .82)
   const vertical=useMemo(()=>plan?yardVerticalFrame(plan.tracks.map(track=>track.points),plot.width/(2*baseScale),baseScale,plot.height):
     {center:0,scale:baseScale},[plan,plot,baseScale])
   const meterScale=baseScale*zoom, verticalScale=vertical.scale*zoom
@@ -148,16 +152,26 @@ export function StationLayoutDialog({snapshot,context,close,locate,onSaved}:{sna
     const project=(point:Position)=>projectLocal(schematic?schematic.point(point):local(point))
     const projectPath=(points:Position[],from?:string|null,to?:string|null)=>schematic
       ?schematic.path(points,from,to).map(projectLocal):points.map(project)
+    const rails=network?[...network.paths.values()].map(path=>path.map(screen)):[]
     return layout.objects.filter(object=>{
       if(!visible.mixed&&object.mode!=null&&layout.mode!==object.mode&&object.id!==context.platform&&object.id!==context.track)return false
-      if(trackKinds.has(object.kind))return visible.tracks&&(visible.other||object.status==='operating')
+      if(trackKinds.has(object.kind))return !network?.pruned.has(object.id)&&visible.tracks&&(visible.other||object.status==='operating')
       if(areaKinds.has(object.kind))return visible.areas
       if(platformKinds.has(object.kind))return visible.platforms
       if(equipmentKinds.has(object.kind))return visible.equipment&&(!plan||!!(object.node_id&&network?.nodes.has(object.node_id)))
       return true
     }).sort((a,b)=>order.indexOf(a.kind)-order.indexOf(b.kind)).map(object=>{
       const anchor=object.node_id&&network?.nodes.get(object.node_id)
-      return {object,...plotGeometry(object,anchor?()=>screen(anchor.point):project,projectPath,network?.paths.get(object.id)?.map(screen))}
+      const g=object.geometry
+      const rings=schematic&&object.kind==='platform'?
+        (g.type==='Polygon'?[g.coordinates[0]]:g.type==='MultiPolygon'?g.coordinates.map(p=>p[0]):[]):[]
+      const boxes=rings.flatMap(ring=>{
+        const box=ring?.length?platformBox(projectPath(ring),rails,zoom):undefined
+        return box?[box]:[]
+      }).sort((a,b)=>b.width*b.height-a.width*a.height)
+      const figure=plotGeometry(object,anchor?()=>screen(anchor.point):project,projectPath,network?.paths.get(object.id)?.map(screen))
+      if(rings.length){figure.path='';figure.point=boxes[0]?.center}
+      return {object,boxes,...figure}
     })
   },[layout,sourceAngle,schematic,network,meterScale,verticalScale,originX,originY,visible,context.platform,context.track])
   const ports=useMemo(()=>annotated&&layout?yardPorts(layout,drawing,figures,plot,originX,schematic?.axis):[],
@@ -180,6 +194,7 @@ export function StationLayoutDialog({snapshot,context,close,locate,onSaved}:{sna
   const hasTrack=layout?.objects.some(object=>trackKinds.has(object.kind))
   const hasPlatform=layout?.objects.some(object=>object.kind==='platform')
   const diagramLegend:LayoutKind[]=['main','track','siding','yard','platform','building','switch','signal']
+  const legendName=(kind:LayoutKind)=>t(schematic&&kind==='platform'?'站台示意':names[kind])
   const printedKey=diagramLegend.filter(kind=>shownKinds.has(kind))
   function pointer(event:PointerEvent<SVGSVGElement>) {
     const matrix=event.currentTarget.getScreenCTM()
@@ -226,6 +241,13 @@ export function StationLayoutDialog({snapshot,context,close,locate,onSaved}:{sna
         </select></label>}
         {view==='schematic'&&<label><input type="checkbox" checked={!drawing.free_alignment} disabled={saving}
           onChange={event=>change({free_alignment:!event.target.checked})}/>{t("正线水平")}</label>}
+        {view==='schematic'&&<>
+          <label title="仅隐藏站身以外的短尽头支线，保留接通两端的线路及手调对象">剪枝
+            <select aria-label="站场剪枝" value={limit} onChange={e=>setLimit(Number(e.target.value))}>
+              <option value={0}>全部保留</option><option value={220}>短支线 ≤220 m</option><option value={550}>短支线 ≤550 m</option>
+            </select> {network?.pruned.size?'隐藏 '+network.pruned.size+' 段':''}</label>
+          {plan&&<label><input type="checkbox" checked={curves} onChange={e=>setCurves(e.target.checked)}/>圆顺联络线</label>}
+        </>}
         {view==='schematic'&&<button className="secondary compact" aria-expanded={editing} onClick={()=>setEditing(!editing)}>
           <SlidersHorizontal size={14}/>{t("调整图面")}
         </button>}
@@ -310,13 +332,13 @@ export function StationLayoutDialog({snapshot,context,close,locate,onSaved}:{sna
             <rect width={printWidth} height={printHeight} fill="#fff"/>
             <text x="28" y="34" fontWeight="700" fontSize="22">{title}</text>
             <text x="28" y="56" fill="#516879">{[
-              t(plan?"正线水平 · 岔线按接轨关系展开 · 非比例示意":schematic?"非比例示意 · 按物理拓扑连接":"源几何平面 · 自动参考"),
+              t(plan?"正线水平 · 矩形站台为非比例符号 · 岔线按接轨关系展开":schematic?"矩形站台为非比例符号 · 按物理拓扑连接":"源几何平面 · 自动参考"),
               context.train?t("{0} · 车次资料叠加",context.train):'',
             ].filter(Boolean).join(' · ')}</text>
             <defs><clipPath id={clip}><rect x={plot.x} y={plot.y} width={plot.width} height={plot.height}/></clipPath></defs>
             <rect x={plot.x} y={plot.y} width={plot.width} height={plot.height} fill="#f5f8fa" stroke="#d6e2eb"/>
             <g clipPath={`url(#${clip})`}>
-              {figures.map(({object,area,path,point})=>{
+              {figures.map(({object,area,path,point,boxes})=>{
                 const platform=object.kind==='platform'
                 const isAssignment=object.id===context.track||object.id===context.platform
                 const isSelected=object.id===selected
@@ -347,16 +369,20 @@ export function StationLayoutDialog({snapshot,context,close,locate,onSaved}:{sna
                 return <g key={object.id} data-layout-id={object.id} className="yard-object"
                   onClick={()=>choose(object.id)}>
                   <title>{[t(names[object.kind]),object.reference||object.name,object.source_ref].filter(Boolean).join(' · ')}</title>
+                  {plan&&path&&trackKinds.has(object.kind)&&<path d={path} fill="none" stroke="#f6f9fb" strokeWidth={strokeWidth+2} pointerEvents="none"/>}
                   {path&&routed&&<path d={path} fill="none" stroke="#54c9af" strokeWidth={7} opacity=".65"/>}
                   {path&&<path d={path} fill={area?color:'none'} fillRule="evenodd" fillOpacity={area?(isSelected||isAssignment ? .32 : .14):undefined}
                     stroke={color} strokeWidth={strokeWidth}
                     strokeDasharray={object.status!=='operating'&&trackKinds.has(object.kind)?'7 5':
                       ['boundary','railway_land','platform_source'].includes(object.kind)?'4 4':undefined}/>}
                   {path&&!area&&<path data-interactive d={path} fill="none" stroke="transparent" strokeWidth="9"/>}
-                  {!path&&point&&<g transform={`translate(${point.join(' ')}) scale(${schematic&&equipmentKinds.has(object.kind)&&!isSelected?.62:1})`} stroke={color} strokeWidth={strokeWidth} fill="#fff">
+                  {boxes.map(({x,y,width,height},i)=><rect key={i} data-platform="schematic" x={x} y={y}
+                    width={width} height={height} stroke={color} strokeWidth={isSelected?2:1.2}
+                    fill={color} fillOpacity={isSelected||isAssignment?.3:.12}/>)}
+                  {!path&&!boxes.length&&point&&<g transform={`translate(${point.join(' ')}) scale(${schematic&&equipmentKinds.has(object.kind)&&!isSelected?.62:1})`} stroke={color} strokeWidth={strokeWidth} fill="#fff">
                     {object.kind==='switch'?<path d="M0 -4L4 0 0 4 -4 0Z"/>:
                       object.kind==='signal'?<rect x="-3" y="-3" width="6" height="6"/>:
-                      object.kind==='buffer_stop'?<path d="M-4 -3H4 M0 -3V4"/>:<circle r={object.kind==='station'?5:3}/>}
+                      object.kind==='buffer_stop'?<path d="M-4 -3H4 M0 -3V4"/>:<circle r={object.kind==='station'?(plan?1.6:5):3}/>}
                   </g>}
                   {!!label&&visible.labels&&point&&<text x={point[0]+(platform?0:6)} y={point[1]+(platform?3:-5)}
                     fontSize={platform?9:12} textAnchor={platform?'middle':'start'} paintOrder="stroke" stroke="#fff" strokeWidth={platform?1.5:3}>{label.slice(0,24)}</text>}
@@ -435,7 +461,7 @@ export function StationLayoutDialog({snapshot,context,close,locate,onSaved}:{sna
             </g>}
             {printedKey.map((kind,index)=><g key={kind} transform={`translate(${28+index*138} 607)`}>
               <line x1="0" x2="15" stroke={palette[kind]} strokeWidth="3"/>
-              <text x="21" y="4" fontSize="11">{t(names[kind])}</text>
+              <text x="21" y="4" fontSize="11">{legendName(kind)}</text>
             </g>)}
             <text x="28" y="629" fill="#516879" fontSize="11">{caption}</text>
           </svg></div>
@@ -447,10 +473,10 @@ export function StationLayoutDialog({snapshot,context,close,locate,onSaved}:{sna
             </div>}
             <strong>{t("图例")}</strong>
             <div className="yard-key">{order.filter(kind=>shownKinds.has(kind)).map(kind=><span key={kind}>
-              <i style={{background:palette[kind]}}/>{t(names[kind])}</span>)}</div>
+              <i style={{background:palette[kind]}}/>{legendName(kind)}</span>)}</div>
             <label>{t("图上对象")}<select value={selected} onChange={event=>choose(event.target.value)}>
               <option value="">{t("点选图上对象")}</option>
-              {figures.map(({object})=><option key={object.id} value={object.id}>{t(names[object.kind])} · {object.reference||object.name||object.id}</option>)}
+              {figures.map(({object})=><option key={object.id} value={object.id}>{legendName(object.kind)} · {object.reference||object.name||object.id}</option>)}
             </select></label>
             {schematic&&editing&&<div className="yard-editor">
               {plan?.mainRows.has(selected)&&<small>{t("正线固定水平，可沿轴移动节点。")}</small>}

@@ -65,7 +65,7 @@ export function historyGroups(atlas:MetroAtlas|undefined,records:HistoryLine[],s
     }
     const matched=[...votes].sort((a,b)=>b[1]-a[1])[0]?.[0]
     const value=group(matched??projectName(line.history.name,shanghai))
-    value.color=color(line.history.color)??value.color
+    value.color=color(line.history.color)??color(line.color)??value.color
     value.lines.push({...line,color:value.color})
   }
   for(const name of names)group(name)
@@ -91,7 +91,10 @@ export function snapshotFeatures(groups:HistoryGroup[],status:string):FeatureCol
       }
       continue
     }
-    for(const {history} of group.lines){
+    for(const {history,context} of group.lines){
+      if(context&&(status==='all'||status==='operating'))features.push({
+        type:'Feature',geometry:context,properties:properties(group,'operating'),
+      })
       const current=new Map<string,string>()
       for(const event of [...history.events].sort((a,b)=>a.date.localeCompare(b.date))){
         for(const id of event.edge_ids)current.set(id,lifecycle(event))
@@ -117,6 +120,10 @@ function coordinates(origin:DrawingPoint){
 }
 
 export function historyMapStage(lines:HistoryLine[],stage:string,origin:DrawingPoint){
+  return prepareHistoryMap(lines,origin)(stage)
+}
+
+export function prepareHistoryMap(lines:HistoryLine[],origin:DrawingPoint){
   const {project,unproject}=coordinates(origin)
   const layers:MotionLayer[]=lines.map(line=>{
     const edges:MotionLayer['edges']=new Map()
@@ -127,27 +134,29 @@ export function historyMapStage(lines:HistoryLine[],stage:string,origin:DrawingP
     }
     return {history:line.history,edges,color:line.color??historyPalette[0],stations:[]}
   })
-  const motion=planHistoryMotion(layers,stage,{construction:true,operating:true,planned:true,disused:true,unknown:true},'connection')
-  return (frame:PlaybackFrame)=>{
-    const features:FeatureCollection['features']=[]
-    motion.states.forEach(({now,before},index)=>{
-      for(const [id,event] of now){
-        let geometry:Geometry|undefined=layers[index].history.edges[id]
-        const trace=motion.drawn(index,id,frame.growth)
-        if(trace&&trace.offset<trace.path.length){
-          const remaining=before.get(id)
-          if(remaining&&geometry)features.push({type:'Feature',geometry,properties:{status:lifecycle(remaining)}})
-          if(trace.offset<=0)continue
-          const {point,index}=pointAlong(trace.path,trace.offset)
-          geometry={type:'LineString',coordinates:[...trace.path.points.slice(0,index),point].map(unproject)}
+  return (stage:string)=>{
+    const motion=planHistoryMotion(layers,stage,{construction:true,operating:true,planned:true,disused:true,unknown:true},'connection')
+    return (frame:PlaybackFrame)=>{
+      const features:FeatureCollection['features']=[]
+      motion.states.forEach(({now,before},index)=>{
+        for(const [id,event] of now){
+          let geometry:Geometry|undefined=layers[index].history.edges[id]
+          const trace=motion.drawn(index,id,frame.growth)
+          if(trace&&trace.offset<trace.path.length){
+            const remaining=before.get(id)
+            if(remaining&&geometry)features.push({type:'Feature',geometry,properties:{status:lifecycle(remaining)}})
+            if(trace.offset<=0)continue
+            const {point,index}=pointAlong(trace.path,trace.offset)
+            geometry={type:'LineString',coordinates:[...trace.path.points.slice(0,index),point].map(unproject)}
+          }
+          if(geometry)features.push({type:'Feature',geometry,properties:{status:lifecycle(event),
+            color:event.status==='operating'?layers[index].color:undefined}})
         }
-        if(geometry)features.push({type:'Feature',geometry,properties:{status:lifecycle(event),
-          color:event.status==='operating'?layers[index].color:undefined}})
-      }
-    })
-    const drawn=motion.sample(Math.min(.999999,frame.growth))
-    if(drawn&&frame.growth>0&&frame.growth<1)features.push({type:'Feature',
-      geometry:{type:'Point',coordinates:unproject(drawn.point)},properties:{status:'head',color:drawn.color}})
-    return {features:{type:'FeatureCollection',features} as FeatureCollection,center:drawn?unproject(drawn.camera):undefined}
+      })
+      const drawn=motion.sample(Math.min(.999999,frame.growth))
+      if(drawn&&frame.growth>0&&frame.growth<1)features.push({type:'Feature',
+        geometry:{type:'Point',coordinates:unproject(drawn.point)},properties:{status:'head',color:drawn.color}})
+      return {features:{type:'FeatureCollection',features} as FeatureCollection,center:drawn?unproject(drawn.camera):undefined}
+    }
   }
 }

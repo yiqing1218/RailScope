@@ -17,6 +17,7 @@ export function HistoryStudio({snapshot,initialLine,exported,close,importData}:{
   const recorder=useRef<AbortController|null>(null)
   const current=useRef(0)
   const loaded=useRef<Stored>(new Map())
+  const [search,setSearch]=useState('')
   const [entries,setEntries]=useState<HistoryEntry[]>()
   const [page,setPage]=useState<'history'|'construction'|'operating'>('history')
   const [atlas,setAtlas]=useState<MetroAtlas|null|undefined>(()=>exported?exported.atlas??null:undefined)
@@ -34,18 +35,18 @@ export function HistoryStudio({snapshot,initialLine,exported,close,importData}:{
   const [playing,setPlaying]=useState(false)
   const [exporting,setExporting]=useState(false)
   const [message,setMessage]=useState('')
-  const [from,setFrom]=useState('')
-  const [to,setTo]=useState('')
-  const [seconds,setSeconds]=useState(40)
+  const [from,setFrom]=useState(exported?.from??'')
+  const [to,setTo]=useState(exported?.to??'')
+  const [seconds,setSeconds]=useState(exported?.seconds??40)
   const [timing,setTiming]=useState<Timing>('phases')
   const [size,setSize]=useState<'landscape'|'portrait'>('landscape')
   const [quality,setQuality]=useState(720)
   const formats=useMemo(()=>videoFormats(),[])
   const [format,setFormat]=useState(formats[0]?.type??'')
   const [options,setOptions]=useState<PictureOptions>(()=>({
-    title:exported?.title??t('上海地铁建设史'),base:'city',dark:false,showLabels:true,showDate:true,showCredits:true,showLegend:true,
+    title:exported?.title??t('上海地铁建设史'),base:exported&&!exported.atlas?'grid':'city',dark:false,showLabels:true,showDate:true,showCredits:true,showLegend:true,
     showFuture:false,highlight:true,count:'open',visible:{operating:true,construction:true,planned:true,disused:false,unknown:false},
-    reveal:'grow',followCamera:true,showStations:true,direction:'connection',
+    reveal:'grow',followCamera:exported?.follow??true,showStations:true,direction:'connection',
   }))
   const ids=selection??[]
   const allLines=useMemo<HistoryLine[]>(()=>entries?.flatMap(({id},index)=>{
@@ -56,6 +57,17 @@ export function HistoryStudio({snapshot,initialLine,exported,close,importData}:{
   const allDates=useMemo(()=>lines.flatMap(line=>line.history.events.map(event=>event.date)).sort(),[lines])
   const start=from||allDates[0]||''
   const end=to||allDates.at(-1)||''
+  const byDate=useMemo(()=>{
+    const index=new Map<string,{line:HistoryLine;event:LineHistory['events'][number]}[]>()
+    for(const line of lines)for(const event of line.history.events){
+      const list=index.get(event.date)??[]
+      list.push({line,event})
+      index.set(event.date,list)
+    }
+    return index
+  },[lines])
+  const display=(day:string)=>byDate.get(day)?.map(({event})=>
+    (event as {display_date?:string}).display_date??day).sort((a,b)=>b.length-a.length)[0]??day
   const timeline=useMemo(()=>historyTimeline(lines,start,end),[lines,start,end])
   const playback=useMemo(()=>historyPlayback(timeline,timing),[timeline,timing])
   const {date,stage}=playback.frame(progress)
@@ -138,7 +150,7 @@ export function HistoryStudio({snapshot,initialLine,exported,close,importData}:{
       return
     }
     setPlaying(false)
-    seek(0)
+    seek(timeline.length?playback.seek(timeline[0],true):0)
   },[timeline,playback,page])
   useEffect(()=>{
     const element=canvas.current
@@ -216,11 +228,11 @@ export function HistoryStudio({snapshot,initialLine,exported,close,importData}:{
           <div className="figure-toolbar">
             <button className="primary" disabled={!ready||exporting} onClick={()=>{
               if(playing){setPlaying(false);return}
-              if(progress>=1)seek(0)
+              if(progress>=1||stage===timeline[0]&&playback.frame(progress).growth>=.999)seek(0)
               setPlaying(true)
             }}>{playing?<Pause size={14}/>:<Play size={14}/>} {t(playing?'暂停':'播放')}</button>
             <button className="icon framed" disabled={!ready||exporting} aria-label={t("回到开头")} onClick={()=>{setPlaying(false);seek(0)}}><RotateCcw size={15}/></button>
-            <strong className="studio-date">{date||'—'}</strong>
+            <strong className="studio-date">{display(date)||'—'}</strong>
             {options.count!=='none'&&ready&&<small>{t(options.count==='open'?'已开通分期':'可见分期')} · {t("{0} 条线路 · {1} 个分期",scene.networks,scene.sections)}</small>}
             <button className="secondary compact" disabled={!ready||exporting} onClick={()=>void still()}>{t("渲染当前帧 4K")}</button>
           </div>
@@ -229,16 +241,16 @@ export function HistoryStudio({snapshot,initialLine,exported,close,importData}:{
             onChange={event=>{setPlaying(false);seek(Number(event.target.value)/1000)}}/>
           <div className="studio-range"><span>{start}</span><span>{end}</span></div>
           <div className="phase-strip">{timeline.map(day=>{
-            const changes=lines.flatMap(line=>line.history.events.filter(event=>event.date===day).map(event=>({line,event})))
+            const changes=byDate.get(day)??[]
             if(!changes.length)return null
             return <button key={day} aria-pressed={stage===day} disabled={exporting} onClick={()=>{
               setPlaying(false);seek(playback.seek(day))
-            }}><time>{day}</time>{changes.map(({line,event},i)=><span key={i} style={{borderColor:line.color}}>{event.name}</span>)}</button>
+            }}><time>{display(day)}</time>{changes.map(({line,event},i)=><span key={i} style={{borderColor:line.color}}>{event.name}</span>)}</button>
           })}</div>
           {timeline.length>0&&<label className="studio-events">{t("跳到阶段")} <select disabled={exporting} value={stage}
             onChange={event=>{setPlaying(false);seek(playback.seek(event.target.value))}}>
-            <option value="" disabled>{t("选择日期")}</option>{timeline.map(day=><option key={day} value={day}>{day} · {
-              lines.flatMap(line=>line.history.events.filter(event=>event.date===day).map(event=>event.name)).join(' / ').slice(0,110)||t("日期边界")
+            <option value="" disabled>{t("选择日期")}</option>{timeline.map(day=><option key={day} value={day}>{display(day)} · {
+              byDate.get(day)?.map(({event})=>event.name).join(' / ').slice(0,110)||t("日期边界")
             }</option>)}
           </select></label>}
           {!!scene.changes.length&&<ul className="studio-sources">{scene.changes.map(({id,line,event,source})=><li key={id}>
@@ -260,11 +272,13 @@ export function HistoryStudio({snapshot,initialLine,exported,close,importData}:{
       </div>
       <div className="studio-controls">
         <fieldset disabled={exporting}><legend>{t("线路与日期")}</legend>
-          <div className="studio-lines">{entries?.map(({id,name},index)=><label key={id}>
+          {(entries?.length??0)>10&&<input aria-label="筛选导出线路" placeholder="查找城市或线路" value={search} onChange={e=>setSearch(e.target.value)}/>}
+          <div className="studio-lines">{entries?.map(({id,name},index)=>name.includes(search.trim())&&<label key={id}>
             <input type="checkbox" checked={ids.includes(id)} onChange={event=>setSelection(list=>event.target.checked?[...(list??[]),id]:(list??[]).filter(item=>item!==id))}/>
             <i style={{background:historyColor(cache.get(id)?.history.color,index)}}/>{name}
           </label>)}</div>
           {!!entries?.length&&<div className="ops-actions">
+            {search.trim()&&<button className="secondary compact" onClick={()=>setSelection(entries.filter(e=>e.name.includes(search.trim())).map(e=>e.id))}>仅选匹配</button>}
             <button className="secondary compact" onClick={()=>setSelection(entries.map(entry=>entry.id))}>{t("全选")}</button>
             <button className="secondary compact" onClick={()=>setSelection([])}>{t("清空")}</button>
           </div>}
@@ -323,7 +337,7 @@ export function HistoryStudio({snapshot,initialLine,exported,close,importData}:{
             <label>{t("播放节奏")}<select value={timing} onChange={event=>{setPlaying(false);setTiming(event.target.value as Timing);seek(0)}}>
               <option value="phases">{t("各阶段等时")}</option><option value="calendar">{t("按日期间隔")}</option></select></label>
             <label>{t("总时长")}<select value={seconds} onChange={event=>setSeconds(Number(event.target.value))}>
-              {[6,12,20,40,60,120].map(sec=><option key={sec} value={sec}>{sec} s</option>)}</select></label>
+              {[6,12,20,40,60,90,120,180,300].map(sec=><option key={sec} value={sec}>{sec} s</option>)}</select></label>
             <label>{t("画幅")}<select value={size} onChange={event=>setSize(event.target.value as typeof size)}>
               <option value="landscape">{t("横屏 16:9")}</option><option value="portrait">{t("竖屏 9:16")}</option></select></label>
             <label>{t("分辨率")}<select value={quality} onChange={event=>setQuality(Number(event.target.value))}>

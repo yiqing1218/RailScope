@@ -285,10 +285,12 @@ export function picture(canvas:HTMLCanvasElement,lines:HistoryLine[],boundary:Bo
       ctx.fillText(options.title,pad,64*unit,width-2*pad)
     }
     ctx.font=`600 ${22*unit}px "Microsoft YaHei UI",system-ui,sans-serif`
-    const header=[options.showDate?frame.date:'',options.count==='none'?'':t(options.count==='open'?'已开通分期':'可见分期')+'  '+t("{0} 条线路 · {1} 个分期",scene.networks,scene.sections)]
+    const shownDate=frame.date===frame.stage?scene.changes.map(({event})=>
+      (event as {display_date?:string}).display_date??event.date).sort((a,b)=>b.length-a.length)[0]:undefined
+    const header=[options.showDate?shownDate??frame.date:'',options.count==='none'?'':t(options.count==='open'?'已开通分期':'可见分期')+'  '+t("{0} 条线路 · {1} 个分期",scene.networks,scene.sections)]
       .filter(Boolean).join('   /   ')
     if(header)ctx.fillText(header,pad,(options.title?102:70)*unit,width-2*pad)
-    const changed=scene.changes.filter(({event})=>options.visible[lifecycle(event)]).map(({event})=>event.name).join(' / ')
+    const changed=scene.changes.filter(({event})=>options.visible[lifecycle(event)]).slice(0,3).map(({event,line})=>line+' · '+event.name).join(' / ')
     if(changed&&options.showLabels){
       ctx.font=`500 ${13*unit}px "Microsoft YaHei UI",system-ui,sans-serif`
       ctx.fillStyle=colors.subtle;ctx.fillText(changed,pad,top-10*unit,width-2*pad)

@@ -332,6 +332,9 @@ def main():
         report={'timetable':dict(schedule.report),'history':history.summary(),'seconds':round(time.monotonic()-start,2)}
         coverage(out,report)
         out.execute("INSERT INTO meta VALUES(?,?)",('report',text_json(report)))
+        if not options.sample and manifest["snapshot"].startswith("china-osm-"):
+            from expand_history import expand
+            report = expand(out,canonical,manifest)
         if out.execute("PRAGMA foreign_key_check").fetchone() or out.execute("PRAGMA quick_check").fetchone()!=('ok',):
             raise ValueError('Compiled database failed its integrity checks')
         out.commit()

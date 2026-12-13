@@ -2,12 +2,12 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import {Clapperboard,Crosshair,Pause,Play,X} from 'lucide-react'
 import {api,type Bounds,type MetroAtlas,type UrbanNetwork} from './api'
 import {historyPlayback,type HistoryLine} from './history-model'
-import {historyGroups,historyMapStage,snapshotFeatures} from './map-history-model'
+import {historyGroups,prepareHistoryMap,snapshotFeatures} from './map-history-model'
 import {openingSource,projectSource,shanghaiConstructionDates,shanghaiOpenings,shanghaiProjects} from './shanghai-milestones'
 import type {MapController} from './map'
 import {archiveHistory,externalUrl,research,type ArchiveLine} from './research-data'
 
-export type HistoryExport={lines:HistoryLine[];atlas?:MetroAtlas;title:string;bounds?:Bounds}
+export type HistoryExport={lines:HistoryLine[];atlas?:MetroAtlas;title:string;bounds?:Bounds;from?:string;to?:string;seconds?:number;follow?:boolean}
 export type HistoryRequest={lineId?:string;lineName?:string;lineBounds?:Bounds;archiveId?:string;archiveCity?:string;milestone?:string}
 type Props={snapshot:string;national:boolean;map:MapController|undefined;initial:HistoryRequest;
   close:()=>void;exportVideo:(value:HistoryExport)=>void;importData:()=>void;openLine?:(id:string)=>void}
@@ -52,7 +52,11 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,initial,close
   const [progress,setProgress]=useState(0)
   const [playing,setPlaying]=useState(false)
   const [follow,setFollow]=useState(false)
-  const [speed,setSpeed]=useState(40)
+  const [speed,setSpeed]=useState(wholeCountry?180:40)
+  const [notes,setNotes]=useState(false)
+  const [limit,setLimit]=useState(60)
+  const [archivePending,setArchivePending]=useState(true)
+  const fitted=useRef('')
   const [fromYear,setFromYear]=useState('')
   const [toYear,setToYear]=useState('')
   const progressRef=useRef(0)
@@ -107,9 +111,11 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,initial,close
     setImported([])
     const city=shanghai?'上海':scope.startsWith('资料 · ')?scope.slice(5):
       archiveCities.find(name=>scope.startsWith(name))
+    setArchivePending(scope===national||!!city)
     if(scope!==national&&!city)return
     void research.history(city).then(value=>{if(active)setImported(value)})
       .catch(cause=>{if(active)setActivity(String(cause))})
+      .finally(()=>{if(active)setArchivePending(false)})
     return ()=>{active=false}
   },[scope,shanghai,archiveCities])
   const researchLines=useMemo(()=>{
@@ -136,7 +142,15 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,initial,close
     line||(useSuggestion?suggested:'')
   const selected=useMemo(()=>active?groups.filter(group=>group.name===active):groups,[active,groups])
   const dated=useMemo(()=>selected.flatMap(group=>group.lines),[selected])
-  const archiveSelected=active?dated.find(item=>item.id.startsWith('rail:')||item.id.startsWith('urban:'))?.id:undefined
+  const busy=pending||archivePending
+  const catalog=useMemo(()=>groups.map(group=>{
+    const phases=group.lines.flatMap(line=>line.history.events).filter(e=>e.edge_ids.length)
+    const dates=phases.map(e=>(e as {display_date?:string}).display_date??e.date).sort()
+    return {name:group.name,hasContext:!!group.tracks.length||group.lines.some(l=>l.context),color:group.color,count:dates.length,first:dates[0],last:dates.at(-1)}
+  }).sort((a,b)=>Number(!!b.count)-Number(!!a.count)),[groups])
+  const filtered=useMemo(()=>catalog.filter(g=>g.name.toLowerCase().includes(search.trim().toLowerCase())),[catalog,search])
+  const ready=useMemo(()=>catalog.filter(g=>g.count).length,[catalog])
+  const archiveSelected=active?dated.find(item=>/^(rail|urban|osmdate):/.test(item.id))?.id:undefined
   const milestones=useMemo(()=>shanghai?selected.flatMap(group=>{
     const dates=shanghaiOpenings[group.name]??[]
     return [...dates.flatMap((date,i)=>date?[{date,line:group.name,label:i?'公开记录 · 线路延伸':'公开记录 · 首段开通',reference:openingSource}]:[]),
@@ -144,32 +158,39 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,initial,close
   }):[],[selected,shanghai])
   const events=useMemo(()=>{
     const listed=dated.flatMap(({history})=>history.events.map(event=>({date:event.date,line:history.name,
-      label:event.name,reference:(event.source??history.source)?.reference,
+      mapped:event.edge_ids.length>0,label:event.name,reference:(event.source??history.source)?.reference,
       raw:(event as {display_date?:string}).display_date??event.date})))
-    return [...listed,...milestones.map(item=>({...item,raw:item.date}))]
+    return [...listed,...milestones.map(item=>({...item,raw:item.date,mapped:false}))]
       .sort((a,b)=>a.date.localeCompare(b.date))
   },[dated,milestones])
-  const timeline=useMemo(()=>[...new Set(events.map(item=>item.date).filter(date=>{
+  const animated=useMemo(()=>events.filter(e=>e.mapped),[events])
+  const stages=notes||!animated.length?events:animated
+  const timeline=useMemo(()=>[...new Set(stages.map(item=>item.date).filter(date=>{
     const year=Number(date.slice(0,4))
     return (!fromYear||year>=Number(fromYear))&&(!toYear||year<=Number(toYear))
-  }))],[events,fromYear,toYear])
+  }))],[stages,fromYear,toYear])
   const playback=useMemo(()=>historyPlayback(timeline,'phases'),[timeline])
   const frame=playback.frame(progress)
   const origin: [number,number]=bounds?[(bounds[0]+bounds[2])/2,(bounds[1]+bounds[3])/2]:[110,33]
-  const draw=useMemo(()=>historyMapStage(dated,frame.stage,origin),[dated,frame.stage,origin[0],origin[1]])
-  const statusFeatures=useMemo(()=>snapshotFeatures(selected,view==='planned'?'planned':view),[selected,view])
-  const rows=events.filter(item=>item.date===frame.stage)
+  const prepare=useMemo(()=>prepareHistoryMap(dated,origin),[dated,origin[0],origin[1]])
+  const draw=useMemo(()=>prepare(frame.stage),[prepare,frame.stage])
+  const contextOnly=!!active&&!animated.length&&!!selected.some(g=>g.tracks.length||g.lines.some(l=>l.context))
+  const statusFeatures=useMemo(()=>snapshotFeatures(selected,view==='history'?'all':view),[selected,view])
+  const rows=stages.filter(item=>item.date===frame.stage)
   const dateLabels=useMemo(()=>{
     const labels=new Map<string,string>()
-    for(const event of events)if(!labels.has(event.date)||event.raw===event.date)labels.set(event.date,event.raw)
+    for(const event of stages)if(!labels.has(event.date)||event.raw===event.date)labels.set(event.date,event.raw)
     return labels
-  },[events])
+  },[stages])
+  const dateOptions=useMemo(()=>timeline.map(date=><option key={date} value={date}>{dateLabels.get(date)??date}</option>),[timeline,dateLabels])
+  const position=timeline.indexOf(frame.stage)
+  function stepTo(index:number){setPlaying(false);seek(playback.seek(timeline[index],true))}
   const preview=selected.flatMap(group=>shanghai?(shanghaiProjects[group.name]??[]):[])
   const hasTracks=statusFeatures.features.length>0
 
   function seek(value:number){progressRef.current=value;setProgress(value)}
   useEffect(()=>{
-    setPlaying(false);seek(0);moved.current=false
+    setPlaying(false);seek(timeline.length?playback.seek(timeline[0],true):0);moved.current=false
     const requested=events.find(item=>item.raw===pendingDate.current)
     if(requested){seek(playback.seek(requested.date,true));pendingDate.current=undefined}
   },[playback,view,events])
@@ -189,14 +210,14 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,initial,close
   useEffect(()=>{
     if(!map)return
     if(view!=='history'){
-      const nationalLayers=!bounds&&!active
+      const nationalLayers=!bounds&&!active&&networkType==='all'
       map.setHistory(nationalLayers?null:statusFeatures)
       map.setNetworkStatus(nationalLayers?(view as 'all'|'operating'|'construction'|'planned'):undefined)
       return
     }
     map.setNetworkStatus()
     const {features,center}=draw(frame)
-    map.setHistory(bounds||features.features.length?features:null)
+    map.setHistory(contextOnly?statusFeatures:features)
     if(!follow||!center)return
     const old=map.map.getCenter()
     if(!playing||!moved.current){
@@ -205,7 +226,7 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,initial,close
     }else{
       map.map.jumpTo({center:[old.lng+(center[0]-old.lng)*.26,old.lat+(center[1]-old.lat)*.26]})
     }
-  },[map,view,statusFeatures,draw,frame.stage,frame.growth,bounds,follow,playing,active])
+  },[map,view,contextOnly,statusFeatures,draw,frame.stage,frame.growth,bounds,follow,playing,active])
 
   function locate(groupsToFit=selected){
     if(!map)return
@@ -218,15 +239,22 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,initial,close
     }
     for(const group of groupsToFit){
       group.tracks.forEach(track=>points(track.geometry))
-      group.lines.forEach(item=>Object.values(item.history.edges).forEach(points))
+      group.lines.forEach(item=>{if(item.context)points(item.context);Object.values(item.history.edges).forEach(points)})
     }
     if(Number.isFinite(fit[0]))map.fit(fit,15)
     else if(bounds)map.fit(bounds,12)
   }
+  useEffect(()=>{
+    if(busy||!map||scope===area)return
+    const key=[scope,active,networkType].join('|')
+    if(key===fitted.current)return
+    fitted.current=key
+    locate()
+  },[map,busy,active,scope,networkType,selected])
   function chooseLine(name:string){
     setLine(name)
     const options=groups.find(group=>group.name===name)?.lines
-    setLineKey(options?.find(item=>item.id.startsWith('rail:')||item.id.startsWith('urban:'))?.id??options?.[0]?.id??'')
+    setLineKey(options?.find(item=>/^(rail|urban|osmdate):/.test(item.id))?.id??options?.[0]?.id??'')
     setUseSuggestion(false)
   }
   function chooseScope(name:string){
@@ -237,19 +265,20 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,initial,close
       setActivity('请先把主图放大到一个城市，再读取当前范围。')
       return
     }
-    setScope(name);setBounds(target);chooseLine('');setSearch('');setFollow(false);setView(name===national||name===local||city?'history':'all')
+    setLimit(60);setScope(name);setBounds(target);chooseLine('');setSearch('');setFollow(false);setView(name===national||name===local||city?'history':'all')
     setFromYear('');setToYear('')
-    if(target&&name!==area)map?.fit(target,13)
+
   }
 
   return <section className="network-history" aria-label="主图时间轴">
-    <header><span className="atlas-panel-icon"><Clapperboard size={18}/></span><strong>轨道交通演变</strong>
+    <div className="history-library atlas-card">
+    <header><span className="atlas-panel-icon"><Clapperboard size={18}/></span><strong>路网演变</strong>
       <button className="icon framed" aria-label="关闭主图时间轴" onClick={close}><X size={15}/></button></header>
     <div className="network-history-filters">
       <select aria-label="路网范围" value={scope} onChange={event=>chooseScope(event.target.value)}>
         {wholeCountry&&<option>{national}</option>}<option>{local}</option><option>{area}</option>
         {systems.filter(item=>item.name!=='上海地铁').map(item=><option key={item.name} value={item.name}>{item.name}</option>)}
-        <optgroup label="移交建设资料">{archiveCities.filter(city=>city!=='上海').map(city=>
+        <optgroup label="城市建设史">{archiveCities.filter(city=>city!=='上海').map(city=>
           <option value={'资料 · '+city} key={city}>{city}</option>)}</optgroup>
       </select>
       <button className="secondary compact" disabled={pending} onClick={()=>locate()}><Crosshair size={13}/>定位</button>
@@ -260,43 +289,72 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,initial,close
       </select>
     </div>
     <div className="network-history-filters">
-      <input aria-label="筛选线路" placeholder="筛选线路" value={search} onChange={event=>setSearch(event.target.value)}/>
+      <input aria-label="筛选线路" placeholder="筛选线路" value={search} onChange={event=>{setSearch(event.target.value);setLimit(60)}}/>
       <select aria-label="历史线路" value={active??''} onChange={event=>chooseLine(event.target.value)}>
         <option value="">全部线路 · {groups.length}</option>
-        {groups.filter(group=>group.name.includes(search.trim())||group.name===active).map(group=>
+        {filtered.slice(0,limit).concat(active&&!filtered.slice(0,limit).some(g=>g.name===active)?catalog.filter(g=>g.name===active):[]).map(group=>
           <option key={group.name}>{group.name}</option>)}
       </select>
       <select aria-label="历史制式" value={networkType} onChange={event=>{
         setNetworkType(event.target.value as typeof networkType);chooseLine('')
       }}><option value="all">全部制式</option><option value="rail">国铁</option><option value="metro">城轨</option></select>
     </div>
-    {pending?<small role="status">正在读取线路与分期…</small>:view==='history'?<>
+    <div className="history-summary"><b>{ready} / {groups.length} 条可回放</b>
+      <button className="secondary compact" onClick={()=>{chooseLine('');setSearch('')}}>全部线路</button>
+    </div>
+    <div className="history-list">
+      {filtered.slice(0,limit).map(g=><button key={g.name} aria-pressed={g.name===active}
+        onClick={()=>chooseLine(g.name)}>
+        <i style={{background:g.color}}/><span><b>{g.name}</b><small>{g.count?g.first+(g.last===g.first?'':' 至 '+g.last):g.hasContext?'现状走向 · 无分期边界':'文字资料'}</small></span>
+        <small>{g.count?g.count+' 节点':'档案'}</small>
+      </button>)}
+      {!filtered.length&&!busy&&<p>没有符合条件的线路</p>}
+      {filtered.length>limit&&<button onClick={()=>setLimit(limit+60)}>继续显示 · 共 {filtered.length} 条</button>}
+    </div>
+    <footer>
+      {archiveSelected&&openLine&&<button className="secondary compact" onClick={()=>openLine(archiveSelected)}>线路档案</button>}
+      <button className="secondary compact" onClick={importData}>导入分期</button>
+      <button className="primary compact" disabled={busy||!animated.some(e=>timeline.includes(e.date))} onClick={()=>{
+        setPlaying(false)
+        exportVideo({lines:dated.flatMap(line=>{
+          const events=line.history.events.filter(e=>e.edge_ids.length)
+          return events.length?[{...line,history:{...line.history,color:line.color,events}}]:[]
+        }),atlas,bounds,title:active||scope,from:timeline[0],to:timeline.at(-1),seconds:speed,follow})
+      }}>导出动画</button>
+    </footer>
+    </div>
+    <div className="history-console atlas-card">
+    {busy?<small role="status">正在读取线路与分期…</small>:view==='history'?<>
       <div className="network-history-filters">
         <button className="primary compact" disabled={!timeline.length} onClick={()=>{
           if(playing){setPlaying(false);return}
-          if(progress>=1)seek(0)
+          if(progress>=1||position===0&&frame.growth>=.999)seek(0)
           setPlaying(true)
         }}>{playing?<Pause size={14}/>:<Play size={14}/>} {playing?'暂停':'播放'}</button>
+        <button className="secondary compact" disabled={position<=0} onClick={()=>stepTo(position-1)}>上一节点</button>
         <strong>{dateLabels.get(frame.stage)||frame.date||'暂无日期'}</strong>
+        <button className="secondary compact" disabled={position<0||position>=timeline.length-1} onClick={()=>stepTo(position+1)}>下一节点</button>
+        <span>{position+1} / {timeline.length}</span>
+        <label><input type="checkbox" checked={notes} onChange={e=>setNotes(e.target.checked)}/>文字节点</label>
         <label><input type="checkbox" checked={follow} onChange={event=>setFollow(event.target.checked)}/>跟随线头</label>
         <select aria-label="播放总时长" value={speed} onChange={event=>setSpeed(Number(event.target.value))}>
-          <option value={20}>20 秒</option><option value={40}>40 秒</option><option value={90}>90 秒</option>
+          <option value={20}>20 秒</option><option value={40}>40 秒</option><option value={90}>90 秒</option><option value={180}>3 分钟</option><option value={300}>5 分钟</option>
         </select>
       </div>
-      <input type="range" min={0} max={1} step={.001} aria-label="建设时间轴" disabled={!timeline.length}
+      <input type="range" min={0} max={1} step="any" aria-label="建设时间轴" disabled={!timeline.length}
         value={progress} onChange={event=>{setPlaying(false);seek(event.target.valueAsNumber)}}/>
       <div className="network-history-filters history-year-range">
         <input type="number" aria-label="起始年份" placeholder="起始年份" value={fromYear} onChange={e=>setFromYear(e.target.value)}/>
         <span>至</span><input type="number" aria-label="终止年份" placeholder="终止年份" value={toYear} onChange={e=>setToYear(e.target.value)}/>
         {(fromYear||toYear)&&<button className="secondary compact" onClick={()=>{setFromYear('');setToYear('')}}>清除</button>}
-      </div>
       {!!timeline.length&&<select aria-label="跳到建设节点" value={frame.stage} onChange={event=>{setPlaying(false);seek(playback.seek(event.target.value,true))}}>
-        {timeline.map(date=><option key={date} value={date}>{dateLabels.get(date)??date}</option>)}
+        {dateOptions}
       </select>}
+      </div>
       <div className="network-history-events">{rows.map((event,index)=><div key={index}>
         <strong>{event.line}</strong> {event.label} {externalUrl(event.reference)&&<a href={externalUrl(event.reference)} target="_blank" rel="noreferrer">来源</a>}
       </div>)}</div>
-      <small>{timeline.length?'时间轴使用有日期的区段与里程碑。选「现状全部」可看其余轨道。':'当前线路只有现状资料。可切到现状或导入分期。'}</small>
+      <small>{contextOnly?'仅显示现状走向，历史区段边界缺失。此线路不计入动画统计。':!timeline.length?'所选范围没有节点，请调整年份或查看现状。':!animated.length?'仅文字里程碑，尚无可定位的历史区段。':'按现状轨道示意历史分期 · 年和月按期末排序 · 视频仅含有轨道的节点'}</small>
     </>:<small>{!bounds&&!active?'全国现状使用主图图层。选择城市后可查看各线路。':
       hasTracks?`现状轨道与分期参考 · ${statusFeatures.features.length} 段`:'当前筛选无可绘制的区段。'}</small>}
     {shanghai&&view!=='operating'&&view!=='planned'&&preview.length>0&&
@@ -306,12 +364,6 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,initial,close
       </details>}
     {atlas?.truncated&&<small role="status">部分轨道或底图细节超出读取上限。可缩小范围查看。</small>}
     {activity&&<small role="status">{activity}</small>}
-    <footer>
-      {archiveSelected&&openLine&&<button className="secondary compact" onClick={()=>openLine(archiveSelected)}>线路档案</button>}
-      <button className="secondary compact" onClick={importData}>导入分期</button>
-      <button className="secondary compact" disabled={!dated.length} onClick={()=>exportVideo({
-        lines:dated,atlas,bounds,title:active||scope,
-      })}>导出动画</button>
-    </footer>
+    </div>
   </section>
 }

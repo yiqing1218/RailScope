@@ -250,7 +250,24 @@ fn history(db: &Connection, city: Option<String>) -> Result<Value> {
     let mut lines = stmt
         .query_map([city], line_row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    // Older compiled archives remain readable without the context table.
+    let has_context: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='line_context')",
+        [],
+        |row| row.get(0),
+    )?;
+    let mut context = if has_context {
+        Some(db.prepare("SELECT geometry FROM line_context WHERE line=?1")?)
+    } else {
+        None
+    };
     for line in &mut lines {
+        if let Some(stmt) = context.as_mut() {
+            let id = line["id"].as_str().unwrap_or_default();
+            if let Some(shape) = stmt.query_row([id], |row| read_json(row, 0)).optional()? {
+                line["context"] = shape;
+            }
+        }
         line["events"] = json!(milestones(
             db,
             line["id"].as_str().unwrap_or_default(),

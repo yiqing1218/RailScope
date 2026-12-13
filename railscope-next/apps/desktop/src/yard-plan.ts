@@ -76,9 +76,16 @@ export function horizontalPlan(tracks:Track[],body:P,spacing:number,angle:number
   for(let i=1;i<bands.length;i++)mapped.push(mapped[i-1]+Math.min(34*spacing,bands[i]-bands[i-1]))
   const middle=mapped.at(-1)!/2
   const spread=Math.min(1.72,1880/Math.max(1,mapped.at(-1)!)*spacing/2.7)
+  const outer=spacing*16
   function lateral(y:number){
     let i=0
     while(i<bands.length-1&&bands[i+1]<=y)i++
+    // Compress excursions beyond the occupied platform bands monotonically.
+    const edge=y<bands[0]?0:y>bands.at(-1)!?bands.length-1:-1
+    if(edge!==-1){
+      const offset=y-bands[edge]
+      return (mapped[edge]-middle+Math.sign(offset)*outer*Math.log1p(Math.abs(offset)/outer))*spread
+    }
     const fraction=i+1===bands.length?1:(mapped[i+1]-mapped[i])/(bands[i+1]-bands[i]||1)
     return (mapped[i]-middle+(y-bands[i])*fraction)*spread
   }

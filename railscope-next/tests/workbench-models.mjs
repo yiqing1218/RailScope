@@ -5,10 +5,48 @@ import { drawingEndpoints, planHistoryMotion } from '../apps/desktop/src/history
 import { drawingTrails, measureDrawing, pointAlong } from '../apps/desktop/src/rail-drawing.ts'
 import { anchoredDistance, plotSegments, retime } from '../apps/desktop/src/run-chart-model.ts'
 import { defaultDrawing, stationSchematic, stationWarp } from '../apps/desktop/src/station-schematic.ts'
-import {arrangeTracks,routeStroke,destination,yardPorts,yardVerticalFrame} from '../apps/desktop/src/yard-network.ts'
+import {trainColor} from '../apps/desktop/src/train-color.ts'
+import {platformBox} from '../apps/desktop/src/yard-platform.ts'
+import {terminalBranches,arrangeTracks,routeStroke,destination,yardPorts,yardVerticalFrame} from '../apps/desktop/src/yard-network.ts'
 import {blendPaths,nodeLayout} from '../apps/desktop/src/yard-nodes.ts'
 import {horizontalPlan,turnout} from '../apps/desktop/src/yard-plan.ts'
 import {historyGroups,historyMapStage,snapshotFeatures} from '../apps/desktop/src/map-history-model.ts'
+
+test('short dead ends prune as a chain, without cutting the platform band or a through connection',()=>{
+  const edge=(id,from,to,a,b,kind='siding')=>({id,kind,from,to,points:[[a,0],[b,1]],meters:b-a})
+  const tracks=[edge('m','A','J',0,250,'main'),edge('n','J','B',250,700,'main'),
+    edge('x','J','P',250,310),edge('y','P','Q',310,410),edge('z','J','B',250,360),
+    edge('station','A','Y',-30,0),edge('cross','J','T',250,280,'crossover')]
+  const pruned=(limit,keep=[])=>[...terminalBranches(tracks,[-100,100],limit,new Set(keep))].sort()
+  assert.deepEqual(pruned(220),['x','y'])
+  assert.deepEqual(pruned(150),[])
+  assert.deepEqual(pruned(220,['x']),[])
+  assert.deepEqual(pruned(0),[])
+})
+
+test('tapered platform uses one axis-aligned box with clearance to both neighboring tracks',()=>{
+  const ring=[[0,3],[90,-4],[110,7],[80,19],[0,9],[0,3]]
+  const rails=[[[-5,0],[115,0]],[[-5,12],[115,12]]]
+  const {x,y,width,height,center}=platformBox(ring,rails,1)
+  assert.ok(y>0&&height>0&&y+height<12)
+  assert.ok(Math.hypot(center[0]-x-width/2,center[1]-y-height/2)<1e-9)
+  assert.deepEqual(ring[1],[90,-4])
+})
+
+test('stable train colors are portable hex values and distinguish consecutive codes',()=>{
+  const values=['G1','G2','G3','D1','C1002','C1003','K1','Z1','T1'].map(trainColor)
+  assert.equal(new Set(values).size,values.length)
+  assert.ok(values.every(value=>/^#[a-f0-9]{6}$/.test(value)))
+  assert.equal(trainColor(' g1 '),values[0])
+})
+
+test('current-only geometry is never painted as a historical opening',()=>{
+  const line={id:'archive',context:{type:'LineString',coordinates:[[121,31],[121.01,31]]},
+    history:{name:'示例',edges:{},events:[{code:'a',date:'2001-01-01',edge_ids:[],status:'operating'}]}}
+  const groups=historyGroups(undefined,[line],false,[])
+  assert.equal(snapshotFeatures(groups,'all').features.length,1)
+  assert.equal(historyMapStage([line],'2001-01-01',[121,31])({growth:1}).features.features.length,0)
+})
 
 test('main map history uses per-edge dates and keeps undated and planned tracks in snapshot views',()=>{
   const edge=(id,name,status,start_date)=>({id,name,status,start_date,from_node:id+'a',to_node:id+'b',

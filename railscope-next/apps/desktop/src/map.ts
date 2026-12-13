@@ -3,6 +3,7 @@ import { isImagery, permitsGroup, providers, type ImageryOverlay, type MapTheme 
 import maplibre, { type ExpressionSpecification, type GeoJSONSource, type MapGeoJSONFeature } from 'maplibre-gl'
 import type { Feature, FeatureCollection, Geometry, Point } from 'geojson'
 import { type Bounds, type FocusStation, type Kind, type Pack, type Summary, type Visual, tileTemplate } from './api'
+import { trainColor } from './train-color'
 import { trackSymbol, defaultTrackViews, facilityStyles, lifecycle, lifecycles, metroColor, metroStationSymbols, nationalStationSymbols, nonRailStationNames, railPaint, siteIcon, sites, siteSymbol, stationColors, svgSymbol, trackProperty, type TrackViews } from './cartography'
 import { defaultLayers, type Visibility, type LayerGroup } from './layers'
 import { corridorKey, trustLabel, type CorridorMap, type CorridorMapProperties } from './operations-api'
@@ -178,7 +179,13 @@ export class MapController {
       const { x, y } = event.point
       const trainLayers=[...trainMarkers,nationalMarker].filter(id=>this.map.getLayer(id))
       if (trainLayers.length) {
-        const train = this.map.queryRenderedFeatures([[x-6,y-6],[x+6,y+6]], {layers:trainLayers})[0]
+        const hits=this.map.queryRenderedFeatures([[x-6,y-6],[x+6,y+6]], {layers:trainLayers})
+        const delta=(hit:typeof hits[number])=>{
+          if(hit.geometry.type!=='Point')return Infinity
+          const p=this.map.project(hit.geometry.coordinates as [number,number])
+          return Math.hypot(p.x-x,p.y-y)
+        }
+        const train=hits.sort((a,b)=>delta(a)-delta(b))[0]
         if (typeof train?.properties.run === 'string') {onTrainPick?.(train.properties.run); return}
       }
       const zoom=this.map.getZoom()
@@ -355,7 +362,7 @@ export class MapController {
       this.map.addLayer({id:trainMarkers[i],source:'trains',type:'circle',filter,
         layout:{'circle-sort-key':['case',['boolean',['get','selected'],false],1,0]},paint:{
           'circle-radius':['case',['boolean',['get','selected'],false],7,4.5],
-          'circle-color':mode==='metro'?'#008573':'#7553cc','circle-stroke-color':'#fff','circle-stroke-width':1.5,
+          'circle-color':mode==='metro'?'#008573':['to-color',['get','color'],'#7553cc'],'circle-stroke-color':'#fff','circle-stroke-width':1.5,
           'circle-opacity':['case',['boolean',['get','dimmed'],false],.24,1],
           'circle-stroke-opacity':['case',['boolean',['get','dimmed'],false],.24,1]}})
       this.map.addLayer({id:trainLabels[i],source:'trains',type:'symbol',minzoom:8,filter,layout:{
@@ -365,11 +372,11 @@ export class MapController {
           'text-opacity':['case',['boolean',['get','dimmed'],false],.13,1]}})
     }
     this.map.addLayer({id:nationalRoute,source:'national-route',type:'line',
-      layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':4,'line-color':'#185e70','line-opacity':.90}})
+      layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':4,'line-color':['to-color',['get','color'],'#147a87'],'line-opacity':.90}})
     this.map.addLayer({id:nationalMarker,source:'national-trains',type:'circle',
       layout:{'circle-sort-key':['case',['get','selected'],1,0]},paint:{
         'circle-radius':['interpolate',['linear'],['zoom'],4,['case',['get','selected'],7,2.8],9,['case',['get','selected'],8,4.9]],
-        'circle-color':['case',['get','selected'],'#d97132','#147a87'],'circle-stroke-width':1,'circle-stroke-color':'#fff'}})
+        'circle-color':['to-color',['get','color'],'#147a87'],'circle-stroke-width':['case',['get','selected'],2.8,.9],'circle-stroke-color':'#fff'}})
     this.map.addLayer({id:nationalLabel,source:'national-trains',type:'symbol',minzoom:8,
       layout:{'text-field':['get','label'],'text-font':['Microsoft YaHei UI'],'text-size':11,'text-offset':[0,1.15]},
       paint:{'text-color':'#105867','text-halo-color':'#fff','text-halo-width':1.3}})
@@ -775,7 +782,7 @@ export class MapController {
     const source=this.map.getSource('trains') as GeoJSONSource | undefined
     source?.setData({type:'FeatureCollection',features:trains.map(train=>({
       type:'Feature',id:train.id,geometry:{type:'Point',coordinates:train.point},
-      properties:{run:train.id,label:train.label,selected:train.id===selectedId,kind:train.kind,bearing:train.bearing??0,
+      properties:{run:train.id,label:train.label,color:trainColor(train.label),selected:train.id===selectedId,kind:train.kind,bearing:train.bearing??0,
         dimmed:!!this.operationLevel&&!this.operationRuns.has(train.id)&&train.id!=='draft-preview'},
     }))})
   }
@@ -859,13 +866,13 @@ export class MapController {
     const source=this.map.getSource('national-trains') as GeoJSONSource|undefined
     source?.setData({type:'FeatureCollection',features:points.map(train=>({
       type:'Feature',geometry:{type:'Point',coordinates:train.point},
-      properties:{run:'national:'+train.id,label:train.label,selected:train.id===selected},
+      properties:{run:'national:'+train.id,label:train.label,color:trainColor(train.label),selected:train.id===selected},
     }))})
   }
 
-  setNationalRoute(geometry:Geometry|null){
+  setNationalRoute(geometry:Geometry|null,code=''){
     const source=this.map.getSource('national-route') as GeoJSONSource|undefined
-    source?.setData({type:'FeatureCollection',features:geometry?[{type:'Feature',geometry,properties:{}}]:[]})
+    source?.setData({type:'FeatureCollection',features:geometry?[{type:'Feature',geometry,properties:{color:trainColor(code)}}]:[]})
   }
 
   setNetworkStatus(value?:MapController['networkStatus']){
