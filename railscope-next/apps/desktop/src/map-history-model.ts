@@ -83,18 +83,20 @@ function properties(group:HistoryGroup,status:string){
 export function snapshotFeatures(groups:HistoryGroup[],status:string):FeatureCollection {
   const features:FeatureCollection['features']=[]
   for(const group of groups){
+    const hasCurrent=group.tracks.some(track=>track.status==='operating')
     if(group.tracks.length){
       for(const track of group.tracks){
         if(status==='all'||track.status===status)features.push({
           type:'Feature',geometry:track.geometry,properties:properties(group,track.status),
         })
       }
-      continue
+      if(hasCurrent||status!=='operating'&&status!=='all')continue
     }
     for(const {history,context} of group.lines){
       if(context&&(status==='all'||status==='operating'))features.push({
         type:'Feature',geometry:context,properties:properties(group,'operating'),
       })
+      if(context||group.tracks.length)continue
       const current=new Map<string,string>()
       for(const event of [...history.events].sort((a,b)=>a.date.localeCompare(b.date))){
         for(const id of event.edge_ids)current.set(id,lifecycle(event))
@@ -120,7 +122,11 @@ function coordinates(origin:DrawingPoint){
 }
 
 export function historyMapStage(lines:HistoryLine[],stage:string,origin:DrawingPoint){
-  return prepareHistoryMap(lines,origin)(stage)
+  const draw=prepareHistoryMap(lines,origin)(stage)
+  return (frame:PlaybackFrame)=>{
+    const {base,progress,center}=draw(frame)
+    return {features:{type:'FeatureCollection',features:[...base.features,...progress.features]} as FeatureCollection,center}
+  }
 }
 
 export function prepareHistoryMap(lines:HistoryLine[],origin:DrawingPoint){
@@ -136,27 +142,40 @@ export function prepareHistoryMap(lines:HistoryLine[],origin:DrawingPoint){
   })
   return (stage:string)=>{
     const motion=planHistoryMotion(layers,stage,{construction:true,operating:true,planned:true,disused:true,unknown:true},'connection')
+    type Event=LineHistory['events'][number]
+    const base:FeatureCollection={type:'FeatureCollection',features:[]}
+    const changes:{index:number;id:string;event:Event}[]=[]
+    function feature(index:number,event:Event,geometry:Geometry):FeatureCollection['features'][number]{
+      return {type:'Feature',geometry,properties:{status:lifecycle(event),
+        color:event.status==='operating'?layers[index].color:undefined}}
+    }
+    motion.states.forEach(({now,before},index)=>{
+      for(const [id,event] of now){
+        const geometry=layers[index].history.edges[id]
+        if(!geometry)continue
+        if(motion.drawn(index,id,0)){
+          changes.push({index,id,event})
+          const prior=before.get(id)
+          if(prior)base.features.push(feature(index,prior,geometry))
+        }else base.features.push(feature(index,event,geometry))
+      }
+    })
     return (frame:PlaybackFrame)=>{
-      const features:FeatureCollection['features']=[]
-      motion.states.forEach(({now,before},index)=>{
-        for(const [id,event] of now){
-          let geometry:Geometry|undefined=layers[index].history.edges[id]
-          const trace=motion.drawn(index,id,frame.growth)
-          if(trace&&trace.offset<trace.path.length){
-            const remaining=before.get(id)
-            if(remaining&&geometry)features.push({type:'Feature',geometry,properties:{status:lifecycle(remaining)}})
-            if(trace.offset<=0)continue
-            const {point,index}=pointAlong(trace.path,trace.offset)
-            geometry={type:'LineString',coordinates:[...trace.path.points.slice(0,index),point].map(unproject)}
-          }
-          if(geometry)features.push({type:'Feature',geometry,properties:{status:lifecycle(event),
-            color:event.status==='operating'?layers[index].color:undefined}})
+      const progress:FeatureCollection={type:'FeatureCollection',features:[]}
+      for(const {index,id,event} of changes){
+        const trace=motion.drawn(index,id,frame.growth)!
+        if(trace.offset<=0)continue
+        let geometry=layers[index].history.edges[id]
+        if(trace.offset<trace.path.length){
+          const tip=pointAlong(trace.path,trace.offset)
+          geometry={type:'LineString',coordinates:[...trace.path.points.slice(0,tip.index+1),tip.point].map(unproject)}
         }
-      })
+        progress.features.push(feature(index,event,geometry))
+      }
       const drawn=motion.sample(Math.min(.999999,frame.growth))
-      if(drawn&&frame.growth>0&&frame.growth<1)features.push({type:'Feature',
+      if(drawn&&frame.growth>0&&frame.growth<1)progress.features.push({type:'Feature',
         geometry:{type:'Point',coordinates:unproject(drawn.point)},properties:{status:'head',color:drawn.color}})
-      return {features:{type:'FeatureCollection',features} as FeatureCollection,center:drawn?unproject(drawn.camera):undefined}
+      return {base,progress,center:drawn?unproject(drawn.camera):undefined}
     }
   }
 }

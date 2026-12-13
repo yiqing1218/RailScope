@@ -86,7 +86,11 @@ test('multiple curved mains become distinct horizontal rows and each siding inhe
   ]
   const plan=horizontalPlan(tracks,[-160,180],2,45)
   const [a,b,c,d]=plan.tracks.map(t=>t.points)
-  for(const path of [a,b,c])assert.ok(path.every(p=>p[1]===path[0][1]))
+  for(const path of [a,b,c]){
+    const body=path.filter(([x])=>x>=-160&&x<=180)
+    assert.ok(body.length>=2&&body.every(p=>p[1]===body[0][1]))
+  }
+  assert.ok(b.some(([x,y])=>x>180&&y!==b[0][1]))
   assert.deepEqual(a.at(-1),b[0])
   assert.notEqual(a[0][1],c[0][1])
   assert.deepEqual(d[0],b[0])
@@ -96,7 +100,7 @@ test('multiple curved mains become distinct horizontal rows and each siding inhe
     assert.ok(Math.abs(Math.atan2(p[2][1]-p[1][1],p[2][0]-p[1][0])*180/Math.PI-angle)<.001)
   }
   const adjusted=arrangeTracks(plan.tracks,{pins:{J:[15,15]},learn:true},[-160,180],plan)
-  assert.equal(adjusted.paths.get('a')[0][1],adjusted.paths.get('b').at(-1)[1])
+  assert.deepEqual(adjusted.paths.get('a').at(-1),adjusted.paths.get('b')[0])
   assert.equal(adjusted.factor,1)
   assert.deepEqual(adjusted.paths.get('d')[0],adjusted.paths.get('b')[0])
   assert.notEqual(d[0][1],d[1][1])

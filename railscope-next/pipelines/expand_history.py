@@ -24,8 +24,11 @@ from compile_history import (
     evidence_date,
 )
 from compile_research import coverage, digest, read_only, station_name, text_json
+from history_evidence import import_evidence, write_gaps
 from research_graph import distance
 
+CUT_SOURCE = 'RailScope / OSM · 现状成员按端点裁切'
+SERVICE_SOURCE = 'RailScope / OSM · 现状客运关系的轨道成员'
 
 def geometry(parts):
     paths = []
@@ -155,8 +158,12 @@ class DisplayRoute:
         ]
 
 
-def current_members(canonical, entities, metro):
+def current_members(canonical, entities, metro, city='', name=''):
     shapes = {}
+    suburban = city == '上海' and name == '金山铁路'
+    if suburban:
+        entities = [r[0] for r in canonical.execute("""SELECT id FROM entity WHERE kind='line' AND class='train'
+          AND name IN ('金山铁路：上海南 -> 金山卫','金山铁路：金山卫 -> 上海南')""")]
     for entity in entities:
         for key, wkb in canonical.execute(
             """
@@ -164,12 +171,26 @@ def current_members(canonical, entities, metro):
             CROSS JOIN geometry g ON g.entity_id=e.id CROSS JOIN source_object o ON o.ref=e.source_ref
             WHERE m.line_id=? AND e.kind=? AND e.status='operating'
             AND coalesce(json_extract(o.tags,'$.service'),'')=''""",
-            (entity, "metro" if metro else "rail"),
+            (entity, "metro" if metro and not suburban else "rail"),
         ):
             if wkb and key not in shapes:
                 shape = from_wkb(wkb)
                 if shape.geom_type == "LineString" and shape.length:
                     shapes[key] = shape
+    if city == '上海' and name in ('市域机场线', '磁浮线', '金山铁路'):
+        names = {'市域机场线': ['市域铁机场联络线', '市域机场联络线', '市域机场线'],
+                 '磁浮线': ['上海磁浮示范运营线'], '金山铁路': ['金山铁路', '金山铁路支线']}[name]
+        placeholders = ','.join('?' for _ in names)
+        for key, wkb in canonical.execute(f"""SELECT e.id,g.wgs84_wkb FROM spatial s
+            CROSS JOIN geometry g ON g.rowid=s.rowid JOIN entity e ON e.id=g.entity_id
+            JOIN source_object o ON o.ref=e.source_ref
+            WHERE s.max_x>=120.6 AND s.min_x<=122.3 AND s.max_y>=30.5 AND s.min_y<=31.9
+              AND e.kind IN ('rail','metro') AND e.name IN ({placeholders})
+              AND (e.status='operating' OR (e.status='unknown' AND e.class='monorail'))
+              AND coalesce(json_extract(o.tags,'$.service'),'')=''""", names):
+            shape = from_wkb(wkb)
+            if shape.geom_type == 'LineString' and shape.length:
+                shapes.setdefault(key, shape)
     return shapes
 
 
@@ -179,10 +200,10 @@ def add_context(db, canonical, snapshot):
       line TEXT PRIMARY KEY REFERENCES line(id), geometry TEXT NOT NULL,
       snapshot TEXT NOT NULL, source TEXT NOT NULL, verification_status TEXT NOT NULL)""")
     db.execute("DELETE FROM line_context")
-    for line, mode in db.execute("""
-        SELECT l.id,l.mode FROM line l WHERE EXISTS(SELECT 1 FROM line_entity x WHERE x.line=l.id)
-          AND NOT EXISTS(SELECT 1 FROM section s WHERE s.line=l.id AND s.geometry IS NOT NULL)
-          ORDER BY l.id"""):
+    for line, mode, city, name in db.execute("""
+        SELECT l.id,l.mode,l.city,l.name FROM line l
+        WHERE EXISTS(SELECT 1 FROM line_entity x WHERE x.line=l.id)
+          OR (l.city='上海' AND l.name IN ('市域机场线','磁浮线','金山铁路')) ORDER BY l.id"""):
         entities = [
             row[0]
             for row in db.execute(
@@ -191,7 +212,7 @@ def add_context(db, canonical, snapshot):
         ]
         if mode == "rail" and len(entities) > 1:
             continue
-        shapes = current_members(canonical, entities, mode == "metro")
+        shapes = current_members(canonical, entities, mode == "metro", city, name)
         if geom := geometry(trails(list(shapes.values()))):
             db.execute(
                 "INSERT INTO line_context VALUES(?,?,?,?,?)",
@@ -211,12 +232,12 @@ def bind_sections(db, canonical):
         FROM entity e CROSS JOIN geometry g ON g.entity_id=e.id WHERE e.kind='station'"""):
         stations[kind, station_name(name)].append((x, y))
     lines = defaultdict(list)
-    for line, section, a, b, mode, caption in db.execute("""
-        SELECT l.id,s.id,s.origin,s.destination,l.mode,s.name FROM section s JOIN line l ON l.id=s.line
+    for line, section, a, b, mode, caption, city, name in db.execute("""
+        SELECT l.id,s.id,s.origin,s.destination,l.mode,s.name,l.city,l.name FROM section s JOIN line l ON l.id=s.line
         WHERE s.geometry IS NULL AND s.origin<>'' AND s.destination<>''
         AND EXISTS (SELECT 1 FROM milestone m WHERE m.section=s.id AND m.date IS NOT NULL
                     AND m.status IS NOT NULL AND m.forecast=0)"""):
-        lines[line].append((section, a, b, mode, caption))
+        lines[line].append((section, a, b, mode, caption, city, name))
     for line, sections in lines.items():
         metro = sections[0][3] == "metro"
         entities = [
@@ -225,21 +246,32 @@ def bind_sections(db, canonical):
                 "SELECT entity FROM line_entity WHERE line=? ORDER BY entity", (line,)
             )
         ]
-        if not entities or (not metro and len(entities) > 1):
+        if not metro and len(entities) > 1:
             continue
-        shapes = current_members(canonical, entities, metro)
+        city, name = sections[0][5:7]
+        shapes = current_members(canonical, entities, metro, city, name)
         if not shapes:
             continue
         raw = canonical.execute(
             """SELECT o.tags FROM entity e CROSS JOIN source_object o
                                     ON o.ref=e.source_ref WHERE e.id=?""",
             (entities[0],),
-        ).fetchone()
-        tags = json.loads(raw[0])
+        ).fetchone() if entities else None
+        tags = json.loads(raw[0]) if raw else {}
         left, right = endpoint_names(tags.get("from")), endpoint_names(tags.get("to"))
-        graph = DisplayRoute(list(shapes.values()), metro)
+        suburban = city == '上海' and name == '金山铁路'
+        graph = DisplayRoute(list(shapes.values()), metro and not suburban)
         kind = "metro_station" if metro else "rail_station"
-        for key, a, b, mode, caption in sections:
+        aliases = {'国家会展中心':['徐泾东'], '蟠祥路·国家会计学院':['蟠祥路','蟠祥路国家会计学院'],
+                   '浦东1号2号航站楼':['浦东国际机场','浦东机场1号2号航站楼','浦东机场'],
+                   '上海松江站':['松江南站'], '沈杜公路':['航天博物馆'],
+                   '龙阳路':['磁浮龙阳路','龙阳路磁浮'], '虹桥2号航站楼':['虹桥机场2号航站楼']}
+        def positions(place):
+            places = [place]+(aliases.get(place, []) if city == '上海' else [])
+            kinds = [kind,'rail_station'] if city == '上海' and name in ('市域机场线','磁浮线','金山铁路') else [kind]
+            return [point for value in places for cls in kinds for point in stations[cls, station_name(value)]]
+
+        for key, a, b, mode, caption, _, _ in sections:
             if re.search("待核|待复核|争议|无法定位", caption or ""):
                 continue
             origin, dest = endpoint_names(a), endpoint_names(b)
@@ -249,15 +281,19 @@ def bind_sections(db, canonical):
                 or endpoint_matches(origin, right)
                 and endpoint_matches(dest, left)
             )
-            parts = graph.path(
-                stations[kind, station_name(a)], stations[kind, station_name(b)]
-            )
+            starts, ends = positions(a), positions(b)
+            parts = graph.path(starts, ends)
+            source = CUT_SOURCE
+            if not parts and suburban and graph.hits(starts) and graph.hits(ends):
+                # Both named termini are supported by the explicit service
+                # relations. Keep their disconnected pieces as display geometry.
+                parts, source = graph.parts, SERVICE_SOURCE
             if not parts and exact and not metro:
                 parts = graph.parts
             if geom := geometry(parts):
                 db.execute(
                     "UPDATE section SET geometry=?,geometry_source=? WHERE id=?",
-                    (geom, "RailScope / OSM · 现状成员按端点裁切", key),
+                    (geom, source, key),
                 )
 
 
@@ -405,7 +441,7 @@ def add_snapshot_dates(db, canonical, snapshot):
         )
 
 
-def expand(db, canonical, manifest):
+def expand(db, canonical, manifest, sample=None):
     snapshot = db.execute("SELECT value FROM meta WHERE key='snapshot'").fetchone()[0]
     if (
         manifest["snapshot"] != snapshot
@@ -421,16 +457,19 @@ def expand(db, canonical, manifest):
     db.execute("DELETE FROM section WHERE source LIKE 'snapshot-dates:%'")
     db.execute("DELETE FROM line WHERE source LIKE 'snapshot-dates:%'")
     db.execute(
-        "UPDATE section SET geometry=NULL, geometry_source=NULL WHERE geometry_source=?",
-        ("RailScope / OSM · 现状成员按端点裁切",),
+        "UPDATE section SET geometry=NULL, geometry_source=NULL WHERE geometry_source IN (?,?)",
+        (CUT_SOURCE, SERVICE_SOURCE),
     )
+    evidence = import_evidence(db, Path(__file__).with_name('history_evidence.json'), sample)
     bind_sections(db, canonical)
     print("Section endpoints matched", flush=True)
-    add_snapshot_dates(db, canonical, snapshot)
+    if sample is None:
+        add_snapshot_dates(db, canonical, snapshot)
     report = json.loads(
         db.execute("SELECT value FROM meta WHERE key='report'").fetchone()[0]
     )
     report["context_only"] = add_context(db, canonical, snapshot)
+    report['public_evidence'] = evidence
     report["history"] = History(db, canonical, None, {}, False).summary()
     coverage(db, report)
     db.execute("UPDATE meta SET value=? WHERE key='report'", (text_json(report),))
@@ -441,8 +480,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("canonical", type=Path)
     parser.add_argument("dataset", type=Path)
+    parser.add_argument('--sample', type=int)
+    parser.add_argument('--output', type=Path)
     args = parser.parse_args()
-    temp = args.dataset.with_suffix(".expanding.sqlite")
+    if args.sample is not None and not args.output:
+        parser.error('--sample requires --output')
+    output = args.output or args.dataset
+    temp = output.with_suffix(".expanding.sqlite")
     if temp.exists():
         raise SystemExit(f"Intermediate file already exists: {temp}")
     with (
@@ -461,13 +505,16 @@ def main():
                         encoding="utf-8-sig"
                     )
                 ),
+                args.sample,
             )
+            report['history_gaps'] = write_gaps(db, output.with_suffix('.gaps.csv'))
+            db.execute("UPDATE meta SET value=? WHERE key='report'", (text_json(report),))
             if db.execute("PRAGMA foreign_key_check").fetchone() or db.execute(
                 "PRAGMA quick_check"
             ).fetchone() != ("ok",):
                 raise ValueError("History integrity check failed")
-    os.replace(temp, args.dataset)
-    args.dataset.with_suffix(".report.json").write_text(
+    os.replace(temp, output)
+    output.with_suffix(".report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     print(text_json(report))

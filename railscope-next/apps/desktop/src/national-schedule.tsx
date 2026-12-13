@@ -7,7 +7,7 @@ import {downloadFile} from './presentation'
 
 const reason:Record<string,string>={
   source_time_conflict:'源时刻顺序冲突',no_timetable:'仅有公告或观测',incomplete_topology:'存在未贯通的参考区段',
-  station_track_discontinuity:'站内股道接续需要核对',
+  station_track_discontinuity:'站内股道接续需要核对',unresolved_track_turn:'道岔转向待核',
 }
 const fmt=(value:number|null|undefined)=>{
   if(value==null)return '—'
@@ -72,7 +72,9 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
   const [error,setError]=useState('')
   const [time,setTime]=useState(28800)
   const [playing,setPlaying]=useState(false)
-  const [rate,setRate]=useState(30)
+  const [rate,setRate]=useState(1)
+  const [jumpTime,setJumpTime]=useState('08:00:00')
+  const [jumpDay,setJumpDay]=useState(0)
   const [markers,setMarkers]=useState<PlanMarker[]>([])
   const [moving,setMoving]=useState(false)
   const [filter,setFilter]=useState('')
@@ -107,10 +109,12 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
   },[selection])
   useEffect(()=>{
     if(!playing)return
+    const start=performance.now(), at=current.current
     const advance=window.setInterval(()=>{
-      if(current.current>=clockLimit){setPlaying(false);return}
-      setTime(old=>Math.min(clockLimit,old+Math.max(1,Math.round(rate/3))))
-    },333)
+      const next=Math.min(clockLimit,at+Math.floor((performance.now()-start)*rate/1000))
+      if(next!==current.current)setTime(next)
+      if(next>=clockLimit)setPlaying(false)
+    },200)
     return ()=>clearInterval(advance)
   },[playing,rate])
   useEffect(()=>{
@@ -144,12 +148,16 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
 
   function pick(run:PlanRun){
     select(run.id)
-    if(run.departure!=null&&(time<run.departure||time>=(run.arrival??clockLimit)))setTime(run.departure)
+    if(run.departure!=null&&(time<run.departure||time>=(run.arrival??clockLimit)))seek(run.departure)
     setView('stops')
   }
   function seekRun(value:number){
     if(detail&&detail.day!==day)setDay(detail.day)
-    setTime(Math.min(clockLimit,value))
+    seek(value)
+  }
+  function seek(value:number){
+    setPlaying(false)
+    setTime(Math.min(clockLimit,Math.max(0,value)))
   }
   const chartTime=detail?time+(Date.parse(day)-Date.parse(detail.day))/1000:time
   const next=detail?.stops.find(stop=>(timed(stop)??-1)>=chartTime)
@@ -177,13 +185,32 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
             setPlaying(!playing)
           }}>
             {playing?<Pause size={15}/>:<Play size={15}/>}</button>
-          <strong aria-label="全国仿真时刻">{fmt(time)}</strong>
+          <strong aria-label="全国仿真时刻">{fmt(time)}:{String(time%60).padStart(2,'0')}</strong>
           <label><input type="checkbox" checked={showTrains} onChange={e=>setShowTrains(e.target.checked)}/>地图列车</label>
           <select aria-label="全国仿真倍率" value={rate} onChange={e=>setRate(Number(e.target.value))}>
-            {[3,15,30,60,180].map(n=><option key={n} value={n}>{n}×</option>)}
+            {[1,2,3,5,10,15,30,60,180,360].map(n=><option key={n} value={n}>{n}×</option>)}
           </select>
         </div>
-        <input type="range" aria-label="全国运营时间轴" min={0} max={clockLimit} value={time} onChange={e=>setTime(e.target.valueAsNumber)}/>
+        <input type="range" aria-label="全国运营时间轴" min={0} max={clockLimit} value={time} onChange={e=>seek(e.target.valueAsNumber)}/>
+        <div className="national-clock-actions">
+          <label><CalendarDays size={14}/><select aria-label="国铁运营日" value={day} onChange={e=>{
+            setDay(e.target.value);select('');setOffset(0);setPlaying(false)
+          }}>{index.days.map(item=><option key={item.day}>{item.day}</option>)}</select></label>
+          <button className="secondary compact" onClick={()=>seek(time-60)}>−1 分</button>
+          <button className="secondary compact" onClick={()=>seek(time+60)}>+1 分</button>
+          <button className="secondary compact" onClick={()=>seek(0)}>回零点</button>
+        </div>
+        <form className="national-clock-actions" onSubmit={e=>{
+          e.preventDefault()
+          const [h,m,s=0]=jumpTime.split(':').map(Number)
+          if(jumpTime)seek(jumpDay*86400+h*3600+m*60+s)
+        }}>
+          <select value={jumpDay} aria-label="跳转日期偏移" onChange={e=>setJumpDay(Number(e.target.value))}>
+            <option value={0}>运营日</option><option value={1}>次日</option><option value={2}>第三日</option>
+          </select>
+          <input aria-label="跳转时刻" type="time" step={1} value={jumpTime} required onChange={e=>setJumpTime(e.target.value)}/>
+          <button className="secondary compact" type="submit">跳转</button>
+        </form>
         <div className="atlas-metrics"><span><b>{date?.runs.toLocaleString()}</b> 计划车次</span>
           <span><b>{date?.bound.toLocaleString()}</b> 参考径路</span><span><b>{markers.length.toLocaleString()}</b> 在图列车</span></div>
       </div>
@@ -204,7 +231,8 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
             }}><Crosshair size={13}/>{follow?'退出跟随':'跟随列车'}</button>}
           </div>
           <div className="atlas-run-meta"><span>{detail.day}</span><span>{detail.category||'资料记录'}</span>
-            <span>{detail.corridor?`自动参考 · ${((detail.meters??0)/1000).toFixed(0)} km`:reason[detail.reason]||'径路未绑定'}</span>
+            <span title={detail.reference?[detail.reference.source,detail.reference.snapshot].filter(Boolean).join(' · '):undefined}>
+              {detail.corridor?`自动参考 · ${((detail.meters??0)/1000).toFixed(0)} km`:reason[detail.reason]||'径路未绑定'}</span>
             {detail.aliases&&<span>{detail.aliases}</span>}</div>
           {detail.stops.length>0?<><nav className="atlas-segmented">
             <button aria-pressed={view==='stops'} onClick={()=>setView('stops')}>逐站时刻</button>
@@ -240,8 +268,6 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
           </div>
         </>:<>
         <div className="national-filters">
-          <label><CalendarDays size={14}/><select aria-label="国铁运营日" value={day} onChange={e=>{setDay(e.target.value);setOffset(0);setPlaying(false)}}>
-            {index.days.map(item=><option key={item.day}>{item.day}</option>)}</select></label>
           <select aria-label="国铁列车类别" value={category} onChange={e=>{setCategory(e.target.value);setOffset(0)}}>
             <option value="">全部列车</option>{index.categories.map(key=><option key={key}>{key}</option>)}</select>
           <label className="national-search"><Search size={15}/><input aria-label="搜索全国车次" placeholder="车次 / 经停站"

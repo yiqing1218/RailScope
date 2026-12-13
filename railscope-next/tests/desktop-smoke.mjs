@@ -80,8 +80,8 @@ async function evaluate(expression) {
 const invoke = (command, args = {}) => evaluate(
   `window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})`,
 )
-const click = label => evaluate(`[...document.querySelectorAll('button')].find(
-  b => b.innerText.trim() === ${JSON.stringify(label)} || b.getAttribute('aria-label') === ${JSON.stringify(label)}
+const click = (label, display=label==='运行'?'城轨运行':label) => evaluate(`[...document.querySelectorAll('button')].find(
+  b => [${JSON.stringify(label)},${JSON.stringify(display)}].includes(b.innerText.trim()) || b.getAttribute('aria-label') === ${JSON.stringify(label)}
 )?.click()`)
 const input = (selector, value) => evaluate(`(() => {
   const el = document.querySelector(${JSON.stringify(selector)});
@@ -806,7 +806,134 @@ async function verifyNationalOperationsUI() {
     mixedDayAndVehicle:process.env.RAILSCOPE_MIXED_OPERATIONS_TEST==='1'}))
 }
 
-if (process.env.RAILSCOPE_NATIONAL_OPERATIONS_UI === '1') {
+async function verifyRevisedWorkspace() {
+  const snapshot='china-osm-202609-v3'
+  assert.equal((await invoke('list_data_packs')).active.snapshot,snapshot)
+  await evaluate('document.querySelector(".welcome-dialog button[aria-label=退出介绍]")?.click()')
+  await evaluate('document.querySelector(".station-layout[open] header button")?.click()')
+  await click('地图')
+  const yards=[]
+  async function pickMapCenter(){
+    const center=await evaluate(`(()=>{const b=document.querySelector('.maplibregl-canvas').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()`)
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...center})
+    await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...center})
+  }
+  for(const name of process.env.RAILSCOPE_REVISION_SKIP_YARDS==='1'?[]:['宁波','天津','重庆北','上海虹桥','太仓']){
+    await evaluate('document.querySelector(".yard-picker summary").click()')
+    await click(name)
+    await waitFor(()=>evaluate('document.querySelector(".station-layout[open] [data-layout-id] path[d]")!==null'),name+'站场图',300)
+    const result=await evaluate(`({objects: document.querySelectorAll('.station-layout[open] [data-layout-id]').length,
+      platforms:document.querySelectorAll('.station-layout[open] rect[data-platform]').length,
+      ports:document.querySelectorAll('.station-layout[open] [data-port]').length})`)
+    yards.push({name,...result})
+    console.log(JSON.stringify(yards.at(-1)))
+    if(artifacts){
+      await mkdir(artifacts,{recursive:true})
+      const image=await send('Page.captureScreenshot',{format:'png'})
+      await writeFile(join(artifacts,name+'.png'),Buffer.from(image.data,'base64'))
+    }
+    await evaluate('document.querySelector(".station-layout[open] header button").click()')
+  }
+  if(process.env.RAILSCOPE_YARD_MAP_PICK==='1'){
+    const page=await invoke('catalog_page',{snapshot,filter:{kind:'station',classes:['rail_station'],query:'上海虹桥'}})
+    const station=page.items.find(item=>item.name.replace(/站$/,'')==='上海虹桥')
+    assert.ok(station)
+    const layout=await invoke('get_station_layout',{snapshot,id:station.id,radiusM:750})
+    await jump(...layout.center,14)
+    await waitFor(()=>evaluate('document.querySelector(".statusbar .zoom").textContent.includes("14.0")'),'低缩放到站')
+    await sleep(1200)
+    await pickMapCenter()
+    await waitFor(()=>evaluate('document.querySelector(".inspector").innerText.includes("站场平面图")&&document.querySelector(".inspector").innerText.includes("上海虹桥")'),'低缩放优先选国铁站')
+    const track=layout.objects.find(item=>item.kind==='main'&&item.geometry.coordinates.length>=2)
+    const [a,b]=track.geometry.coordinates
+    await jump(...a.map((coord,i)=>(coord+b[i])/2),18)
+    await waitFor(()=>evaluate('document.querySelector(".statusbar .zoom").textContent.includes("18.0")'),'高缩放到股道')
+    await sleep(1200)
+    await pickMapCenter()
+    await waitFor(()=>evaluate('document.querySelector(".inspector").innerText.includes("国铁轨道")'),'高缩放点中股道')
+    console.log(JSON.stringify({lowZoomStation:true,highZoomTrack:true}))
+  }
+  await evaluate('document.querySelector(".catalog-dock button[aria-label=清空搜索]")?.click();document.querySelector(".catalog-dock button.back")?.click()')
+  await click('铁路线路')
+  await input('[aria-label=搜索交通实体]','京沪高铁')
+  const line=await waitFor(()=>evaluate('[...document.querySelectorAll(".result-row strong")].some(el=>el.textContent==="京沪高铁")'),'目录中的京沪高铁',280)
+  assert.ok(line)
+  await evaluate('[...document.querySelectorAll(".result-row strong")].find(el=>el.textContent==="京沪高铁").closest("button").click()')
+  await waitFor(()=>evaluate('document.querySelector(".inspector .line-dossier h2")?.textContent.includes("京沪")'),'右侧线路详情')
+  await click('建设动画')
+  await waitFor(()=>evaluate('document.querySelector(".bottom-dock .history-console") && document.querySelector(".history-list button")!==null'),'建设播放面板挂载在底部')
+  await evaluate('document.querySelector(".workspace-tools button[aria-label=底部工作区]").click()')
+  assert.equal(await evaluate('document.querySelector(".bottom-dock").hidden'),true)
+  await evaluate('document.querySelector(".workspace-tools button[aria-label=底部工作区]").click()')
+  assert.equal(await evaluate('document.querySelector(".bottom-dock").hidden'),false)
+  await select('[aria-label=路网范围]','全国 · 已有分期')
+  await waitFor(()=>evaluate('document.querySelector(".history-list").textContent.includes("铁路")'),'全国建设目录',280)
+  await select('[aria-label=路网范围]','上海')
+  await waitFor(()=>evaluate('document.querySelector(".history-list").textContent.includes("18号线")'),'上海建设目录',280)
+  await waitFor(()=>evaluate('Boolean(document.querySelector(".history-console button.primary:not([disabled])"))'),'上海时间轴可用')
+  await evaluate('document.querySelector(".history-console label:nth-of-type(2) input").click()')
+  const zoom=await evaluate('document.querySelector(".statusbar .zoom").textContent')
+  await evaluate('document.querySelector(".history-console button.primary").click()')
+  await waitFor(()=>evaluate('document.querySelector(".history-console input[type=range]").valueAsNumber>.015'),'沿轨迹播放')
+  assert.equal(await evaluate('document.querySelector(".statusbar .zoom").textContent'),zoom)
+  if(process.env.RAILSCOPE_BUILD_VIDEO==='1'){
+    assert.ok(artifacts,'需要视频留存目录')
+    await mkdir(artifacts,{recursive:true})
+    await evaluate(`(()=>{
+      const create=URL.createObjectURL
+      URL.createObjectURL=function(data){
+        if(data.type?.startsWith('video/'))window.__railVideo=data
+        return create.call(this,data)
+      }
+      const click=HTMLAnchorElement.prototype.click
+      HTMLAnchorElement.prototype.click=function(){
+        if(this.download&&this.href.startsWith('blob:')&&window.__railVideo)window.__railVideoName=this.download
+        else click.call(this)
+      }
+    })()`)
+    await click('导出动画')
+    await waitFor(()=>evaluate('Boolean(document.querySelector(".build-studio[open] canvas"))'),'视频导出窗口')
+    await select('.build-studio label:has(option[value="300"]) select','90')
+    await click('导出视频')
+    await waitFor(()=>evaluate('document.querySelector(".build-studio .success")?.textContent.includes("视频已生成")'),'90 秒建设视频',390)
+    const file=await evaluate('({size:window.__railVideo?.size,name:window.__railVideoName})')
+    assert.ok(file.size>10000&&file.name?.endsWith('.webm'),'录制得到可下载的 WebM')
+    const chunks=[]
+    for(let start=0;start<file.size;start+=65536){
+      const data=await evaluate(`window.__railVideo.slice(${start},${start+65536}).arrayBuffer()
+        .then(buffer=>btoa(String.fromCharCode(...new Uint8Array(buffer))))`)
+      chunks.push(Buffer.from(data,'base64'))
+    }
+    await writeFile(join(artifacts,'上海建设回放-90秒.webm'),Buffer.concat(chunks))
+    console.log(JSON.stringify({videoBytes:file.size,requestedSeconds:90}))
+    await evaluate('document.querySelector(".build-studio .research-head button[aria-label=关闭]").click()')
+  }
+  await click('国铁运行')
+  await waitFor(()=>evaluate('document.querySelector("[aria-label=全国仿真倍率]")?.value==="1"'),'国铁默认 1 倍')
+  await input('[aria-label=跳转时刻]','13:19:00')
+  await click('跳转')
+  await waitFor(()=>evaluate('document.querySelector("[aria-label=全国仿真时刻]")?.textContent==="13:19:00"'),'精确跳转')
+  await click('播放全国计划')
+  await waitFor(()=>evaluate('document.querySelector("[aria-label=全国仿真时刻]")?.textContent==="13:19:01"'),'实时时钟 1 倍')
+  await click('暂停全国计划')
+  const day=await evaluate('document.querySelector("[aria-label=国铁运营日]").value')
+  const points=await invoke('research_data',{request:{action:'frame',day,seconds:13*3600+19*60}})
+  const marker=points.find(point=>point.label.startsWith('G')&&point.point[0]>116&&point.point[0]<122)
+  assert.ok(marker,'有可播放的国铁车次')
+  await jump(...marker.point,12)
+  await sleep(650)
+  await pickMapCenter()
+  await waitFor(()=>evaluate('Boolean(document.querySelector(".national-run .national-stops"))'),'彩色列车直接打开逐站时刻')
+  await click('运行图')
+  await waitFor(()=>evaluate('Boolean(document.querySelector(".national-run svg .selected"))'),'联动运行图')
+  await click('径路')
+  console.log(JSON.stringify({snapshot,yards,historyScope:true,dockToggle:true,clock:true,nationalMarker:marker.label}))
+}
+
+if (process.env.RAILSCOPE_REVISION_UI === '1') {
+  try { await verifyRevisedWorkspace() }
+  finally { socket.close() }
+} else if (process.env.RAILSCOPE_NATIONAL_OPERATIONS_UI === '1') {
   try {
     await verifyNationalOperationsUI()
   } finally {

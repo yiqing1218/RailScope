@@ -32,7 +32,7 @@ export function turnout(a:P,b:P,angle:number,atStart=false,atEnd=false):P[]{
   return [a,[a[0]+margin,a[1]],[b[0]-margin,b[1]],b]
 }
 
-type Attachment={lane:number;offset:number;cost:number;root:string}
+type Attachment={lane:number;position:number;offset:number;cost:number;root:string}
 
 export function horizontalPlan(tracks:Track[],body:P,spacing:number,angle:number){
   const main=tracks.filter(track=>track.kind==='main')
@@ -44,6 +44,7 @@ export function horizontalPlan(tracks:Track[],body:P,spacing:number,angle:number
   const mainNodes=new Map<string,Attachment>()
   const mainRows=new Map<string,number>()
   const rows:number[]=[]
+  const approach=(x:number)=>clamp(Math.max(body[0]-x,x-body[1])/Math.max(160,(body[1]-body[0])*.55))
   // Through mains take precedence over lines beginning on a turnout.
   for(const {edges,at} of through){
     let row=at[1]
@@ -59,7 +60,8 @@ export function horizontalPlan(tracks:Track[],body:P,spacing:number,angle:number
     for(const edge of edges){
       mainRows.set(edge.id,row)
       for(const [id,point] of [[edge.from,edge.points[0]],[edge.to,edge.points.at(-1)!]] as const){
-        if(id&&!mainNodes.has(id))mainNodes.set(id,{lane:row,offset:row-point[1],cost:0,root:edge.id})
+        const position=row+(point[1]-at[1])*approach(point[0])*.62
+        if(id&&!mainNodes.has(id))mainNodes.set(id,{lane:row,position,offset:position-point[1],cost:0,root:edge.id})
       }
     }
   }
@@ -114,7 +116,7 @@ export function horizontalPlan(tracks:Track[],body:P,spacing:number,angle:number
   function anchor(id:string|null,p:P):P{
     const parent=id&&owners.get(id)
     if(!parent)return [p[0],lateral(p[1])]
-    if(!parent.cost)return [p[0],lateral(parent.lane)]
+    if(!parent.cost)return [p[0],lateral(parent.position)]
     const outside=clamp(Math.max(body[0]-p[0],p[0]-body[1])/300)
     const weight=outside*Math.exp(-parent.cost/900)
     const y=lateral(p[1]+parent.offset*weight)
@@ -147,9 +149,27 @@ export function horizontalPlan(tracks:Track[],body:P,spacing:number,angle:number
     const {from,to}=track
     if(scissors.has(track.id))return [a,b]
     if(mainRows.has(track.id)){
-      // A diverging main has one short lead from its parent's fixed row.
-      return turnout(a,b,angle,mainNodes.get(from??'')?.lane!==mainRows.get(track.id),
-        mainNodes.get(to??'')?.lane!==mainRows.get(track.id))
+      const row=mainRows.get(track.id)!
+      const flat=turnout(a,b,angle,mainNodes.get(from??'')?.lane!==row,mainNodes.get(to??'')?.lane!==row)
+      if(a[0]>=body[0]&&a[0]<=body[1]&&b[0]>=body[0]&&b[0]<=body[1])return flat
+      const reverse=a[0]>b[0],left=reverse?b:a,right=reverse?a:b
+      const projected=natural(track.id,a,b)
+      if(reverse)projected.reverse()
+      const inside:[number,number]=[Math.max(left[0],body[0]),Math.min(right[0],body[1])]
+      if(inside[1]-inside[0]<1)return reverse?projected.reverse():projected
+      const y=lateral(row)
+      if(projected.every(p=>Math.abs(p[1]-y)<.01))return flat
+      const low:P=left[0]>=inside[0]?left:[inside[0],y]
+      const high:P=right[0]<=inside[1]?right:[inside[1],y]
+      const adjust=(p:P,entry:P,tip:P)=>{
+        const amount=clamp(Math.abs(entry[0]-p[0])/Math.max(1,Math.abs(entry[0]-tip[0])))
+        return [p[0],entry[1]+(p[1]-entry[1])*amount] as P
+      }
+      const path=[...projected.filter(p=>p[0]<inside[0]).map(p=>adjust(p,low,left)),
+        ...turnout(low,high,angle,Math.abs(low[1]-y)>.01,Math.abs(high[1]-y)>.01),
+        ...projected.filter(p=>p[0]>inside[1]).map(p=>adjust(p,high,right))]
+      path[0]=left;path[path.length-1]=right
+      return reverse?path.reverse():path
     }
     const reverse=a[0]>b[0],left=reverse?b:a,right=reverse?a:b
     const diagonal=(node:string|null)=>!!node&&(mainNodes.has(node)||diverge.get(node)?.has(track.id))

@@ -321,23 +321,23 @@ export function picture(canvas:HTMLCanvasElement,lines:HistoryLine[],boundary:Bo
 export function videoFormats() {
   if(typeof MediaRecorder==='undefined'||!HTMLCanvasElement.prototype.captureStream)return []
   return [
-    {extension:'webm',type:['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(type=>MediaRecorder.isTypeSupported(type))},
+    {extension:'webm',type:['video/webm;codecs=vp8','video/webm;codecs=vp9','video/webm'].find(type=>MediaRecorder.isTypeSupported(type))},
     {extension:'mp4',type:['video/mp4;codecs=avc1.420028','video/mp4'].find(type=>MediaRecorder.isTypeSupported(type))},
   ].flatMap(({extension,type})=>type?[{extension,type}]:[])
 }
 
 export async function recordBuildVideo(canvas:HTMLCanvasElement,draw:ReturnType<typeof picture>,
-  seconds:number,type:string,signal:AbortSignal,progress:(ratio:number)=>void) {
+  seconds:number,type:string,signal:AbortSignal,progress:(ratio:number)=>void,fps=60) {
   signal.throwIfAborted()
   draw(0)
-  const stream=canvas.captureStream(30)
+  const stream=canvas.captureStream(fps)
   let recorder:MediaRecorder|undefined
-  let timer:number|undefined
+  let frame=0
   let cancel:()=>void=()=>{}
   let fail:(error:unknown)=>void=()=>{}
   try {
     const chunks:Blob[]=[]
-    recorder=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:6_000_000})
+    recorder=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:fps===60?12_000_000:7_000_000})
     const capture=recorder
     const result=new Promise<Blob>((resolve,reject)=>{
       fail=reject
@@ -348,23 +348,27 @@ export async function recordBuildVideo(canvas:HTMLCanvasElement,draw:ReturnType<
       signal.addEventListener('abort',cancel,{once:true})
     })
     const start=performance.now()
+    let lastFrame=-1,lastReport=-1
     capture.start(1000)
-    timer=window.setInterval(()=>{
+    const tick=(now:number)=>{
       try {
-        const elapsed=(performance.now()-start)/1000
+        const elapsed=(now-start)/1000
         const ratio=Math.min(1,elapsed/seconds)
-        draw(ratio);progress(ratio)
-        if(elapsed>=seconds+.6){window.clearInterval(timer);capture.stop()}
+        const index=Math.floor(elapsed*fps)
+        if(index!==lastFrame){draw(ratio);lastFrame=index}
+        if(elapsed-lastReport>=.1||ratio===1&&lastReport<seconds){progress(ratio);lastReport=elapsed}
+        if(elapsed>=seconds+.45)capture.stop()
+        else frame=requestAnimationFrame(tick)
       } catch(error) {
-        window.clearInterval(timer)
         fail(error)
       }
-    },1000/30)
+    }
+    frame=requestAnimationFrame(tick)
     const blob=await result
     if(!blob.size)throw new Error(t("录制结果为空"))
     return blob
   } finally {
-    window.clearInterval(timer)
+    cancelAnimationFrame(frame)
     signal.removeEventListener('abort',cancel)
     if(recorder?.state==='recording')recorder.stop()
     stream.getTracks().forEach(track=>track.stop())

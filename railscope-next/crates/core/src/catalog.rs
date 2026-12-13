@@ -120,10 +120,15 @@ pub fn list(pack: &Pack, filter: Filter) -> Result<Page> {
     } else {
         filter.limit.min(150)
     };
-    let mut sql = format!("SELECT {SUMMARY} FROM {ENTITY} ");
-    if !query.is_empty() && source_ref.is_none() && entity_id.is_none() {
-        sql.push_str("JOIN entity_search ON entity_search.entity_id = e.id ");
-    }
+    let search = !query.is_empty() && source_ref.is_none() && entity_id.is_none();
+    let mut sql = if search {
+        // Fix the join order for text queries. Starting with the ordered
+        // catalogue index can run the same FTS search once for every entity.
+        format!("WITH hits AS MATERIALIZED (SELECT entity_id FROM entity_search WHERE entity_search MATCH :query)
+                 SELECT {SUMMARY} FROM hits CROSS JOIN entity e ON e.id=hits.entity_id JOIN geometry g ON g.entity_id=e.id ")
+    } else {
+        format!("SELECT {SUMMARY} FROM {ENTITY} ")
+    };
     if filter.bbox.is_some() {
         sql.push_str("JOIN spatial s ON s.rowid = g.rowid ");
     }
@@ -140,8 +145,6 @@ pub fn list(pack: &Pack, filter: Filter) -> Result<Page> {
         sql.push_str("AND e.source_ref=:source_ref ");
     } else if entity_id.is_some() {
         sql.push_str("AND e.id=:entity_id ");
-    } else if !query.is_empty() {
-        sql.push_str("AND entity_search MATCH :query ");
     }
     if filter.bbox.is_some() {
         sql.push_str("AND s.max_x >= :west AND s.max_y >= :south AND s.min_x <= :east AND s.min_y <= :north ");

@@ -10,8 +10,9 @@ import type { Level } from './operations-api'
 import { LanguageSelect } from './welcome'
 
 export const simulationLevels:Record<Level,string>={l1:'L1 计划',l2:'L2 径路',l3:'L3 场景'}
-type Mode='detail'|'operations'|'analysis'|'data'
-const layoutNames:Record<Mode,string>={detail:'地图',operations:'运行',analysis:'分析与诊断',data:'数据'}
+export type WorkbenchMode='detail'|'operations'|'national'|'history'|'analysis'|'data'
+type Mode=WorkbenchMode
+const layoutNames:Record<Mode,string>={detail:'地图',operations:'城轨运行',national:'国铁运行',history:'建设动画',analysis:'分析与诊断',data:'数据'}
 type Panel='hideLeft'|'hideRight'|'hideBottom'
 const panels:Record<Panel,string>={hideLeft:'任务面板',hideRight:'对象面板',hideBottom:'底部工作区'}
 export type SettingsSection='map'|'tracks'|'layers'|'layout'|'simulation'|'data'

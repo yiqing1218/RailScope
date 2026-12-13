@@ -138,6 +138,7 @@ export class MapController {
         version: 8,
         sources: {
           'line-history': {type:'geojson',data:{...empty,features:[]}},
+          'line-history-progress': {type:'geojson',data:{...empty,features:[]}},
           [focusStationSource]:{type:'geojson',promoteId:'rid',data:{...empty,features:[]}},
           exact: { type: 'geojson', data: { ...empty, features: [] } },
           'train-path': { type: 'geojson', data: { ...empty, features: [] } },
@@ -150,13 +151,13 @@ export class MapController {
           [editId]: { type: 'geojson', promoteId: 'rid', data: { ...empty, features: [] } },
         },
         layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#cadde0' } },
-          ...(['planned','construction','operating','disused','unknown'] as const).map((status):maplibre.LayerSpecification=>({
-            id:`line-history-${status}`,type:'line',source:'line-history',filter:['==',['get','status'],status],
+          ...['line-history','line-history-progress'].flatMap(source=>(['planned','construction','operating','disused','unknown'] as const).map((status):maplibre.LayerSpecification=>({
+            id:`${source}-${status}`,type:'line',source,filter:['==',['get','status'],status],
             layout:{'line-join':'round','line-cap':'round'},
             paint:{'line-width':4,'line-color':['coalesce',['get','color'],{operating:'#e23349',construction:'#d0842d',
               planned:'#8a68b3',disused:'#77838e',unknown:'#aab2b9'}[status]],
               ...(status==='planned'||status==='construction'?{'line-dasharray':status==='planned'?[1,3]:[5,3]}:{})}
-          })),{id:'line-history-head',type:'circle',source:'line-history',filter:['==',['get','status'],'head'],
+          }))),{id:'line-history-head',type:'circle',source:'line-history-progress',filter:['==',['get','status'],'head'],
             paint:{'circle-radius':5,'circle-color':['coalesce',['get','color'],'#117568'],
               'circle-stroke-color':'white','circle-stroke-width':2}}],
       },
@@ -381,7 +382,9 @@ export class MapController {
       layout:{'text-field':['get','label'],'text-font':['Microsoft YaHei UI'],'text-size':11,'text-offset':[0,1.15]},
       paint:{'text-color':'#105867','text-halo-color':'#fff','text-halo-width':1.3}})
     for(const mode of stationModes)for(const id of focusStationLayers(mode))this.map.moveLayer(id)
-    for(const status of ['planned','construction','operating','disused','unknown'])this.map.moveLayer(`line-history-${status}`)
+    for(const source of ['line-history','line-history-progress']){
+      for(const status of ['planned','construction','operating','disused','unknown'])this.map.moveLayer(`${source}-${status}`)
+    }
     for(const id of ['line-history-head',nationalRoute,nationalMarker,nationalLabel])this.map.moveLayer(id)
     this.orderBasemap()
     this.paintBasemap()
@@ -854,11 +857,21 @@ export class MapController {
     if(factor===1)this.unmutedPaint.clear()
   }
 
-  setHistory(features:FeatureCollection|null) {
+  private historyBase?:FeatureCollection|null
+  private historyProgress?:FeatureCollection
+  setHistory(features:FeatureCollection|null,progress?:FeatureCollection) {
     const changed=this.history!==!!features
     this.history=!!features
-    const source=this.map.getSource('line-history') as GeoJSONSource|undefined
-    source?.setData(features??{...empty,features:[]})
+    if(this.historyBase!==features){
+      const source=this.map.getSource('line-history') as GeoJSONSource|undefined
+      source?.setData(features??{...empty,features:[]})
+      if(source)this.historyBase=features
+    }
+    if(this.historyProgress!==progress){
+      const source=this.map.getSource('line-history-progress') as GeoJSONSource|undefined
+      source?.setData(progress??{...empty,features:[]})
+      if(source)this.historyProgress=progress
+    }
     if(changed)this.refreshVisibility()
   }
 

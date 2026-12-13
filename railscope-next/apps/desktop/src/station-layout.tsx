@@ -240,7 +240,7 @@ export function StationLayoutDialog({snapshot,context,close,locate,onSaved}:{sna
           <option value="track">{t("轨道横向")}</option><option value="north">{t("北向上")}</option>
         </select></label>}
         {view==='schematic'&&<label><input type="checkbox" checked={!drawing.free_alignment} disabled={saving}
-          onChange={event=>change({free_alignment:!event.target.checked})}/>{t("正线水平")}</label>}
+          onChange={event=>change({free_alignment:!event.target.checked})}/>{t("主体正线水平")}</label>}
         {view==='schematic'&&<>
           <label title="仅隐藏站身以外的短尽头支线，保留接通两端的线路及手调对象">剪枝
             <select aria-label="站场剪枝" value={limit} onChange={e=>setLimit(Number(e.target.value))}>
@@ -332,7 +332,7 @@ export function StationLayoutDialog({snapshot,context,close,locate,onSaved}:{sna
             <rect width={printWidth} height={printHeight} fill="#fff"/>
             <text x="28" y="34" fontWeight="700" fontSize="22">{title}</text>
             <text x="28" y="56" fill="#516879">{[
-              t(plan?"正线水平 · 矩形站台为非比例符号 · 岔线按接轨关系展开":schematic?"矩形站台为非比例符号 · 按物理拓扑连接":"源几何平面 · 自动参考"),
+              t(plan?"主体正线水平 · 引线保留转向 · 矩形站台为非比例符号":schematic?"矩形站台为非比例符号 · 按物理拓扑连接":"源几何平面 · 自动参考"),
               context.train?t("{0} · 车次资料叠加",context.train):'',
             ].filter(Boolean).join(' · ')}</text>
             <defs><clipPath id={clip}><rect x={plot.x} y={plot.y} width={plot.width} height={plot.height}/></clipPath></defs>

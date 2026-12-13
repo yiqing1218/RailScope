@@ -41,6 +41,7 @@ export function HistoryStudio({snapshot,initialLine,exported,close,importData}:{
   const [timing,setTiming]=useState<Timing>('phases')
   const [size,setSize]=useState<'landscape'|'portrait'>('landscape')
   const [quality,setQuality]=useState(720)
+  const [fps,setFps]=useState(60)
   const formats=useMemo(()=>videoFormats(),[])
   const [format,setFormat]=useState(formats[0]?.type??'')
   const [options,setOptions]=useState<PictureOptions>(()=>({
@@ -161,14 +162,16 @@ export function HistoryStudio({snapshot,initialLine,exported,close,importData}:{
       setDrawingReady(true)
     } catch(cause){setDrawingReady(false);setError(String(cause))}
   },[lines,options,showBoundary,boundary,width,height,playback,atlas,page])
-  useEffect(()=>{if(!recorder.current)drawing.current?.(progress)},[progress])
+  useEffect(()=>{if(!recorder.current&&!playing)drawing.current?.(progress)},[progress,playing])
   useEffect(()=>{
     if(!playing)return
     const start=performance.now()-current.current*seconds*1000
-    let frame=0
+    let frame=0,last=0
     const update=(now:number)=>{
       const value=Math.min(1,(now-start)/(seconds*1000))
-      seek(value)
+      current.current=value
+      drawing.current?.(value)
+      if(now-last>=100||value===1){setProgress(value);last=now}
       if(value<1)frame=requestAnimationFrame(update)
       else setPlaying(false)
     }
@@ -193,7 +196,7 @@ export function HistoryStudio({snapshot,initialLine,exported,close,importData}:{
     const signal=new AbortController()
     recorder.current=signal
     void (async()=>{
-      const blob=await recordBuildVideo(output,draw,seconds,chosenFormat.type,signal.signal,seek)
+      const blob=await recordBuildVideo(output,draw,seconds,chosenFormat.type,signal.signal,seek,fps)
       if(!signal.signal.aborted){
         downloadFile(blob,options.title||t('上海地铁建设史'),chosenFormat.extension)
         setMessage(t("{0} 视频已生成",chosenFormat.extension.toUpperCase()))
@@ -342,6 +345,8 @@ export function HistoryStudio({snapshot,initialLine,exported,close,importData}:{
               <option value="landscape">{t("横屏 16:9")}</option><option value="portrait">{t("竖屏 9:16")}</option></select></label>
             <label>{t("分辨率")}<select value={quality} onChange={event=>setQuality(Number(event.target.value))}>
               <option value={720}>720p</option><option value={1080}>1080p</option></select></label>
+            <label>{t("视频帧率")}<select value={fps} onChange={event=>setFps(Number(event.target.value))}>
+              <option value={60}>60 fps</option><option value={30}>30 fps</option></select></label>
           </div>
           <label className="studio-field">{t("视频格式")}<select value={format} onChange={event=>setFormat(event.target.value)} disabled={!formats.length}>
             {!formats.length&&<option value="">{t("当前环境不支持视频编码")}</option>}

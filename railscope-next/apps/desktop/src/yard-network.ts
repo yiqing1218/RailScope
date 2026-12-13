@@ -207,7 +207,10 @@ export function yardNetwork(layout:StationLayout,settings:DrawingSettings,schema
   const links=new Set<string>()
   const connector=/联络|疏解|接轨|出入段|走行线/
   for(const line of Object.values(layout.lines)){
-    if(connector.test(line.name))for(const id of line.edges)links.add(id)
+    for(const id of line.edges){
+      protect.add(id)
+      if(connector.test(line.name))links.add(id)
+    }
   }
   for(const object of layout.objects){
     if(connector.test(object.name))links.add(object.id)
@@ -220,7 +223,14 @@ export function yardNetwork(layout:StationLayout,settings:DrawingSettings,schema
     [{id:object.id,from:object.from_node,to:object.to_node,kind:String(object.kind),meters:object.meters,
       points:schematic.path(object.geometry.coordinates,object.from_node,object.to_node)}]:[])
     .filter(track=>track.points.length>1)
+  const platformBands=layout.objects.flatMap(object=>{
+    if(object.kind!=='platform'||object.mode&&object.mode!==layout.mode)return []
+    const rings=object.geometry.type==='Polygon'?[object.geometry.coordinates[0]]:
+      object.geometry.type==='MultiPolygon'?object.geometry.coordinates.map(polygon=>polygon[0]):[]
+    return rings.map(ring=>box(schematic.path(ring))).map(([x0,y0,x1,y1])=>[x0-22,y0-38,x1+22,y1+38])
+  })
   for(const track of source){
+    if(platformBands.some(platform=>overlap(platform,box(track.points))))protect.add(track.id)
     if(links.has(track.id)&&track.kind!=='crossover'&&
       (track.points.every(p=>p[0]<body[0])||track.points.every(p=>p[0]>body[1])))track.kind='connector'
   }

@@ -130,10 +130,12 @@ fn run(db: &Connection, id: &str) -> Result<Value> {
     let Some(corridor) = result["corridor"].as_str() else {
         return Ok(result.clone());
     };
-    let (parts, meters, edges): (String, f64, u32) = db.query_row(
-        "SELECT parts,meters,json_array_length(edges) FROM corridor WHERE id=?",
+    let (parts, meters, edges, reference): (String, f64, u32, Value) = db.query_row(
+        "SELECT parts,meters,json_array_length(edges),source,verification,
+                (SELECT value FROM meta WHERE key='snapshot') FROM corridor WHERE id=?",
         [corridor],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, json!({"source":column(r,3)?,
+                "verification":column(r,4)?,"snapshot":column(r,5)?}))),
     )?;
     let mut stmt=db.prepare(
         "SELECT l.points FROM json_each(?1) p JOIN leg l ON l.id=p.value ORDER BY CAST(p.key AS INT)")?;
@@ -162,6 +164,7 @@ fn run(db: &Connection, id: &str) -> Result<Value> {
     result["geometry"] = json!({"type":"MultiLineString","coordinates":parts});
     result["meters"] = json!(meters);
     result["edges"] = json!(edges);
+    result["reference"] = reference;
     Ok(result.clone())
 }
 

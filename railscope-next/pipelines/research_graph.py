@@ -3,6 +3,7 @@
 from collections import defaultdict
 from functools import lru_cache
 from heapq import heappop, heappush
+from itertools import count
 from math import cos, hypot, inf, radians
 
 from shapely import from_wkb
@@ -26,7 +27,7 @@ class RailGraph:
             FROM entity e JOIN edge ed ON e.id=ed.id
             JOIN node a ON a.id=ed.from_node JOIN node b ON b.id=ed.to_node
             WHERE e.kind='rail' AND e.status='operating'
-            AND e.class <> 'spur'
+            AND e.class NOT IN ('spur','unknown')
         """):
             self.edges[key] = (a, b, length, kind, forward, reverse)
             self.nodes[a] = (ax, ay)
@@ -83,6 +84,43 @@ class RailGraph:
         row = self.db.execute("SELECT wgs84_wkb FROM geometry WHERE entity_id=?", (edge,)).fetchone()
         return list(from_wkb(row[0]).coords) if row and row[0] else []
 
+    @lru_cache(maxsize=150000)
+    def tangent(self, edge, from_start):
+        """Unit vector pointing away from the node along the source track."""
+        vertices = self.shape(edge)
+        if len(vertices) < 2:
+            return None
+        ordered = vertices if from_start else vertices[::-1]
+        origin = ordered[0]
+        # Use a short local chord so a curve elsewhere on the edge cannot
+        # hide an impossible move at the actual turnout.
+        walked = 0
+        for a, b in zip(ordered, ordered[1:]):
+            step = distance(a, b)
+            if step <= 0:
+                continue
+            fraction = min(1, (25 - walked) / step)
+            x = (a[0] + (b[0] - a[0]) * fraction - origin[0]) * cos(radians(origin[1]))
+            y = a[1] + (b[1] - a[1]) * fraction - origin[1]
+            walked += step
+            if walked >= 25:
+                break
+        if not walked or not (norm := hypot(x, y)):
+            return None
+        return x / norm, y / norm
+
+    @lru_cache(maxsize=250000)
+    def permits_turn(self, incoming, outgoing):
+        if incoming is None:
+            return True
+        if incoming[0] == outgoing[0]:
+            return incoming == outgoing
+        a = self.tangent(incoming[0], not incoming[1])
+        b = self.tangent(outgoing[0], outgoing[1])
+        # Both vectors point away from the switch. An angle below 60°
+        # would require a reversal greater than 120° through the switch.
+        return a is not None and b is not None and a[0]*b[0]+a[1]*b[1] <= .5
+
     @lru_cache(maxsize=8192)
     def station_node(self, x, y, profile):
         candidates={}
@@ -100,6 +138,8 @@ class RailGraph:
         if allowed is not None:
             starts = [a for a in starts if a[1] in allowed]
             ends = [a for a in ends if a[1] in allowed]
+        if departure:
+            starts = [a for a in starts if a[1] == departure[0]]
         if single:
             starts,ends = starts[:1],ends[:1]
         else:
@@ -130,6 +170,7 @@ class RailGraph:
             targets[target_node].append((0,None))
             destination=self.nodes[target_node]
         queue, costs, previous = [], {}, {}
+        sequence = count()
         end_dist = {}
 
         def estimate(node):
@@ -138,11 +179,13 @@ class RailGraph:
             return end_dist[node]
 
         def push(node, g, parent, clip):
-            if g >= costs.get(node, inf) or g + estimate(node) >= best:
+            incoming = clip[:2] if clip and (departure or abs(clip[3]-clip[2]) > 1e-8) else None
+            state = node, incoming
+            if g >= costs.get(state, inf) or g + estimate(node) >= best:
                 return
-            costs[node] = g
-            previous[node] = (parent, clip)
-            heappush(queue, (g+estimate(node), g, node))
+            costs[state] = g
+            previous[state] = (parent, clip)
+            heappush(queue, (g+estimate(node), g, next(sequence), state))
 
         for rank, key, t, a, b, length, forward, reverse in starts:
             cost = length * self.weight(self.edges[key][3], profile)
@@ -155,20 +198,22 @@ class RailGraph:
         visited = 0
         max_expansions = 26000 if extra_budget else 7500
         while queue:
-            estimate_total, g, node = heappop(queue)
+            estimate_total, g, _, state = heappop(queue)
+            node, incoming = state
             if estimate_total >= best:
                 break
-            if g != costs[node]:
+            if g != costs[state]:
                 continue
             visited += 1
             if visited > max_expansions:
                 break
             for cost, suffix in targets.get(node, ()):
-                if g+cost >= best:
+                if g+cost >= best or (suffix and abs(suffix[3]-suffix[2]) > 1e-8 and
+                                      not self.permits_turn(incoming, suffix[:2])):
                     continue
                 best = g + cost
                 solution = [suffix] if suffix else []
-                step = node
+                step = state
                 while step is not None:
                     parent, clip = previous[step]
                     if clip: solution.append(clip)
@@ -177,8 +222,10 @@ class RailGraph:
             for other, key, forward in self.adjacency.get(node, ()):
                 if allowed is not None and key not in allowed:
                     continue
+                if not self.permits_turn(incoming, (key, forward)):
+                    continue
                 length, kind = self.edges[key][2:4]
-                push(other, g + length*self.weight(kind, profile), node,
+                push(other, g + length*self.weight(kind, profile), state,
                      (key, forward, 0. if forward else 1., 1. if forward else 0.))
         if solution:
             length = sum(self.edges[key][2]*abs(end-start) for key, _, start, end in solution)
@@ -195,14 +242,16 @@ class RailGraph:
             if len(vertices) < 2 or abs(start-end) < 1e-8:
                 continue
             clipped = list(substring(LineString(vertices), start, end, normalized=True).coords)
-            coordinates.extend(clipped[1:] if coordinates and clipped[0] == coordinates[-1] else clipped)
+            if coordinates:
+                if distance(coordinates[-1], clipped[0]) > 3:
+                    return []
+                if clipped[0] == coordinates[-1]:
+                    clipped = clipped[1:]
+            coordinates.extend(clipped)
         if len(coordinates) < 2:
             return []
         line = LineString(coordinates)
-        points = list(line.simplify(.00019).coords)
-        if len(points) > 600:
-            # Bounded simplified display geometry is shared by all trains.
-            points = [tuple(line.interpolate(i/599, normalized=True).coords[0]) for i in range(600)]
+        points = list(line.simplify(.00004, preserve_topology=False).coords)
         length = 0.
         result = [[round(points[0][0],6), round(points[0][1],6), 0.]]
         for a, b in zip(points, points[1:]):
@@ -219,6 +268,9 @@ class RailGraph:
             for key, forward, start, end in leg:
                 if abs(start-end) < 1e-8:
                     continue
+                if (key not in self.edges or not self.edges[key][4 if forward else 5]
+                    or not (0 <= start <= 1 and 0 <= end <= 1) or forward != (end > start)):
+                    return None
                 if combined and combined[-1][0] == key:
                     old = combined[-1]
                     if old[1] != forward or abs(old[3]-start) > 1e-7:
@@ -230,6 +282,8 @@ class RailGraph:
                     exit = self.edges[old_key][1 if old_forward else 0]
                     entry = self.edges[key][0 if forward else 1]
                     if exit != entry or abs(old_end-int(old_forward))>1e-7 or abs(start-int(not forward))>1e-7:
+                        return None
+                    if not self.permits_turn((old_key, old_forward), (key, forward)):
                         return None
                 combined.append((key, forward, start, end))
         return combined or None

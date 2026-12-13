@@ -13,6 +13,7 @@ export type PlanStop={
   arrival:number|null;departure:number|null;evidence:string;
 }
 export type PlanDetail=PlanRun&{stops:PlanStop[];geometry?:Geometry;meters?:number;edges?:number;
+  reference?:{source:string;verification:string;snapshot:string};
   parallel?:{id:string;code:string;stops:PlanStop[]}[];source?:{label:string;url:string;version:string}}
 export type PlanMarker={id:string;label:string;point:[number,number]}
 export type PlanPage={items:PlanRun[];next:number|null;total:number}
@@ -60,15 +61,17 @@ export function archiveHistory(lines:ArchiveLine[]):HistoryLine[]{
       if(!event.date||event.forecast)return []
       const id=event.section
       if(id&&event.geometry&&event.status){
+        const displayNode=(point:number[])=>id+':'+point.slice(0,2).join(',')
         if(event.geometry.type==='MultiLineString'){
           event.geometry.coordinates.forEach((coords,part)=>{
+            if(coords.length<2)return
             const key=id+'/'+part
             edges[key]={type:'LineString',coordinates:coords}
-            drawing_edges[key]={edge_id:key,from_node:key+':start',to_node:key+':end'}
+            drawing_edges[key]={edge_id:key,from_node:displayNode(coords[0]),to_node:displayNode(coords.at(-1)!)}
           })
-        }else if(event.geometry.type==='LineString'){
+        }else if(event.geometry.type==='LineString'&&event.geometry.coordinates.length>=2){
           edges[id]=event.geometry
-          drawing_edges[id]={edge_id:id,from_node:id+':start',to_node:id+':end'}
+          drawing_edges[id]={edge_id:id,from_node:displayNode(event.geometry.coordinates[0]),to_node:displayNode(event.geometry.coordinates.at(-1)!)}
         }
       }
       const edge_ids=id&&event.geometry&&event.status?Object.keys(edges).filter(key=>key===id||key.startsWith(id+'/')):[]

@@ -848,19 +848,21 @@ summary { cursor: pointer; color: #3b575c; }
   background:var(--atlas-surface);border:2px solid var(--line-accent)}
 .dossier-specs div {padding:4px;border-bottom:1px solid var(--atlas-stroke)}
 .dossier-stations small,.dossier-specs small {color:var(--atlas-muted);margin-left:5px}
+.dossier-tabs {padding:6px 9px;gap:4px}
+.dossier-tabs button {flex:1;white-space:nowrap}
+.dossier-overview {margin:5px 13px 0;font-size:12px}
+.dossier-overview div {display:flex;gap:10px;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--atlas-stroke)}
+.dossier-overview dt,.dossier-timeline small {color:var(--atlas-muted)}
+.dossier-overview dd {margin:0;text-align:right;overflow-wrap:anywhere}
+.dossier-actions {display:flex;flex-wrap:wrap;gap:7px;padding:10px 13px}
 @media(max-width:1280px){.map-panel:has(.national-schedule) .network-history {width:min(300px,46%);max-width:none;z-index:4}}
 @media(max-width:940px){.national-schedule {width:min(342px,calc(100% - 20px));right:8px}.map-panel:has(.national-schedule) .network-history {width:min(290px,58%)}}
 
-/* Shared map workspaces. Reserve real canvas space so fitting a line stays centered. */
-.workspace[data-focus] {--library:clamp(315px,28vw,390px);grid-template-columns:0 minmax(0,1fr) 0!important;grid-template-rows:minmax(0,1fr) 0!important}
-.workspace[data-focus=history][data-dossier=true] {grid-template-columns:0 minmax(0,1fr) min(320px,30vw)!important}
-.workspace[data-focus] :is(.task-dock,.bottom-dock,.dock-resize,.atlas-map-button),
-.workspace[data-focus=trains] .inspector,.workspace[data-focus=history][data-dossier=false] .inspector {display:none}
-.workspace[data-focus] .map-canvas {margin-left:var(--library);width:calc(100% - var(--library))}
-.workspace[data-focus] .map-tools {left:calc(var(--library) + 12px);max-width:calc(100% - var(--library) - 64px)}
-.workspace[data-focus=history] .map-canvas {height:calc(100% - 182px)}
-.map-panel .national-schedule,.history-library.atlas-card {position:absolute;inset:0 auto 0 0;width:var(--library);max-height:none;border-radius:0;display:flex;flex-direction:column;overflow:auto;box-shadow:3px 0 14px #132d3710;z-index:3}
+.task-dock>.national-schedule,.task-dock>.history-library {position:static;width:100%;height:100%;max-height:none;border:0;border-radius:0;box-shadow:none;display:flex;flex-direction:column;overflow:auto}
 .national-schedule .atlas-data-scroll {flex:1;max-height:none;min-height:116px}
+.national-clock-actions {display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:4px 0 7px}
+.national-clock-actions label {display:flex;align-items:center;gap:4px}
+.national-clock-actions :is(select,input) {background:var(--atlas-raised);color:var(--atlas-ink);border:1px solid var(--atlas-stroke);border-radius:5px;padding:4px}
 .national-run {display:flex;flex:1;min-height:290px;flex-direction:column}
 .national-schedule .atlas-panel-heading {padding-block:16px}
 .train-tabs button {flex:1;font-size:13px}
@@ -871,8 +873,6 @@ summary { cursor: pointer; color: #3b575c; }
 .national-stops .station-link {font-variant-numeric:tabular-nums;white-space:nowrap}
 .national-schedule>.national-search {margin:8px}
 .national-run-row {grid-template-columns:72px minmax(0,1fr) 15px;padding:10px 13px}
-.map-panel .network-history {inset:0;width:auto;max-height:none;display:block;border:0;background:none;box-shadow:none;padding:0;pointer-events:none;overflow:visible}
-.network-history .atlas-card {pointer-events:auto}
 .history-library {gap:10px;padding:13px}
 .history-summary {padding:0;color:var(--atlas-muted)}
 .history-list {flex:1;overflow:auto;min-height:100px}
@@ -883,15 +883,11 @@ summary { cursor: pointer; color: #3b575c; }
 .history-list small,.history-console small {color:var(--atlas-muted);font-size:11px}
 .history-list i {width:16px;height:5px;border-radius:5px}
 .history-library .primary {margin-left:auto}
-.history-console {position:absolute;inset:auto 0 0 var(--library);height:182px;border-radius:0;padding:11px 18px;overflow:auto}
+.bottom-content>.history-console {position:static;width:100%;max-height:none;min-height:100%;border:0;border-radius:0;padding:7px 14px;overflow:visible;box-shadow:none}
 .history-console strong {font-size:15px;font-variant-numeric:tabular-nums}
 .history-console .network-history-events {max-height:47px;padding:3px 6px;margin:3px 0}
 .history-console input[type=number] {width:95px}
 .history-console select[aria-label="跳到建设节点"] {margin-left:auto}
-@media(max-width:1100px){
-  .workspace[data-focus=history][data-dossier=true] {grid-template-columns:0 minmax(0,1fr) 0!important}
-  .workspace[data-focus=history] .inspector {position:absolute;right:0;width:300px;max-height:80%;z-index:5}
-}
 
 .sidebar .sidebar-heading {padding:15px 16px 12px}
 .sidebar .section-label {margin-top:10px}

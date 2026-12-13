@@ -153,12 +153,14 @@ def import_sources(out, archive, filename, prefix, group):
 
 
 class Schedule:
-    def __init__(self, out, canonical, archive, sample):
+    def __init__(self, out, canonical, archive=None, sample=None, reuse=False):
         self.out = out
-        self.station_index = canonical_stations(canonical)
+        self.station_index = canonical_stations(canonical) if archive else {}
         self.graph = RailGraph(canonical)
         self.archive = archive
         self.sample = sample
+        self.reuse = reuse
+        self.search_missing = True
         self.stations = {}
         self.patterns = {}
         self.pairs = {}
@@ -183,19 +185,34 @@ class Schedule:
         origin,destination = self.stations[a][1:3],self.stations[b][1:3]
         if None in (*origin,*destination) or a==b:
             return None
+        profile_key = profile if direction is None else profile+('+' if direction[1] else '-')+direction[0]
+        if self.reuse:
+            # A valid archived leg already attaches to these exact station
+            # references. Reuse it before performing another graph search.
+            row = self.out.execute('SELECT id,edges FROM leg WHERE profile=? AND origin=? AND destination=?',
+                                   (profile_key, a, b)).fetchone()
+            if row:
+                leg, edges = row
+                course = [tuple(edge) for edge in json.loads(edges)]
+                if course and (not direction or course[0][:2] == direction) and self.graph.corridor([course]):
+                    self.pairs[key] = (leg, course)
+                    return self.pairs[key]
+        if not self.search_missing:
+            return None
         path = self.graph.search(origin,destination,profile,departure=direction)
-        if not path and direction is None:
-            path = self.graph.search(origin,destination,profile,single=False)
+        if not path:
+            path = self.graph.search(origin,destination,profile,single=False,departure=direction)
         if not path:
             self.report['unresolved_pairs'] += 1
             return None
         geometry = self.graph.geometry(path)
         if len(geometry)<2:
             return None
-        leg = self.out.execute(
-            "INSERT INTO leg(profile,origin,destination,edges,points) VALUES(?,?,?,?,?)",
-            (profile if direction is None else profile+('+' if direction[1] else '-')+direction[0],
-             a,b,text_json(path),text_json(geometry))).lastrowid
+        key_profile = 'turns-v1:' + profile_key
+        leg = self.out.execute("""
+            INSERT INTO leg(profile,origin,destination,edges,points) VALUES(?,?,?,?,?)
+            ON CONFLICT(profile,origin,destination) DO UPDATE SET edges=excluded.edges,points=excluded.points
+            RETURNING id""", (key_profile, a, b, text_json(path), text_json(geometry))).fetchone()[0]
         self.pairs[key] = (leg,path)
         return self.pairs[key]
 
@@ -221,8 +238,10 @@ class Schedule:
         key = digest(course)
         length = sum(self.graph.edges[e][2]*abs(b-a) for e,_,a,b in course)
         parts = [pair[0] for pair in pairs]
-        self.out.execute("INSERT OR IGNORE INTO corridor VALUES(?,?,?,?,?,?,?)",
-                         (key,profile,text_json(course),text_json(parts),round(length,1),'automatic_reference','RailScope/OSM'))
+        self.out.execute("""INSERT INTO corridor VALUES(?,?,?,?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET parts=excluded.parts,source=excluded.source""",
+            (key,profile,text_json(course),text_json(parts),round(length,1),
+             'automatic_reference','RailScope/OSM · continuous turns v1'))
         self.patterns[pattern] = (key,parts,'')
         return self.patterns[pattern]
 

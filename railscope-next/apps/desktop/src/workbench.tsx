@@ -13,7 +13,7 @@ import { metrics, recordQuery, recordSelection, startMetrics } from './metrics'
 import { OperationsWorkbench, type OperationsHandle } from './operations-workbench'
 import { chinaDate, opsApi, type ControlPoint, type LegacyIssue, type Level } from './operations-api'
 import { facilityStyles, lifecycles, missingColor, nonRailStationNames, readTrackViews, siteAreaNames, siteRoleNames, sites, svgSymbol, symbolName, thematic, tracks, type TrackViews } from './cartography'
-import { Settings, type SettingsSection } from './settings'
+import { Settings, type SettingsSection, type WorkbenchMode } from './settings'
 import { LanguageSelect, Welcome } from './welcome'
 import { ExternalData, ProfileDetails } from './external-data'
 import { BoundaryExport, HistoryPanel } from './map-publication'
@@ -25,16 +25,23 @@ import { LineDossier } from './line-dossier'
 import { NationalSchedule } from './national-schedule'
 
 const visibilityKey = 'railscope-next.layers'
-type Mode = 'detail' | 'operations' | 'analysis' | 'data'
+type Mode = WorkbenchMode
 const modes: {id:Mode; title:string; description:string; icon:typeof MapIcon}[] = [
   {id:'detail',title:'地图',description:'浏览目录、地图和对象属性。',icon:MapIcon},
-  {id:'operations',title:'运行',description:'编排通道、时刻与列车仿真。',icon:TrainFront},
+  {id:'operations',title:'城轨运行',description:'上海城轨通道、时刻与列车仿真。',icon:TrainFront},
+  {id:'national',title:'国铁运行',description:'全国列车时刻表与计划回放。',icon:TrainFront},
+  {id:'history',title:'建设动画',description:'线路开工、开通与现状。',icon:Clapperboard},
   {id:'analysis',title:'分析与诊断',description:'查询轨道连通性和数据诊断。',icon:Activity},
   {id:'data',title:'数据',description:'管理离线快照、来源与迁移。',icon:Database},
 ]
 const layoutDefaults = {left:310,right:343,bottom:320,hideLeft:false,hideRight:false,hideBottom:true,focusBottom:false}
 type Layout = typeof layoutDefaults
-const defaultLayout = (mode:Mode):Layout => mode==='operations'?{...layoutDefaults,left:248,right:350,hideBottom:false}:layoutDefaults
+const defaultLayout = (mode:Mode):Layout => {
+  if(mode==='operations')return {...layoutDefaults,left:248,right:350,hideBottom:false}
+  if(mode==='history')return {...layoutDefaults,left:330,bottom:220,hideBottom:false}
+  if(mode==='national')return {...layoutDefaults,left:365,hideRight:true}
+  return layoutDefaults
+}
 function layoutPreferences(): Record<Mode,Layout> {
   let saved:Record<string,Partial<Layout>> = {}
   try {
@@ -103,11 +110,11 @@ export function App() {
   const [rightDock,setRightDock]=useState<HTMLDivElement|null>(null)
   const [bottomDock,setBottomDock]=useState<HTMLDivElement|null>(null)
   const [analysisDock,setAnalysisDock]=useState<HTMLDivElement|null>(null)
+  const [historyDock,setHistoryDock]=useState<HTMLDivElement|null>(null)
   const [simulationPlaying,setSimulationPlaying]=useState(false)
   const [operationsDirty,setOperationsDirty]=useState(false)
   const [yard,setYard]=useState<YardContext>()
   const [history,setHistory]=useState<HistoryRequest>()
-  const [nationalPlan,setNationalPlan]=useState(false)
   const [nationalRun,setNationalRun]=useState('')
   const [archiveLine,setArchiveLine]=useState('')
   const [studio,setStudio]=useState<HistoryExport>()
@@ -138,6 +145,14 @@ export function App() {
 
   useEffect(() => {
     try {
+      let lastView=0,viewTimer=0
+      const syncView=()=>{
+        window.clearTimeout(viewTimer)
+        const now=performance.now()
+        const commit=()=>{lastView=performance.now();setView(controller.current?.view())}
+        if(now-lastView>=100)commit()
+        else viewTimer=window.setTimeout(commit,100-(now-lastView))
+      }
       const map = new MapController(canvas.current!, id => {
         setArchiveLine('')
         if (id === null) {
@@ -147,9 +162,9 @@ export function App() {
         const started = performance.now()
         requestAnimationFrame(() => recordSelection(performance.now() - started))
         void select(String(id))
-      }, () => setView(controller.current?.view()), setMapError, id=>{
+      }, syncView, setMapError, id=>{
         if(id.startsWith('national:')){
-          setNationalRun(id.slice(9));setNationalPlan(true)
+          setNationalRun(id.slice(9));enterTrains()
           return
         }
         setMode('operations')
@@ -163,7 +178,7 @@ export function App() {
       if(mapPanel.current)observer.observe(mapPanel.current)
       if(canvas.current)observer.observe(canvas.current)
       setView(map.view())
-      return () => { observer.disconnect(); controller.current = undefined; map.destroy() }
+      return () => { window.clearTimeout(viewTimer);observer.disconnect(); controller.current = undefined; map.destroy() }
     } catch (error) {
       setMapError(t("地图初始化失败 · {0}", String(error)))
     }
@@ -289,6 +304,10 @@ export function App() {
       if (generation !== selection.current) return
       recordQuery(performance.now() - start)
       setDetails(result)
+      if(result.entity.kind==='line'){
+        setArchiveLine('')
+        setLayouts(old=>({...old,detail:{...old.detail,hideRight:false},history:{...old.history,hideRight:false}}))
+      }
       if(locate){
         controller.current?.selectSummary(result.entity)
         controller.current?.fit(result.entity.bounds)
@@ -398,32 +417,33 @@ export function App() {
   const precise=!overview && active && (zoom>=15||zoom>active.max_zoom||(active.source_schema>=3&&zoom>=9))
   const entity=details?.entity
   const metroLine=entity?.kind==='line'&&['subway','light_rail','tram'].includes(entity.class)
-  const trainHome=mode==='detail'&&nationalPlan
-  const historyHome=mode==='detail'&&!!history
+  const trainHome=mode==='national'
+  const historyHome=mode==='history'
   function enterTrains(){
     setHistory(undefined)
-    setMode('detail')
-    setNationalPlan(true)
+    setMode('national')
+    setLayouts(old=>({...old,national:{...old.national,hideLeft:false}}))
     operationsMap.revealLayer('railTrains')
     operationsMap.revealLayer('route')
   }
   function showLineHistory(id?:string,city?:string,name?:string,date?:string){
     const b=entity?.kind==='line'?entity.bounds:undefined
     const lineBounds:Bounds|undefined=b&&b[2]-b[0]<5.6&&b[3]-b[1]<5.6?[b[0]-.08,b[1]-.08,b[2]+.08,b[3]+.08]:undefined
-    setMode('detail')
-    setNationalPlan(false)
-    setHistory({archiveId:id,archiveCity:city,lineId:entity?.kind==='line'?entity.id:undefined,
+    setMode('history')
+    setLayouts(old=>({...old,history:{...old.history,hideBottom:false}}))
+    setHistory({archiveId:id,archiveCity:city??(metroLine?undefined:'全国'),lineId:entity?.kind==='line'?entity.id:undefined,
       lineName:name??entity?.name,lineBounds:metroLine?lineBounds:undefined,milestone:date})
   }
   return <div className="app" data-theme={theme} data-language={language}>
     <header className="top">
       <div className="brand"><div className="brand-icon"><TrainFront size={23} strokeWidth={1.7} /></div><strong>RailScope <span>Next</span></strong></div>
       <nav aria-label={t("工作台")}>
-        {modes.map(({id,title,description,icon:Icon})=><button key={id} className={!trainHome&&!historyHome&&mode===id?'selected':''} aria-current={!trainHome&&!historyHome&&mode===id?'page':undefined}
-          aria-label={t(title)} title={t(description)} onClick={()=>{setNationalPlan(false);setHistory(undefined);setMode(id)}}><Icon size={17}/><span>{t(title)}</span></button>)}
-        <button disabled={!active} className={trainHome?'selected':''} aria-current={trainHome?'page':undefined} title="全国列车时刻表与计划回放" onClick={enterTrains}><TrainFront size={17}/>国铁运行</button>
-        <button className={historyHome?'studio-trigger selected':'studio-trigger'} aria-current={historyHome?'page':undefined} aria-label={t("建设动画")} title={t("建设动画")}
-          disabled={!active} onClick={()=>{setMode('detail');setNationalPlan(false);setArchiveLine('');setHistory(value=>value?undefined:{})}}><Clapperboard size={17}/><span>{t("建设动画")}</span></button>
+        {modes.map(({id,title,description,icon:Icon})=><button key={id} className={mode===id?'selected':''} aria-current={mode===id?'page':undefined}
+          disabled={!active&&(id==='history'||id==='national')} aria-label={t(title)} title={t(description)} onClick={()=>{
+            if(id==='national'){enterTrains();return}
+            if(id==='history'&&!historyHome){setHistory({});setArchiveLine('')}
+            setMode(id)
+          }}><Icon size={17}/><span>{t(title)}</span></button>)}
         <button aria-haspopup="dialog" title={t("设置 (Ctrl+,)")} onClick={()=>setSettingsOpen(true)}><SettingsIcon size={17}/>{t("设置")}</button>
       </nav>
       <div className="workspace-tools">
@@ -454,16 +474,23 @@ export function App() {
         ...old.workspace,revision:state.revision,can_undo:state.can_undo,can_redo:state.can_redo,
       }}:old)}
       close={()=>setYard(undefined)} locate={id=>{
-        setYard(undefined);setMode('detail');setHistory(undefined);setNationalPlan(false)
+        setYard(undefined);setMode('detail');setHistory(undefined)
         setLayouts(old=>({...old,detail:{...old.detail,hideRight:false}}))
         void select(id,undefined,true)
       }}/>}
     {active&&studio&&<HistoryStudio key={active.snapshot} snapshot={active.snapshot} exported={studio}
       close={()=>setStudio(undefined)} importData={()=>{setStudio(undefined);openExternal()}}/>}
-    <main className="workspace" data-focus={trainHome?"trains":historyHome?"history":undefined} data-dossier={!!archiveLine&&!layout.hideRight} data-mode={mode} data-left={!layout.hideLeft} data-right={!layout.hideRight}
+    <main className="workspace" data-mode={mode} data-left={!layout.hideLeft} data-right={!layout.hideRight}
       style={{gridTemplateColumns:`${layout.hideLeft?'0px':`min(${layout.left}px, 32vw)`} minmax(0, 1fr) ${layout.hideRight?'0px':`min(${layout.right}px, 33vw)`}`,
         gridTemplateRows:`minmax(${layout.focusBottom&&!layout.hideBottom?'115px':'0'},1fr) ${layout.hideBottom?'0px':layout.focusBottom?'min(67vh, 760px)':`min(${layout.bottom}px, 55vh)`}`}}>
       <aside className="task-dock" aria-label={t("任务面板")} hidden={layout.hideLeft}>
+      {active&&historyHome&&<NetworkHistory
+        key={[active.snapshot,history?.lineId,history?.archiveId,history?.milestone].join(':')} snapshot={active.snapshot} national={active.region!=='上海'}
+        map={controller.current} initial={history} bottomDock={historyDock} close={()=>setMode('detail')} exportVideo={setStudio}
+        openLine={id=>{setArchiveLine(id);if(id)setLayout(old=>({...old,hideRight:false}))}}
+        importData={()=>{setHistory(undefined);openExternal()}}/>}
+      {active&&trainHome&&<NationalSchedule map={controller.current} selection={nationalRun} select={setNationalRun}
+        locateStation={([x,y])=>controller.current?.fit([x,y,x,y],14)} close={()=>{setMode('detail');setNationalRun('')}}/>}
       <div className="catalog-dock" hidden={mode!=='detail'}><Catalog pack={active} selected={details?.entity.id} onSelect={item => { void select(item.id, item) }}
         group={group} setGroup={setGroup} view={view?.bounds} visibility={visibility}
         workspaceChange={workspaceChange}
@@ -548,24 +575,13 @@ export function App() {
             <LayerPreset onPreset={onPreset}/>
             <details className="rail-legend"><summary>{t("图例")}</summary><MapLegend views={trackViews}/></details>
           </div></details>
-          {active&&<button className="atlas-map-button" aria-pressed={nationalPlan} onClick={()=>{
-            if(trainHome)setNationalPlan(false)
-            else enterTrains()
-          }}><TrainFront size={15}/>全国时刻表</button>}
           {active&&<BoundaryExport map={controller.current} pack={active} visibility={visibility} key={active.snapshot}/>}
           {active&&mode==='detail'&&<YardPicker key={active.snapshot} snapshot={active.snapshot} local={active.region==='上海'}
             open={station=>setYard({stationId:station.id,name:station.name})}/>}
-          {active&&mode==='detail'&&!history&&!nationalPlan&&details?.entity.kind==='line'&&!metroLine&&
+          {active&&mode==='detail'&&details?.entity.kind==='line'&&!metroLine&&
             <HistoryPanel key={`${active.snapshot}:${details.entity.id}:${details.workspace.revision}`}
               map={controller.current} snapshot={active.snapshot} lineId={details.entity.id}/>}
         </div>
-        {active&&mode==='detail'&&history&&<NetworkHistory
-          key={[active.snapshot,history.lineId,history.archiveId,history.milestone].join(':')} snapshot={active.snapshot} national={active.region!=='上海'}
-          map={controller.current} initial={history} close={()=>setHistory(undefined)} exportVideo={setStudio}
-          openLine={id=>{setArchiveLine(id);setLayout(old=>({...old,hideRight:false}))}}
-          importData={()=>{setHistory(undefined);openExternal()}}/>}
-        {active&&trainHome&&<NationalSchedule map={controller.current} selection={nationalRun} select={setNationalRun}
-          locateStation={([x,y])=>controller.current?.fit([x,y,x,y],14)} close={()=>{setNationalPlan(false);setNationalRun('')}}/>}
         {!active && !changing && !globalError && <div className="map-empty">
           <Database size={24} /><h2>{t("尚未加载离线地图")}</h2>
           <button className="primary compact" onClick={()=>setWelcomeOpen(true)}>{t("使用指南")}</button>
@@ -576,12 +592,12 @@ export function App() {
         {!globalError && changing && <div className="map-loading">{t("正在校验本地数据包…")}</div>}
       </section>
       <aside className="inspector" aria-label={t("工作面板")} hidden={layout.hideRight}>
-        {active&&archiveLine&&mode==='detail'&&<LineDossier key={archiveLine} id={archiveLine} snapshot={active.snapshot}
+        {active&&archiveLine&&historyHome&&<LineDossier key={archiveLine} id={archiveLine} snapshot={active.snapshot}
           title="线路档案" preview={showLineHistory}
           locate={([x,y])=>controller.current?.fit([x,y,x,y],14)} close={()=>setArchiveLine('')}/>}
-        <div hidden={mode==='data'||mode==='operations'||(mode==='detail'&&!!archiveLine)}>
-          <div className="panel-title"><FileText size={16} /><h2>{t("对象属性")}</h2>{details && <button className="icon" aria-label={t("清除选中")} onClick={clear}><X size={17} /></button>}</div>
-          {entity&&(entity.site||entity.kind==='line')&&<div className="inspector-links">
+        <div hidden={mode==='data'||mode==='operations'||(historyHome&&!!archiveLine)}>
+          <div className="panel-title"><FileText size={16} /><h2>{entity?.kind==='line'?t("线路详情"):t("对象属性")}</h2>{details && <button className="icon" aria-label={t("清除选中")} onClick={clear}><X size={17} /></button>}</div>
+          {entity&&(entity.site||entity.kind==='line'||entity.map_line_reference)&&<div className="inspector-links">
             {entity.site&&<button className="secondary compact" onClick={()=>setYard({stationId:entity.id,name:details?.workspace.value.name||entity.name})}>
               <TrainTrack size={14}/>{t("站场平面图")}</button>}
             {entity.kind==='line'&&<button className="secondary compact" onClick={()=>{
@@ -591,13 +607,18 @@ export function App() {
               }else setDetailError(t("该线路暂无已编排的通道或运行计划。"))
             }}>{t("打开运行图")}</button>}
             {entity.kind==='line'&&<button className="secondary compact" onClick={()=>showLineHistory()}><Clapperboard size={14}/>{t("建设历史")}</button>}
+            {entity.kind!=='line'&&entity.map_line_reference&&<button className="secondary compact" onClick={()=>{
+              const line=entity.map_line_reference!.line
+              void select(line.id,line)
+            }}><RouteIcon size={14}/>{entity.map_line_reference.line.name}</button>}
           </div>}
           {backStation&&details?.entity.kind==='line'&&<button className="secondary compact" onClick={()=>{void select(backStation.id,backStation);setBackStation(undefined)}}>{t("返回")} {backStation.name}</button>}
           {detailError && <p className="error-text" role="alert">{detailError}</p>}
           {busy ? <div className="blank">{t("正在读取对象…")}</div> : details && active
             ? <>{entity?.kind==='line'&&<LineDossier key={entity.id} id={entity.id} snapshot={active.snapshot}
                 title={details.workspace.value.name||entity.name} tint={details.workspace.value.color}
-                classification={className(entity.class)} preview={showLineHistory}
+                classification={className(entity.class)} inspection={details} preview={showLineHistory}
+                locateLine={()=>controller.current?.fit(entity.bounds)}
                 locate={([x,y])=>controller.current?.fit([x,y,x,y],14)}/>}
               <details className="atlas-raw-details" open={entity?.kind!=='line'}><summary>对象参数与编辑</summary>
               <Properties key={details.entity.id} inspection={details} pack={active} exact={exact}
@@ -616,12 +637,13 @@ export function App() {
       </aside>
       <section className="bottom-dock" aria-label={t("底部工作区")} hidden={layout.hideBottom}>
         <div className="dock-resize bottom" aria-hidden="true" onPointerDown={e=>resize(e,'bottom')}/>
-        <div className="panel-title"><PanelBottom size={15}/><h2>{mode==='operations'?t("时刻与运行图"):mode==='analysis'?t("分析结果"):t("底部工作区")}</h2>
+        <div className="panel-title"><PanelBottom size={15}/><h2>{historyHome?t("建设时间轴"):mode==='operations'?t("时刻与运行图"):mode==='analysis'?t("分析结果"):t("底部工作区")}</h2>
           <button className="icon" aria-label={t("聚焦底部工作区")} aria-pressed={layout.focusBottom} onClick={()=>setLayout(old=>({...old,focusBottom:!old.focusBottom}))}><Maximize2 size={15}/></button>
           <button className="icon" aria-label={t("收起底部工作区")} onClick={()=>setLayout(old=>({...old,hideBottom:true,focusBottom:false}))}><X size={16}/></button>
         </div>
         <div ref={setBottomDock} className="bottom-content" hidden={mode!=='operations'}/>
         <div ref={setAnalysisDock} className="bottom-content" hidden={mode!=='analysis'}/>
+        <div ref={setHistoryDock} className="bottom-content" hidden={!historyHome}/>
       </section>
     </main>
     <footer className="statusbar">

@@ -7,7 +7,7 @@ export function platformBox(ring:P[],tracks:P[][],zoom:number){
   let left=Infinity,right=-Infinity
   for(const [x] of ring){left=Math.min(left,x);right=Math.max(right,x)}
   if(right-left<.1)return
-  const x=(left+right)/2,span=right-left
+  const x=(left+right)/2
   function cuts(path:P[],at:number){
     const ys:number[]=[]
     for(let i=1;i<path.length;i++){
@@ -28,24 +28,33 @@ export function platformBox(ring:P[],tracks:P[][],zoom:number){
     if(y<center)top=Math.max(top,y+inset)
     else bottom=Math.min(bottom,y-inset)
   }
-  if(bottom-top<zoom){top=low;bottom=high}
-  const y=(top+bottom)/2
-  // Shorten only the glyph at a converging throat. Never move a switch.
-  for(const path of tracks)for(let i=1;i<path.length;i++){
-    const [u,v]=path[i-1],[a,b]=path[i]
-    if(Math.max(u,a)<left||Math.min(u,a)>right||Math.max(v,b)<top-inset||Math.min(v,b)>bottom+inset)continue
-    const xs=[u,a].filter((_,j)=>[v,b][j]>=top-inset&&[v,b][j]<=bottom+inset)
-    for(const h of [top-inset,bottom+inset]){
-      if(v!==b&&(v-h)*(b-h)<=0)xs.push(u+(a-u)*(h-v)/(b-v))
+  const segments=tracks.flatMap(track=>track.slice(1).flatMap((b,i)=>{
+    const a=track[i]
+    return Math.max(a[0],b[0])>=left&&Math.min(a[0],b[0])<=right&&
+      Math.max(a[1],b[1])>=low-inset&&Math.min(a[1],b[1])<=high+inset?[[a,b]]:[]
+  }))
+  // Clip the occupied intervals in the entire candidate band. A diagonal
+  // through the platform splits the band, including when it crosses its centre.
+  for(const [y0,y1] of [[top,bottom],[low+(high-low)*.25,high-(high-low)*.25],[low,high]]){
+    if(y1-y0<zoom*.45)continue
+    let available:[number,number][]=[[left,right]]
+    for(const [[u,v],[a,b]] of segments){
+      if(Math.max(v,b)<=y0-inset+1e-8||Math.min(v,b)>=y1+inset-1e-8)continue
+      const xs=[u,a].filter((_,j)=>[v,b][j]>=y0-inset&&[v,b][j]<=y1+inset)
+      if(v!==b)for(const y of [y0-inset,y1+inset]){
+        if((v-y)*(b-y)<=0)xs.push(u+(a-u)*(y-v)/(b-v))
+      }
+      if(!xs.length)continue
+      const begin=Math.min(...xs)-inset,end=Math.max(...xs)+inset
+      available=available.flatMap(([l,r]):[number,number][]=>{
+        if(end<=l||begin>=r)return [[l,r]]
+        return [[l,Math.min(r,begin)],[Math.max(l,end),r]].filter(([a,b])=>b-a>zoom) as [number,number][]
+      })
     }
-    for(const hit of xs){
-      if(hit<x)left=Math.max(left,hit+inset)
-      else right=Math.min(right,hit-inset)
+    available.sort(([a,b],[c,d])=>(d-c)-(b-a)||Math.abs((a+b)/2-x)-Math.abs((c+d)/2-x))
+    const best=available[0]
+    if(best&&best[1]-best[0]>=zoom)return {
+      x:best[0],y:y0,width:best[1]-best[0],height:y1-y0,center:[(best[0]+best[1])/2,(y0+y1)/2] as P,
     }
   }
-  if(right-left<span*.32){
-    left=x-span*.16
-    right=x+span*.16
-  }
-  return {x:left,y:top,width:right-left,height:bottom-top,center:[(left+right)/2,y] as P}
 }
