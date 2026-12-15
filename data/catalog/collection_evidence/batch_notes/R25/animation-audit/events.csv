@@ -1,0 +1,39 @@
+﻿city,line_id,line,id,date,precision,kind,status,forecast,label,section_id,origin,destination,geometry_source,source_url,parts,km,origin_gap_km,destination_gap_km,check
+三亚,urban:三亚:SANYA-T1,有轨电车T1线,1,2020-10-10,day,载客开通,operating,0,示范线,urban:三亚:SANYA-T1-SEC01,三亚火车站,建港路,RailScope / OSM · 现状成员按端点裁切,https://hndaily.cn/api_hn/res/html/2020/10/10/cid_100_212606.html,1,8.194,,,missing_station_coordinates
+三亚,urban:三亚:SANYA-T1,有轨电车T1线,2,2022-01-30,day,载客开通,operating,0,正式运营口径；不重复触发轨段,,,,,https://bkso.baidu.com/item/%E4%B8%89%E4%BA%9A%E6%9C%89%E8%BD%A8%E7%94%B5%E8%BD%A6/23249689?fromModule=lemma_inlink,0,,,,no_geometry
+三亚,urban:三亚:SANYA-T1,有轨电车T1线,3,2025-06-04,day,停运,disused,0,施工影响，跃进街、建港路停运；恢复待核,urban:三亚:SANYA-T1-SEC02,光明街,建港路,RailScope / OSM · 现状成员按端点裁切,https://zh.wikipedia.org/wiki/%E4%B8%89%E4%BA%9A%E6%9C%89%E8%BD%A8%E7%94%B5%E8%BD%A6,1,1.293,,,missing_station_coordinates
+东莞,urban:东莞:DG-1,1号线,43,2019-02,month,开工,construction,0,一期举行开工仪式,,,,,https://zh.wikipedia.org/wiki/%E6%9D%B1%E8%8E%9E%E8%BB%8C%E9%81%93%E4%BA%A4%E9%80%9A,0,,,,no_geometry
+东莞,urban:东莞:DG-1,1号线,42,2025-11-28,day,载客开通,operating,0,首通段,urban:东莞:DG-1-SEC01,东莞西站,梅塘,移交包 · 现状轨道参考,https://zh.wikipedia.org/wiki/%E6%9D%B1%E8%8E%9E%E8%BB%8C%E9%81%93%E4%BA%A4%E9%80%9A,1,56.954,,,missing_station_coordinates
+东莞,urban:东莞:DG-2,2号线,44,2016-05-27,day,载客开通,operating,0,首通段,urban:东莞:DG-2-SEC01,东莞火车站,虎门火车站,移交包 · 现状轨道参考,https://zh.wikipedia.org/wiki/%E6%9D%B1%E8%8E%9E%E8%BB%8C%E9%81%93%E4%BA%A4%E9%80%9A,1,37.046,0.0,0.005,syntax_endpoints_screen
+东莞,urban:东莞:DG-2,2号线,45,2027,year,载客开通,operating,1,三期,urban:东莞:DG-2-SEC02,虎门火车站,交椅湾,,https://zh.wikipedia.org/wiki/%E6%9D%B1%E8%8E%9E%E8%BB%8C%E9%81%93%E4%BA%A4%E9%80%9A,0,,,,no_geometry
+佛山,urban:佛山:FS-2,2号线,54,2021-12-28,day,载客开通,operating,0,区段载客开通,urban:佛山:FS-2-SEC01,南庄,广州南站,移交包 · 现状轨道参考,https://zh.wikipedia.org/wiki/%E4%BD%9B%E5%B1%B1%E5%9C%B0%E9%93%81,1,32.072,,,missing_station_coordinates
+佛山,urban:佛山:FS-3,3号线,56,2022-12-28,day,载客开通,operating,0,区段载客开通,urban:佛山:FS-3-SEC01,顺德学院站,镇安,移交包 · 现状轨道参考,https://zh.wikipedia.org/wiki/%E4%BD%9B%E5%B1%B1%E5%9C%B0%E9%93%81,1,40.223,,,missing_station_coordinates
+佛山,urban:佛山:FS-3,3号线,55,2026-06-18,day,载客开通,operating,0,贯通，新增办客敦厚；佛山站开通当日越站通过,urban:佛山:FS-3-V08-02,中山公园,联和,RailScope / OSM · 现状成员按端点裁切,https://www.mot.gov.cn/shuju/fenxigongbao/yunlifenxi/202607/t20260714_4209609.html,1,3.984,,,missing_station_coordinates
+佛山,urban:佛山:FS-GM,高明区现代有轨电车示范线,57,2019-12-30,day,载客开通,operating,0,首段开通（整线级记录，边界待核）,,,,,https://zh.wikipedia.org/wiki/%E4%BD%9B%E5%B1%B1%E5%9C%B0%E9%93%81,0,,,,no_geometry
+兰州,urban:兰州:LZ-1,1号线,58,2019-06-23,day,载客开通,operating,0,按来源所述开通区段记录,urban:兰州:LZ-1-01,陈官营,东岗,RailScope / OSM · 现状成员按端点裁切,https://bkso.baidu.com/item/兰州轨道交通/2076565,1,25.286,,,missing_station_coordinates
+兰州,urban:兰州:LZ-2,2号线,59,2023-06-29,day,载客开通,operating,0,按来源所述开通区段记录,urban:兰州:LZ-2-01,东方红广场,雁白大桥,移交包 · 现状轨道参考,https://bkso.baidu.com/item/兰州轨道交通/2076565,1,7.791,,,missing_station_coordinates
+兰州,urban:兰州:LZ-ZC,中川铁路,60,2015-09-30,day,载客开通,operating,0,按来源所述开通区段记录,urban:兰州:LZ-ZC-01,陈官营,中川机场,,https://www.xinhuanet.com/politics/2015-10/01/c_128284819.htm,0,,,,no_geometry
+南平,urban:南平:NP-1,武夷有轨电车1号线,190,2022-01-01,day,载客开通,operating,0,首通段,urban:南平:NP-1-SEC01,南平市站,南源岭,,https://jtyst.fujian.gov.cn/zwgk/jtyw/gzdt/202201/t20220104_5806954.htm,0,,,,no_geometry
+南平,urban:南平:NP-1,武夷有轨电车1号线,191,2022-02-01,day,载客开通,operating,0,后通段,urban:南平:NP-1-SEC02,南源岭,武夷山,,https://zh.wikipedia.org/wiki/%E5%8D%97%E5%B9%B3%E5%B8%82%E7%AB%99%E8%87%B3%E6%AD%A6%E5%A4%B7%E5%B1%B1%E6%99%AF%E5%8C%BA%E7%BA%BF,0,,,,no_geometry
+南平,urban:南平:NP-1,武夷有轨电车1号线,192,2025-11,month,载客开通,operating,0,新增枫坡、兴田两站；仅车站开放不视为新轨段,,,,,https://news.fznews.com.cn/node/21728/20251116/1763251140887.shtml,0,,,,no_geometry
+厦门,urban:厦门:XM-1,1号线,208,2017-12-31,day,载客开通,operating,0,首通日期；边界待核,,,,,https://bkso.baidu.com/item/%E5%8E%A6%E9%97%A8%E5%9C%B0%E9%93%81/9670725,0,,,,no_geometry
+厦门,urban:厦门:XM-2,2号线,210,2019-12-25,day,载客开通,operating,0,开通运营；不代表所有预留车站同日启用,urban:厦门:XM-2-A01,天竺山,五缘湾,RailScope / OSM · 现状成员按端点裁切,https://www.fheb.cn/html/xwzx/2019/zhtx_1226/2632.shtml,1,40.779,,,missing_station_coordinates
+厦门,urban:厦门:XM-3,3号线,209,2021-06-25,day,载客开通,operating,0,首通段,urban:厦门:XM-3-SEC01,厦门火车站,蔡厝,移交包 · 现状轨道参考,https://sayonara-dayz.ru/wikipedia/wiki/%E5%8E%A6%E9%97%A8%E8%BD%A8%E9%81%93%E4%BA%A4%E9%80%9A,1,25.837,,,missing_station_coordinates
+厦门,urban:厦门:XM-3,3号线,1913,2025-11-15,day,非载客试运行,,0,非载客试运行,collection:a6b4777bebc336e0391c36504a,蔡厝,翔安机场,,https://www.crecg.com/crecig/xwzx/gsyw/2025120109302234822/index.html,0,,,,no_geometry
+厦门,urban:厦门:XM-3,3号线,1914,2026-08-21,day,安全评估服务采购结果公告,,0,安全评估服务采购结果公告,collection:a8cab7652540e8a383e463ef64,厦门火车站,沙坡尾,,https://www.ccgp.gov.cn/cggg/dfgg/zbgg/202608/t20260821_27184189.htm,0,,,,no_geometry
+厦门,urban:厦门:XM-4,4号线,1915,2026-09-16,day,公众试乘（非正式开通）,,0,公众试乘（非正式开通）,collection:22d5deca0da5a613799a577393,集美软件园北,前浯,,https://news.xmnn.cn/xmxw/202609/t20260916_451146.html,0,,,,no_geometry
+厦门,urban:厦门:XM-6,6号线,1916,2019-12-19,day,初步设计批复,,0,初步设计批复,collection:2f530e78aec8ab58fed4f1fa2b,龙江明珠,林埭西,,https://fgw.fujian.gov.cn/zfxxgkzl/zfxxgkml/yzdgkdqtxx/201912/t20191220_5165595.htm,0,,,,no_geometry
+厦门,urban:厦门:XM-6,6号线,1917,2026-03-23,day,非载客试运行,,0,非载客试运行,collection:2f530e78aec8ab58fed4f1fa2b,龙江明珠,林埭西,,https://jtyst.fujian.gov.cn/zwgk/jtyw/mtsy/202603/t20260324_7115242.htm,0,,,,no_geometry
+厦门,urban:厦门:XM-6,6号线,1918,2026-07,month,通过初期运营前安全评估,,0,通过初期运营前安全评估,collection:14a2832fd4440441aaff1788a5,林埭西,华侨大学,,https://jtyst.fujian.gov.cn/zwgk/jtyw/mtsy/202609/t20260916_7214318.htm,0,,,,no_geometry
+厦门,urban:厦门:XM-6,6号线,1919,2026-09-16,day,公众试乘（非正式开通）,,0,公众试乘（非正式开通）,collection:7263301edda8c431ad39222a40,角江路,华侨大学,,https://www.fj.gov.cn/xwdt/fjyw/202609/t20260917_7214541.htm,0,,,,no_geometry
+常州,urban:常州:CZ-1,1号线,320,2012-05,month,获批,planned,0,近期建设规划,urban:常州:CZ-1-01,森林公园,南夏墅,RailScope / OSM · 现状成员按端点裁切,https://zfxxgk.ndrc.gov.cn/web/iteminfo.jsp?id=11801,1,33.919,,,missing_station_coordinates
+常州,urban:常州:CZ-1,1号线,319,2019-09-21,day,载客开通,operating,0,按来源所述开通区段记录,urban:常州:CZ-1-01,森林公园,南夏墅,RailScope / OSM · 现状成员按端点裁切,https://zh.wikipedia.org/wiki/常州地铁1号线,1,33.919,,,missing_station_coordinates
+常州,urban:常州:CZ-2,2号线,322,2012-05,month,获批,planned,0,近期建设规划,urban:常州:CZ-2-01,青枫公园,五一路,移交包 · 现状轨道参考,https://zfxxgk.ndrc.gov.cn/web/iteminfo.jsp?id=11801,1,18.916,,,missing_station_coordinates
+常州,urban:常州:CZ-2,2号线,321,2021-06-28,day,载客开通,operating,0,按来源所述开通区段记录,urban:常州:CZ-2-01,青枫公园,五一路,移交包 · 现状轨道参考,https://jtyst.jiangsu.gov.cn/art/2024/9/23/art_41651_11367605.html,1,18.916,,,missing_station_coordinates
+文山州,urban:文山州:WS-4,现代有轨电车4号线,444,2019-04,month,开工,construction,0,一期工程开工,,,,,https://yn.people.com.cn/n2/2021/0401/c378439-34652631.html,0,,,,no_geometry
+文山州,urban:文山州:WS-4,现代有轨电车4号线,445,2021-05-15,day,收费试运营,operating,0,3月31通车仪式、4月1起限时免费试乘、5月15开始公开收费，三者不混用。,urban:文山州:WS-4-SEC01,普者黑高铁站,普者黑景区游客服务中心,,https://ynjstzkg.com/artview/45/12432.html,0,,,,no_geometry
+文山州,urban:文山州:WS-4,现代有轨电车4号线,446,2021-05-15,day,收费试运营,operating,0,人民医院是主支换乘衔接点；2021年当时为4号线支线，后来的编号沿革另记。,urban:文山州:WS-4-SEC02,人民医院,椒莲广场,,https://ynjstzkg.com/artview/45/12432.html,0,,,,no_geometry
+株洲,urban:株洲:ZhZ-A1,智轨A1路,490,2018-05-08,day,载客开通,operating,0,首通段,urban:株洲:ZhZ-A1-SEC01,体育中心,神农大剧院西,,https://bkso.baidu.com/item/%E6%A0%AA%E6%B4%B2%E6%99%BA%E8%BD%A8/56081504?fromModule=lemma_inlink,0,,,,no_geometry
+株洲,urban:株洲:ZhZ-A2,智轨A2路,491,2021-03-30,day,载客开通,operating,0,首通段,urban:株洲:ZhZ-A2-SEC01,向阳广场,湖南工大,,https://bkso.baidu.com/item/%E6%A0%AA%E6%B4%B2%E6%99%BA%E8%BD%A8/56081504?fromModule=lemma_inlink,0,,,,no_geometry
+洛阳,urban:洛阳:LY-1,1号线,543,2021-03-28,day,载客开通,operating,0,按来源所述开通区段记录,urban:洛阳:LY-1-01,红山,杨湾,RailScope / OSM · 现状成员按端点裁切,https://bkso.baidu.com/item/洛阳轨道交通/5640409,1,24.782,,,missing_station_coordinates
+洛阳,urban:洛阳:LY-2,2号线,544,2021-12-26,day,载客开通,operating,0,按来源所述开通区段记录,urban:洛阳:LY-2-01,二乔路,八里堂,移交包 · 现状轨道参考,https://www.lysubway.com.cn/company_info/detail/1907.html,1,17.551,,,missing_station_coordinates

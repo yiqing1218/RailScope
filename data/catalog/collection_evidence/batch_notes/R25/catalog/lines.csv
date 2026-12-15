@@ -1,0 +1,3 @@
+system,city,line_name,line_code,aliases,operator,status,color_hex,origin,destination,length_km,design_speed_kmh,gauge_mm,electrification,source_url,source_date,source_locator
+rail,全国,西康高速铁路,,西安至安康高速铁路；西渝高铁西康段,,operating,,西安东,安康西,171,350,,,https://www.zgjtb.com/m/2026-09/29/content_539381.html,2026-09-29,实际载客日期2026-09-28；正线长度及设计速度，非站间里程
+rail,全国,西十高速铁路,,西安至十堰高速铁路,,operating,,西安东,十堰东,257,350,,,https://www.hubei.gov.cn/zwgk/hbyw/hbywqb/202607/t20260701_5967779.shtml,2026-07-01,实际载客日期2026-06-30；正线长度及设计速度，非站间里程
