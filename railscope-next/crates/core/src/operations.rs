@@ -246,6 +246,13 @@ impl Scenario {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 enum Request {
+    StationTimetableDates,
+    StationTimetable {
+        id: String,
+        line_id: Option<String>,
+        day: String,
+        offset: u32,
+    },
     List {
         service_date: Option<String>,
     },
@@ -1022,10 +1029,75 @@ fn stock_for(db: &Connection, trainset: Option<&Trainset>) -> Result<Option<Stoc
     }
 }
 
+fn station_timetable_dates(db: &Connection, snapshot: &str) -> Result<Value> {
+    let mut query = db.prepare(
+        "SELECT DISTINCT r.service_date FROM ops_run r
+         JOIN ops_service s ON s.id=r.service_id
+         LEFT JOIN ops_corridor c ON c.id=r.corridor_id AND c.version=r.corridor_version
+         WHERE (c.snapshot=?1 OR r.corridor_id IS NULL) AND json_extract(s.payload,'$.mode')='metro'
+         AND r.version=(SELECT max(version) FROM ops_run WHERE id=r.id)
+         AND json_extract(r.payload,'$.status')='scheduled' ORDER BY r.service_date DESC",
+    )?;
+    Ok(json!(query.query_map([snapshot], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?))
+}
+
+fn station_timetable(
+    db: &Connection, canonical: &Connection, snapshot: &str, id: &str,
+    line_id: Option<&str>, day: &str, offset: u32,
+) -> Result<Value> {
+    NaiveDate::parse_from_str(day, "%Y-%m-%d")?;
+    const PAGE: u32 = 24;
+    let tracks = line_id.map(|line| crate::line_display::timetable_tracks(canonical, line)).transpose()?;
+    let mut query = db.prepare(
+        "WITH calls AS (
+           SELECT r.id,r.service_date,json_extract(r.payload,'$.train_number') AS code,
+                  json_extract(r.payload,'$.origin_station_id') AS origin,
+                  json_extract(r.payload,'$.destination_station_id') AS destination,
+                  json_extract(p.value,'$.arrival_time_s') AS arrival,
+                  json_extract(p.value,'$.departure_time_s') AS departure,
+                  CAST(julianday(?3)-julianday(r.service_date) AS INTEGER)*86400 AS shift, p.key AS seq
+           FROM ops_run r JOIN ops_service s ON s.id=r.service_id
+           LEFT JOIN ops_corridor c ON c.id=r.corridor_id AND c.version=r.corridor_version
+           JOIN json_each(r.payload,'$.stops') p
+           WHERE (c.snapshot=?1 OR r.corridor_id IS NULL) AND json_extract(s.payload,'$.mode')='metro'
+           AND r.service_date BETWEEN date(?3,'-2 day') AND ?3
+           AND r.version=(SELECT max(version) FROM ops_run WHERE id=r.id)
+           AND json_extract(r.payload,'$.status')='scheduled'
+           AND json_extract(p.value,'$.station_id')=?2
+           AND COALESCE(json_extract(p.value,'$.pass_through'),0)=0
+           AND (?4 IS NULL OR json_extract(p.value,'$.stop_edge_id') IN (SELECT value FROM json_each(?4)))
+         ) SELECT id,service_date,code,origin,destination,arrival-shift,departure-shift FROM calls
+         WHERE (arrival-shift) BETWEEN 0 AND 86399 OR (departure-shift) BETWEEN 0 AND 86399
+         ORDER BY MAX(0,COALESCE(arrival-shift,departure-shift)), id, seq LIMIT ?5 OFFSET ?6",
+    )?;
+    let mut rows = query.query(params![snapshot, id, day, tracks, PAGE + 1, offset])?;
+    let mut items = Vec::new();
+    let mut names = HashMap::<String, String>::new();
+    let mut name = |station: Option<String>| -> Result<String> {
+        let Some(station) = station else { return Ok(String::new()) };
+        if let Some(name) = names.get(&station) { return Ok(name.clone()); }
+        let name = catalog::by_id(canonical, &station)?.map(|item| item.name).unwrap_or_default();
+        names.insert(station, name.clone());
+        Ok(name)
+    };
+    while let Some(row) = rows.next()? {
+        items.push(json!({"id":row.get::<_, String>(0)?,"day":row.get::<_, String>(1)?,
+            "code":row.get::<_, String>(2)?,"origin":name(row.get(3)?)?,"destination":name(row.get(4)?)?,
+            "arrival":row.get::<_, Option<i64>>(5)?,"departure":row.get::<_, Option<i64>>(6)?}));
+    }
+    let next = (items.len() > PAGE as usize).then(|| offset.saturating_add(PAGE));
+    items.truncate(PAGE as usize);
+    Ok(json!({"items":items,"next":next}))
+}
+
 pub fn execute(db: &mut Connection, pack: &Pack, request: Value) -> Result<Value> {
     let canonical = pack.connection()?;
     let snapshot = pack.manifest.snapshot.as_str();
     match serde_json::from_value::<Request>(request)? {
+        Request::StationTimetableDates => station_timetable_dates(db, snapshot),
+        Request::StationTimetable { id, line_id, day, offset } =>
+            station_timetable(db, &canonical, snapshot, &id, line_id.as_deref(), &day, offset),
         Request::MapCorridors => {
             let mut query = db.prepare(
                 "SELECT c.payload FROM ops_corridor c

@@ -161,7 +161,14 @@ export class MapController {
               ...(status==='planned'||status==='construction'?{'line-dasharray':status==='planned'?[1,3]:[5,3]}:{})}
           }))),{id:'line-history-head',type:'circle',source:'line-history-progress',filter:['==',['get','status'],'head'],
             paint:{'circle-radius':5,'circle-color':['coalesce',['get','color'],'#117568'],
-              'circle-stroke-color':'white','circle-stroke-width':2}}],
+              'circle-stroke-color':'white','circle-stroke-width':2}},
+          {id:'line-history-stations',type:'circle',source:'line-history',minzoom:8,
+            filter:['==',['get','status'],'historical-station'],
+            paint:{'circle-radius':3,'circle-color':'white','circle-stroke-color':['coalesce',['get','color'],'#117568'],'circle-stroke-width':1.7}},
+          {id:'line-history-station-names',type:'symbol',source:'line-history',minzoom:11,
+            filter:['==',['get','status'],'historical-station'],
+            layout:{'text-field':['get','label'],'text-font':['Microsoft YaHei UI'],'text-size':11,'text-offset':[0,1.05]},
+            paint:{'text-color':'#183e43','text-halo-color':'#fff','text-halo-width':1.3}}],
       },
       attributionControl: false,
     })
@@ -387,7 +394,7 @@ export class MapController {
     for(const source of ['line-history','line-history-progress']){
       for(const status of ['planned','construction','operating','disused','unknown'])this.map.moveLayer(`${source}-${status}`)
     }
-    for(const id of ['line-history-head',nationalRoute,nationalMarker,nationalLabel])this.map.moveLayer(id)
+    for(const id of ['line-history-stations','line-history-station-names','line-history-head',nationalRoute,nationalMarker,nationalLabel])this.map.moveLayer(id)
     this.orderBasemap()
     this.paintBasemap()
     this.setTrackViews(this.trackViews)

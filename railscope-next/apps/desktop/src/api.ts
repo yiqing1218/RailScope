@@ -31,6 +31,7 @@ export type Summary = {
   bounds: Bounds
   workspace_category?: string
 }
+export type LineConnection={site:Summary;line:Summary;node_id:string;source_ref:string}
 export type Entity = Summary & {
   source_ref: string
   source_version: number
@@ -129,6 +130,7 @@ export const api = {
   page: (snapshot: string, filter: Filter) => invoke<Page>('catalog_page', { snapshot, filter }),
   entity: (snapshot: string, id: string) => invoke<Inspection>('get_entity', { snapshot, id }),
   lineStations: (snapshot:string,id:string)=>invoke<Summary[]>('get_line_stations',{snapshot,id}),
+  lineConnections:(snapshot:string,id:string)=>invoke<LineConnection[]>('get_line_connections',{snapshot,id}),
   geometry: (snapshot: string, id: string) => invoke<Geometry | null>('get_geometry', { snapshot, id }),
   lineHistory: (snapshot:string,id:string)=>invoke<LineHistory|null>('get_line_history',{snapshot,id}),
   metroHistories: (snapshot:string)=>invoke<HistoryEntry[]>('list_metro_histories',{snapshot}),

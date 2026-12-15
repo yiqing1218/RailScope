@@ -86,6 +86,47 @@ pub fn by_id(db: &Connection, id: &str) -> Result<Option<Summary>> {
     Ok(db.query_row(&sql, [id], summary).optional()?)
 }
 
+#[derive(Serialize)]
+pub struct LineConnection {
+    pub site: Summary,
+    pub line: Summary,
+    pub node_id: String,
+    pub source_ref: String,
+}
+
+pub fn line_connections(db: &Connection, id: &str) -> Result<Vec<LineConnection>> {
+    let mut query = db.prepare(
+        "WITH own(track, a, b) AS MATERIALIZED (
+           SELECT ed.id,ed.from_node,ed.to_node FROM line_member m
+           JOIN edge ed ON ed.id=m.member_id JOIN entity e ON e.id=ed.id
+           WHERE m.line_id=?1 AND e.kind='rail' AND e.status='operating'
+         ), anchors(id) AS (
+           SELECT a FROM own UNION SELECT b FROM own
+         ), named AS MATERIALIZED (
+           SELECT s.id AS site,n.id AS node,n.source_ref FROM anchors a JOIN node n ON n.id=a.id
+           JOIN entity s ON s.source_ref=n.source_ref
+           WHERE s.class IN ('junction','rail_station') AND s.name<>''
+         ), neighboring AS (
+           SELECT n.site,n.node,n.source_ref,e.id AS track FROM named n CROSS JOIN edge e ON e.from_node=n.node
+           UNION SELECT n.site,n.node,n.source_ref,e.id FROM named n CROSS JOIN edge e ON e.to_node=n.node
+         ) SELECT DISTINCT a.site,l.id,a.node,a.source_ref FROM neighboring a
+         CROSS JOIN entity t ON t.id=a.track AND t.kind='rail' AND t.status='operating'
+         CROSS JOIN line_member m ON m.member_id=a.track CROSS JOIN entity l ON l.id=m.line_id
+         WHERE l.class='railway' AND l.id<>?1 AND l.name<>'' AND a.track NOT IN (SELECT track FROM own)
+         ORDER BY l.name,a.site,l.id LIMIT 40",
+    )?;
+    let rows = query.query_map([id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?,
+        row.get::<_, String>(2)?, row.get::<_, String>(3)?)))?;
+    let mut result = Vec::new();
+    for row in rows {
+        let (site, line, node_id, source_ref) = row?;
+        if let (Some(site), Some(line)) = (by_id(db, &site)?, by_id(db, &line)?) {
+            result.push(LineConnection { site, line, node_id, source_ref });
+        }
+    }
+    Ok(result)
+}
+
 /// Read one relation's published member order. Opposite directions and branch
 /// relations retain their own lists, so their stations are never interleaved.
 pub fn ordered_line_stations(db: &Connection, id: &str) -> Result<Vec<Summary>> {

@@ -159,6 +159,23 @@ pub fn service_group(db: &Connection, id: &str) -> Result<Vec<Summary>> {
     Ok(group)
 }
 
+pub(crate) fn timetable_tracks(db: &Connection, id: &str) -> Result<String> {
+    let mut ids = vec![id.to_owned()];
+    ids.extend(service_group(db, id)?.into_iter().map(|line| line.id));
+    let has_services: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='metro_service_track')",
+        [], |row| row.get(0),
+    )?;
+    let services = if has_services {
+        "UNION SELECT edge_id FROM metro_service_track WHERE service_id IN (SELECT value FROM json_each(?1))"
+    } else { "" };
+    Ok(db.query_row(&format!(
+        "SELECT json_group_array(track.id) FROM (
+           SELECT member_id AS id FROM line_member WHERE line_id IN (SELECT value FROM json_each(?1)) {services}
+         ) track JOIN edge e ON e.id=track.id"
+    ), [serde_json::to_string(&ids)?], |row| row.get(0))?)
+}
+
 fn metro_geometry(db: &Connection, id: &str) -> Result<Option<Value>> {
     let v3: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='metro_service_track')",

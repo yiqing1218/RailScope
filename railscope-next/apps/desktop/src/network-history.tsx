@@ -8,11 +8,14 @@ import {openingSource,projectSource,shanghaiConstructionDates,shanghaiOpenings,s
 import type {MapController} from './map'
 import {archiveHistory,externalUrl,research,type ArchiveLine} from './research-data'
 import type {UrbanPalette} from './urban-palette'
+import type {Feature,Point} from 'geojson'
+import {endOfPeriod,stationsAtDate} from './history-stations'
 
 export type HistoryExport={lines:HistoryLine[];atlas?:MetroAtlas;title:string;bounds?:Bounds;from?:string;to?:string;seconds?:number;follow?:boolean}
 export type HistoryRequest={lineId?:string;lineName?:string;lineBounds?:Bounds;archiveId?:string;archiveCity?:string;milestone?:string}
 type Props={snapshot:string;national:boolean;map:MapController|undefined;initial:HistoryRequest;palette?:UrbanPalette;
-  bottomDock:HTMLElement|null;close:()=>void;exportVideo:(value:HistoryExport)=>void;importData:()=>void;openLine?:(id:string)=>void}
+  bottomDock:HTMLElement|null;close:()=>void;exportVideo:(value:HistoryExport)=>void;importData:()=>void;openLine?:(id:string)=>void;
+  onDateChange?:(date:string)=>void}
 
 const national='全国路网'
 const area='当前地图范围'
@@ -30,7 +33,7 @@ function mapBounds(map:MapController|undefined):Bounds|undefined {
   if(b)return [b.getWest(),b.getSouth(),b.getEast(),b.getNorth()]
 }
 
-export function NetworkHistory({snapshot,national:wholeCountry,map,palette,initial={},bottomDock,close,exportVideo,importData,openLine}:Omit<Props,'initial'>&{initial?:HistoryRequest}){
+export function NetworkHistory({snapshot,national:wholeCountry,map,palette,initial={},bottomDock,close,exportVideo,importData,openLine,onDateChange}:Omit<Props,'initial'>&{initial?:HistoryRequest}){
   const [systems,setSystems]=useState<UrbanNetwork[]>([])
   const [scope,setScope]=useState(()=>{
     if(initial.archiveCity==='上海')return local
@@ -189,6 +192,17 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,palette,initi
   }))],[stages,fromYear,toYear])
   const playback=useMemo(()=>historyPlayback(timeline,'phases'),[timeline])
   const frame=playback.frame(progress)
+  const stationArchive=selected.length===1?selected[0].lines.find(item=>archiveId(item.id))?.id:undefined
+  const [datedLine,setDatedLine]=useState<ArchiveLine>()
+  const [requestedDay,setRequestedDay]=useState('')
+  const effectiveDay=requestedDay||frame.stage
+  useEffect(()=>{
+    if(!stationArchive)return
+    let current=true
+    void research.line(stationArchive).then(value=>{if(current)setDatedLine(value??undefined)}).catch(()=>{})
+    return ()=>{current=false}
+  },[stationArchive])
+  useEffect(()=>{onDateChange?.(view==='history'?effectiveDay:'')},[onDateChange,view,effectiveDay])
   const origin: [number,number]=bounds?[(bounds[0]+bounds[2])/2,(bounds[1]+bounds[3])/2]:[110,33]
   const prepare=useMemo(()=>prepareHistoryMap(dated,origin),[dated,origin[0],origin[1]])
   const contextOnly=!!active&&!animated.length&&!!selected.some(g=>g.tracks.length||g.lines.some(l=>l.context))
@@ -201,17 +215,28 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,palette,initi
   },[stages])
   const dateOptions=useMemo(()=>timeline.map(date=><option key={date} value={date}>{dateLabels.get(date)??date}</option>),[timeline,dateLabels])
   const position=timeline.indexOf(frame.stage)
-  function stepTo(index:number){setPlaying(false);seek(playback.seek(timeline[index],true))}
+  function stepTo(index:number){setRequestedDay('');setPlaying(false);seek(playback.seek(timeline[index],true))}
   const preview=selected.flatMap(group=>shanghai?(shanghaiProjects[group.name]??[]):[])
   const hasTracks=statusFeatures.features.length>0
   const draw=useMemo(()=>{
     let stage:string|undefined
     let plot:ReturnType<typeof prepare>
+    let previousBase:ReturnType<ReturnType<typeof prepare>>['base']|undefined
+    let withStations:typeof previousBase
     return (at:ReturnType<typeof playback.frame>)=>{
       if(stage!==at.stage){stage=at.stage;plot=prepare(stage)}
-      return plot(at)
+      const result=plot(at)
+      if(datedLine?.id!==stationArchive||!datedLine)return result
+      if(previousBase!==result.base){
+        previousBase=result.base
+        const pins=stationsAtDate(datedLine,requestedDay||at.stage).flatMap<Feature<Point>>(station=>
+          station.x==null||station.y==null?[]:[{type:'Feature',geometry:{type:'Point',coordinates:[station.x,station.y]},
+            properties:{status:'historical-station',label:station.displayName,color:datedLine.color||'#117568'}}])
+        withStations=pins.length?{...result.base,features:[...result.base.features,...pins]}:result.base
+      }
+      return {...result,base:withStations??result.base}
     }
-  },[prepare])
+  },[prepare,datedLine,stationArchive,requestedDay])
   const paint=useRef<(value:number)=>void>(()=>{})
   paint.current=(value)=>{
     if(!map||view!=='history'||!timeline.length)return
@@ -229,11 +254,17 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,palette,initi
   function seek(value:number){progressRef.current=value;setProgress(value)}
   useEffect(()=>{
     setPlaying(false);seek(timeline.length?1:0);moved.current=false
-    const requested=events.find(item=>item.raw===pendingDate.current)
-    if(requested){seek(playback.seek(requested.date,true));pendingDate.current=undefined}
+    if(pendingDate.current&&timeline.length){
+      const day=endOfPeriod(pendingDate.current)
+      const nearest=timeline.filter(stage=>stage<=day).at(-1)
+      setRequestedDay(day)
+      seek(nearest?playback.seek(nearest,true):0)
+      pendingDate.current=undefined
+    }
   },[playback,view,events])
   useEffect(()=>{
     if(!playing)return
+    setRequestedDay('')
     const start=performance.now()-progressRef.current*speed*1000
     let last=0,request=0
     function step(now:number){
@@ -285,6 +316,7 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,palette,initi
     locate()
   },[map,busy,active,scope,networkType,collection,selected])
   function chooseLine(name:string){
+    setRequestedDay('')
     setLine(name)
     const options=groups.find(group=>group.name===name)?.lines
     const archive=options?.find(item=>archiveId(item.id))?.id
@@ -378,12 +410,12 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,palette,initi
         </select>
       </div>
       <input type="range" min={0} max={1} step="any" aria-label="建设时间轴" disabled={!timeline.length}
-        value={progress} onChange={event=>{setPlaying(false);seek(event.target.valueAsNumber)}}/>
+        value={progress} onChange={event=>{setRequestedDay('');setPlaying(false);seek(event.target.valueAsNumber)}}/>
       <div className="network-history-filters history-year-range">
         <input type="number" aria-label="起始年份" placeholder="起始年份" value={fromYear} onChange={e=>setFromYear(e.target.value)}/>
         <span>至</span><input type="number" aria-label="终止年份" placeholder="终止年份" value={toYear} onChange={e=>setToYear(e.target.value)}/>
         {(fromYear||toYear)&&<button className="secondary compact" onClick={()=>{setFromYear('');setToYear('')}}>清除</button>}
-      {!!timeline.length&&<select aria-label="跳到建设节点" value={frame.stage} onChange={event=>{setPlaying(false);seek(playback.seek(event.target.value,true))}}>
+      {!!timeline.length&&<select aria-label="跳到建设节点" value={frame.stage} onChange={event=>{setRequestedDay('');setPlaying(false);seek(playback.seek(event.target.value,true))}}>
         {dateOptions}
       </select>}
       </div>

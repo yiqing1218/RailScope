@@ -1,20 +1,25 @@
 import {useEffect,useMemo,useState} from 'react'
 import {ArrowUpRight,CalendarDays,Crosshair,Milestone,Route,TrainTrack,X} from 'lucide-react'
-import {api,type Inspection,type LineHistory,type Summary} from './api'
+import {api,type Inspection,type LineConnection,type LineHistory,type Summary} from './api'
 import {archiveColor,externalUrl,research,type ArchiveEvent,type ArchiveLine} from './research-data'
 import {urbanLinePaint,urbanPaletteCity,type UrbanPalette} from './urban-palette'
+import {StationDepartures,type TimetableMode} from './station-departures'
+import {stationsAtDate} from './history-stations'
 
 const status:Record<string,string>={operating:'运营',construction:'在建',planned:'规划',disused:'停用',unknown:'资料待补'}
 const empty:ArchiveEvent[]=[]
 
-export function LineDossier({id,snapshot,title,classification,tint,inspection,palette,preview,locate,locateLine,openStation,openSchedule,close}:{id:string;snapshot:string;
+export function LineDossier({id,snapshot,title,classification,tint,inspection,palette,preview,locate,locateLine,openStation,openRun,openSchedule,historyDay,close}:{id:string;snapshot:string;
   title:string;classification?:string;tint?:string|null;preview:(id:string|undefined,city:string|undefined,name:string,date?:string)=>void;
   inspection?:Inspection;palette?:UrbanPalette;locate?:(point:[number,number])=>void;locateLine?:()=>void;
-  openStation?:(item:Summary)=>void;openSchedule?:()=>void;close?:()=>void}){
+  openStation?:(item:Summary)=>void;openRun?:(id:string,mode:TimetableMode)=>void;openSchedule?:()=>void;historyDay?:string;close?:()=>void}){
   const [line,setLine]=useState<ArchiveLine|null>()
   const [existing,setExisting]=useState<LineHistory|null>()
   const [expanded,setExpanded]=useState(false)
-  const [tab,setTab]=useState<'overview'|'history'|'stations'|'specs'>('overview')
+  const [tab,setTab]=useState<'overview'|'history'|'stations'|'timetable'|'specs'>(historyDay?'stations':'overview')
+  const [useHistory,setUseHistory]=useState(!!historyDay)
+  const [chosenDate,setChosenDate]=useState('')
+  const [boardStation,setBoardStation]=useState('')
   const [routes,setRoutes]=useState<{id:string;items:Summary[]}[]>()
   const [stationError,setStationError]=useState('')
   const [direction,setDirection]=useState('')
@@ -28,7 +33,7 @@ export function LineDossier({id,snapshot,title,classification,tint,inspection,pa
   },[snapshot,id])
   const alternativeIds=line?.catalog_ids
   useEffect(()=>{
-    if(tab!=='stations'||(!inspection&&!alternativeIds?.length)||routes)return
+    if((tab!=='stations'&&tab!=='timetable')||(!inspection&&!alternativeIds?.length)||routes)return
     let active=true
     const ids=[...new Set([...(inspection?[id]:[]),...(inspection?.map_service_group??[]).map(item=>item.id),
       ...(alternativeIds??[])])].slice(0,16)
@@ -66,11 +71,17 @@ export function LineDossier({id,snapshot,title,classification,tint,inspection,pa
   const linked=inspection?.workspace_stations??[]
   const route=routes?.find(item=>item.id===direction)??routes?.[0]
   const stations=route?.items??[]
+  const boardStations=[...new Map((routes??[]).flatMap(item=>item.items).map(station=>[station.id,station])).values()]
+  const board=boardStations.find(station=>station.id===boardStation)
+  const boardRoute=inspection?id:routes?.find(item=>item.items.some(station=>station.id===boardStation))?.id
+  const boardMode=line?.mode??(inspection?.entity.semantics.rail_system==='urban'?'metro':'rail')
   const origin=tags?.from||line?.origin||''
   const destination=tags?.to||line?.destination||''
   const operator=inspection?.workspace.value.operator||line?.operator||inspection?.entity.tags.operator
   const code=inspection?.workspace.value.designation||inspection?.entity.tags.ref
   const sections=line?.sections??[]
+  const viewDate=historyDay||chosenDate
+  const datedStations=useMemo(()=>line&&viewDate?stationsAtDate(line,viewDate):[],[line,viewDate])
   const profile=inspection?.workspace.value.profile
   const semantics=inspection?.entity.semantics
   const speed=profile?.speed_kmh??semantics?.speed_kmh
@@ -89,7 +100,7 @@ export function LineDossier({id,snapshot,title,classification,tint,inspection,pa
       {(origin||destination)&&<div className="line-terminal"><span>{origin||'—'}</span><i/><span>{destination||'—'}</span></div>}
     </header>
     <nav className="atlas-segmented dossier-tabs" aria-label="线路详情">
-      {([['overview','概览'],['stations','沿线站序'],['history','建设分期'],['specs','技术与来源']] as const).map(([key,label])=>
+      {([['overview','概览'],['stations','站序'],['timetable','时刻表'],['history','沿革'],['specs','技术资料']] as const).map(([key,label])=>
         <button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}>{label}</button>)}
     </nav>
     {tab==='overview'&&<>
@@ -105,16 +116,17 @@ export function LineDossier({id,snapshot,title,classification,tint,inspection,pa
       </dl>
       <div className="dossier-actions">
         {locateLine&&<button className="secondary compact" onClick={locateLine}><Crosshair size={14}/>定位线路</button>}
-        {openSchedule&&<button className="secondary compact" onClick={openSchedule}>查看运行图</button>}
+        {openRun&&<button className="secondary compact" onClick={()=>setTab('timetable')}>时刻表</button>}
         {events.some(event=>!!event.date&&!event.forecast)&&<button className="secondary compact" onClick={()=>preview(line?.id,line?.city,name)}><Milestone size={14}/>打开建设时间轴</button>}
       </div>
     </>}
     {tab==='history'&&<><div className="dossier-section-heading"><CalendarDays size={15}/><h3>建设与开通</h3>
       <button className="secondary compact" disabled={!events.some(event=>!!event.date&&!event.forecast)}
         onClick={()=>preview(line?.id,line?.city,name)}><Milestone size={13}/>时间轴</button></div>
+    {!!historyDay&&<p className="dossier-date-note">地图时间轴 · <time>{historyDay}</time></p>}
     {displayed.length?<ol className="dossier-timeline">{displayed.map((event,index)=>{
       const url=externalUrl(event.url)
-      return <li key={index} data-status={event.forecast?'planned':event.status??'unknown'}>
+      return <li key={index} aria-current={historyDay===event.date||undefined} data-status={event.forecast?'planned':event.status??'unknown'}>
         <div className="dossier-event-date"><time>{event.date??'日期未详'}</time>
           <span>{event.forecast?'预计 · ':''}{event.kind}</span></div>
         {(event.section_name||event.origin||event.destination)&&<strong>{event.section_name||
@@ -132,9 +144,23 @@ export function LineDossier({id,snapshot,title,classification,tint,inspection,pa
     })}</ol>:<p className="atlas-empty">{line===undefined?'正在读取线路资料…':'该线路暂无可显示的建设节点。'}</p>}
     {events.length>8&&<button className="dossier-more" onClick={()=>setExpanded(!expanded)} aria-expanded={expanded}>
       {expanded?'收起早期记录':`查看全部 ${events.length} 个建设节点`}</button>}</>}
-    {tab==='stations'&&inspection&&!routes&&<p className="atlas-empty" role="status">正在读取沿线站序…</p>}
-    {tab==='stations'&&stationError&&<p className="atlas-empty">{stationError}</p>}
-    {tab==='stations'&&!!stations.length&&<>
+    {tab==='stations'&&<div className="dossier-board-controls">
+      <div className="atlas-segmented" aria-label="站序版本"><button aria-pressed={!useHistory} onClick={()=>setUseHistory(false)}>现行站序</button>
+        <button aria-pressed={useHistory} onClick={()=>setUseHistory(true)}>按日期查看</button></div>
+      {useHistory&&(historyDay?<time>{historyDay}</time>:<input type="date" aria-label="历史站序日期" value={chosenDate} onChange={e=>setChosenDate(e.target.value)}/>)}
+      {useHistory&&chosenDate&&!historyDay&&<button className="secondary compact" onClick={()=>preview(line?.id,line?.city,name,chosenDate)}>同步到地图</button>}
+    </div>}
+    {tab==='stations'&&useHistory&&(datedStations.length?<>
+      <p className="dossier-date-note">按有来源的开通分期和车站事件显示。坐标为现状参考。</p>
+      <ol className="dossier-stations">{datedStations.map((station,index)=><li key={`${station.section_id}:${station.seq}:${index}`}>
+        {locate&&station.x!=null&&station.y!=null?<button className="station-link" onClick={()=>locate([station.x!,station.y!])}>{station.displayName}</button>:<span>{station.displayName}</span>}
+        <small>{station.section}{!station.originalName&&' · 站名参考'}{externalUrl(station.eventUrl??station.url)&&
+          <a href={station.eventUrl??station.url} target="_blank" rel="noreferrer"> · 来源</a>}</small>
+      </li>)}</ol>
+    </>:<p className="atlas-empty">{viewDate?'这一天暂无能与开通记录对应的站序。可到沿革查看有来源的事件。':'选择日期后查看有资料支持的站序。'}</p>)}
+    {tab==='stations'&&!useHistory&&inspection&&!routes&&<p className="atlas-empty" role="status">正在读取沿线站序…</p>}
+    {tab==='stations'&&!useHistory&&stationError&&<p className="atlas-empty">{stationError}</p>}
+    {tab==='stations'&&!useHistory&&!!stations.length&&<>
       <div className="dossier-section-heading"><Route size={15}/><h3>现行站序</h3><small>{stations.length} 站 · 快照参考</small></div>
       {routes&&routes.length>1&&<select className="dossier-direction" aria-label="线路方向或交路" value={route?.id} onChange={e=>setDirection(e.target.value)}>
         {routes.map(({id,items})=><option key={id} value={id}>{items[0].name} → {items.at(-1)?.name} · {items.length} 站</option>)}
@@ -144,17 +170,32 @@ export function LineDossier({id,snapshot,title,classification,tint,inspection,pa
           locate?.([(station.bounds[0]+station.bounds[2])/2,(station.bounds[1]+station.bounds[3])/2])}>{station.name}</button>
       </li>)}</ol>
     </>}
-    {tab==='stations'&&(!inspection||routes)&&!stations.length&&!line?.stations?.length&&<p className="atlas-empty">暂无带顺序的车站资料。</p>}
-    {tab==='stations'&&!!linked.length&&<details className="dossier-subsection">
+    {tab==='stations'&&!useHistory&&(!inspection||routes)&&!stations.length&&!line?.stations?.length&&<p className="atlas-empty">暂无带顺序的车站资料。</p>}
+    {tab==='stations'&&!useHistory&&!!linked.length&&<details className="dossier-subsection">
       <summary>工作区关联车站 <small>{linked.length} 站</small></summary>
       <div className="dossier-actions">{linked.map(item=><button className="secondary compact" key={item.id} onClick={()=>openStation?.(item)}>{item.name}</button>)}</div>
     </details>}
-    {tab==='stations'&&!!line?.stations?.length&&<details className="dossier-subsection" open={!stations.length}>
+    {tab==='stations'&&!useHistory&&!!line?.stations?.length&&<details className="dossier-subsection" open={!stations.length}>
       <summary><Route size={14}/>分期站序 <small>{line.stations.length} 条站点资料</small></summary>
       <ol className="dossier-stations">{line.stations.map((station,index)=><li key={index}>
         {locate&&station.x!=null&&station.y!=null?<button className="station-link" onClick={()=>locate([station.x!,station.y!])}>{station.name}</button>:<span>{station.name}</span>}
         <small>{station.section}{station.current?' · 现状参考':''}{externalUrl(station.url)&&<a href={station.url} target="_blank" rel="noreferrer" title={station.source_locator}> · 来源{station.source_date?' '+station.source_date:''}</a>}</small></li>)}</ol>
     </details>}
+    {tab==='stations'&&!useHistory&&inspection&&boardMode==='rail'&&
+      <LineConnections snapshot={snapshot} id={id} openObject={openStation}/>}
+    {tab==='timetable'&&<>
+      <div className="dossier-section-heading"><CalendarDays size={15}/><h3>沿线车站时刻</h3>
+        {openSchedule&&<button className="secondary compact" onClick={openSchedule}>运行图</button>}</div>
+      {!!boardStations.length?<div className="dossier-board-controls">
+        <label>车站<select aria-label="线路时刻表车站" value={boardStation} onChange={e=>setBoardStation(e.target.value)}>
+          <option value="">选择车站</option>
+          {boardStations.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+        </select></label>
+        {board&&openStation&&<button className="secondary compact" onClick={()=>openStation(board)}>查看车站 <ArrowUpRight size={14}/></button>}
+      </div>:<p className="atlas-empty">{routes===undefined&&(inspection||alternativeIds?.length)?'正在读取沿线车站…':'暂无与地图站点关联的站序。补齐站点关联后可查分站时刻。'}</p>}
+      {board&&boardRoute&&openRun&&<StationDepartures key={`${boardRoute}:${board.id}`} id={board.id} snapshot={snapshot}
+        mode={boardMode} fixedLine={{id:boardRoute,name}} openRun={openRun}/>}
+    </>}
     {tab==='specs'&&<>
       <dl className="dossier-overview">
         {(paint||savedTint||recordedColor)&&<div><dt>线路显示色</dt><dd><i className="dossier-swatch" style={{background:accent}}/>
@@ -170,4 +211,27 @@ export function LineDossier({id,snapshot,title,classification,tint,inspection,pa
       {!technology.length&&!line?.profile?.length&&<p className="atlas-empty">技术资料待补。</p>}
     </>}
   </section>
+}
+
+function LineConnections({snapshot,id,openObject}:{snapshot:string;id:string;openObject?:(item:Summary)=>void}){
+  const [open,setOpen]=useState(false)
+  const [connections,setConnections]=useState<LineConnection[]>()
+  const [failed,setFailed]=useState(false)
+  useEffect(()=>{
+    if(!open)return
+    let active=true
+    void api.lineConnections(snapshot,id).then(value=>{if(active)setConnections(value)})
+      .catch(()=>{if(active)setFailed(true)})
+    return ()=>{active=false}
+  },[snapshot,id,open])
+  return <details className="dossier-subsection" onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary>接轨节点</summary>
+    {open&&(failed?<p className="atlas-empty" role="alert">未能读取接轨节点。</p>:connections?.length?<ol className="dossier-stations">
+      {connections.map(({site,line,node_id,source_ref})=><li key={`${node_id}:${site.id}:${line.id}`}>
+        <button className="station-link" disabled={!openObject} onClick={()=>openObject?.(site)}>{site.name}</button>
+        <small title={`${node_id} · ${source_ref}`}>共用轨道节点 · <button className="station-link" disabled={!openObject}
+          onClick={()=>openObject?.(line)}>{line.name}</button></small>
+      </li>)}
+    </ol>:<p className="atlas-empty">{connections?'当前快照没有带名称且可确认共用节点的接轨站或线路所。':'正在读取轨道节点…'}</p>)}
+  </details>
 }

@@ -33,6 +33,8 @@ pub enum Request {
         id: String,
         day: String,
         offset: u32,
+        snapshot: Option<String>,
+        line_id: Option<String>,
     },
 }
 
@@ -75,7 +77,7 @@ fn dates(db: &Connection) -> Result<Value> {
     Ok(json!({"days":days,"categories":categories,"cities":cities,"gaps":gaps}))
 }
 
-fn station_day(db: &Connection, id: &str, day: &str, offset: u32) -> Result<Value> {
+fn station_day(db: &Connection, id: &str, day: &str, offset: u32, line_tracks: Option<&str>) -> Result<Value> {
     const PAGE: u32 = 24;
     let has_aliases: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='station_map_alias')",
@@ -87,20 +89,37 @@ fn station_day(db: &Connection, id: &str, day: &str, offset: u32) -> Result<Valu
     } else {
         ""
     };
+    let route_filter = if line_tracks.is_some() {
+        // Inspect the assigned corridor at this stop. Trains joining the line later
+        // in their journey do not belong on this station's line board.
+        "AND EXISTS (
+            SELECT 1 FROM motion m
+            JOIN leg l ON l.id=m.leg
+            JOIN json_each(l.edges) edge
+            WHERE r.corridor IS NOT NULL AND m.day=r.day AND m.run=r.id AND m.stationary=0
+            AND m.bucket IN (s.departure/600, (s.arrival-1)/600)
+            AND ((l.origin=s.station AND m.start=s.departure AND m.bucket=s.departure/600 AND edge.key<18) OR
+                 (l.destination=s.station AND m.end=s.arrival AND m.bucket=(s.arrival-1)/600
+                  AND edge.key>=json_array_length(l.edges)-18))
+            AND json_extract(edge.value,'$[0]') IN (SELECT value FROM json_each(?5))
+            GROUP BY l.id
+            HAVING count(DISTINCT json_extract(edge.value,'$[0]')) >= min(3,json_array_length(l.edges))
+        )"
+    } else { "AND ?5 IS NULL" };
     let mut stmt = db.prepare(&format!(
         "WITH calls AS (
           SELECT r.id,r.day,r.code,r.origin,r.destination,s.arrival,s.departure,
                  CAST(julianday(?2)-julianday(r.day) AS INTEGER)*86400 AS shift
           FROM run r JOIN stop s ON s.run=r.id JOIN station st ON st.id=s.station
           WHERE r.day BETWEEN date(?2,'-2 day') AND ?2 AND r.record='dated_plan'
-            AND (st.rail_id=?1 {aliases}) AND r.reason<>'source_time_conflict'
+            AND (st.rail_id=?1 {aliases}) AND r.reason<>'source_time_conflict' {route_filter}
         )
         SELECT id,day,code,origin,destination,arrival-shift,departure-shift
         FROM calls WHERE (arrival-shift) BETWEEN 0 AND 86399 OR (departure-shift) BETWEEN 0 AND 86399
         ORDER BY MAX(0,COALESCE(arrival-shift,departure-shift)),id LIMIT ?3 OFFSET ?4",
     ))?;
     let mut items = stmt
-        .query_map(params![id, day, PAGE + 1, offset], |r| {
+        .query_map(params![id, day, PAGE + 1, offset, line_tracks], |r| {
             Ok(
                 json!({"id":column(r,0)?,"day":column(r,1)?,"code":column(r,2)?,
                 "origin":column(r,3)?,"destination":column(r,4)?,
@@ -160,6 +179,33 @@ fn stops(db: &Connection, id: &str) -> Result<Vec<Value>> {
     Ok(points)
 }
 
+fn missing_intervals(db: &Connection, id: &str, code: &str) -> Result<Vec<Value>> {
+    let profile = match code.as_bytes().first() {
+        Some(b'G') => "fast",
+        Some(b'D' | b'C' | b'S') => "mixed",
+        _ => "classic",
+    };
+    let mut query = db.prepare(
+        "WITH ordered AS (
+           SELECT p.station AS a, st.name AS a_name, st.rail_id AS a_id,
+                  LEAD(p.station) OVER w AS b, LEAD(st.name) OVER w AS b_name,
+                  LEAD(st.rail_id) OVER w AS b_id, p.seq
+           FROM stop p JOIN station st ON st.id=p.station WHERE p.run=?1 WINDOW w AS (ORDER BY p.seq)
+         ) SELECT a,a_name,a_id,b,b_name,b_id,
+           CASE WHEN a_id IS NULL OR b_id IS NULL THEN 'station_identity' ELSE 'missing_candidate' END
+         FROM ordered p WHERE b IS NOT NULL AND (a_id IS NULL OR b_id IS NULL OR NOT EXISTS (
+           SELECT 1 FROM leg l WHERE l.origin=p.a AND l.destination=p.b
+           AND rtrim(replace(replace(l.profile,'turns-v1:',''),'evidence-v1:',''))
+               GLOB (?2 || '*') AND json_array_length(l.edges)>0
+         )) ORDER BY seq",
+    )?;
+    let items = query.query_map(params![id, profile], |r| Ok(json!({
+        "from_code":column(r,0)?,"from_name":column(r,1)?,"from_id":column(r,2)?,
+        "to_code":column(r,3)?,"to_name":column(r,4)?,"to_id":column(r,5)?,"reason":column(r,6)?,
+    })))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(items)
+}
+
 fn run(db: &Connection, id: &str) -> Result<Value> {
     let mut result = db
         .query_row(
@@ -181,6 +227,9 @@ fn run(db: &Connection, id: &str) -> Result<Value> {
         .optional()?;
     result["source"] = json!(source);
     let Some(corridor) = result["corridor"].as_str() else {
+        if matches!(result["reason"].as_str(), Some("incomplete_topology" | "station_track_discontinuity" | "unresolved_track_turn")) {
+            result["missing_intervals"] = json!(missing_intervals(db, id, result["code"].as_str().unwrap_or_default())?);
+        }
         return Ok(result.clone());
     };
     let (parts, meters, edges, reference): (String, f64, u32, Value) = db.query_row(
@@ -392,10 +441,20 @@ fn line(db: &Connection, id: &str) -> Result<Value> {
             )
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let mut stmt=db.prepare("SELECT ls.name,sec.name,ls.seq,ls.x,ls.y,(ls.source='urban:current-overlay' OR ls.source LIKE 'collection:%'),ss.url,ss.version,ss.label FROM line_station ls LEFT JOIN section sec ON sec.id=ls.section
+    let mut stmt=db.prepare("SELECT ls.name,sec.name,ls.seq,ls.x,ls.y,(ls.source='urban:current-overlay' OR ls.source LIKE 'collection:%'),ss.url,ss.version,ss.label,ls.section FROM line_station ls LEFT JOIN section sec ON sec.id=ls.section
       LEFT JOIN source ss ON ss.id=ls.source WHERE ls.line=? ORDER BY ls.section,ls.seq")?;
     let stations=stmt.query_map([key],|r| Ok(json!({"name":column(r,0)?,"section":column(r,1)?,"seq":r.get::<_,u32>(2)?,
-       "x":r.get::<_,Option<f64>>(3)?,"y":r.get::<_,Option<f64>>(4)?,"current":r.get::<_,Option<bool>>(5)?.unwrap_or(false),"url":column(r,6)?,"source_date":column(r,7)?,"source_locator":column(r,8)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+       "x":r.get::<_,Option<f64>>(3)?,"y":r.get::<_,Option<f64>>(4)?,"current":r.get::<_,Option<bool>>(5)?.unwrap_or(false),"url":column(r,6)?,"source_date":column(r,7)?,"source_locator":column(r,8)?,"section_id":column(r,9)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let has_station_events: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='station_history_event')", [], |r| r.get(0),
+    )?;
+    let station_events = if has_station_events {
+        let mut events = db.prepare("SELECT e.section,e.seq,e.date,e.precision,e.kind,e.name,s.url,e.previous_name
+            FROM station_history_event e JOIN source s ON s.id=e.source WHERE e.line=? ORDER BY e.date,e.kind")?;
+        events.query_map([key], |r| Ok(json!({"section_id":column(r,0)?,"seq":r.get::<_,u32>(1)?,
+            "date":column(r,2)?,"precision":column(r,3)?,"kind":column(r,4)?,"name":column(r,5)?,"url":column(r,6)?,"previous_name":column(r,7)?})))?
+            .collect::<rusqlite::Result<Vec<_>>>()?
+    } else { Vec::new() };
     let mut stmt=db.prepare("SELECT p.label,p.value,p.date,s.label,s.url FROM profile p LEFT JOIN source s ON s.id=p.source
       WHERE p.line=? ORDER BY p.date DESC,p.label LIMIT 24")?;
     let profile = stmt
@@ -415,12 +474,17 @@ fn line(db: &Connection, id: &str) -> Result<Value> {
     value["events"] = json!(timeline);
     value["sections"] = json!(sections);
     value["stations"] = json!(stations);
+    value["station_events"] = json!(station_events);
     value["profile"] = json!(profile);
     value["catalog_ids"] = json!(catalog_ids);
     Ok(value)
 }
 
 pub fn read(path: &Path, request: Request) -> Result<Value> {
+    read_with_tracks(path, request, None)
+}
+
+pub(crate) fn read_with_tracks(path: &Path, request: Request, line_tracks: Option<&str>) -> Result<Value> {
     if !path.is_file() {
         return Ok(match request {
             Request::History { .. } | Request::StationEvidence { .. } => json!([]),
@@ -445,7 +509,7 @@ pub fn read(path: &Path, request: Request) -> Result<Value> {
         Request::History { city } => history(&db, city),
         Request::Line { id } => line(&db, &id),
         Request::StationEvidence { name, line_ids } => station_evidence(&db, &name, &line_ids),
-        Request::StationDay { id, day, offset } => station_day(&db, &id, &day, offset),
+        Request::StationDay { id, day, offset, .. } => station_day(&db, &id, &day, offset, line_tracks),
     }
 }
 
@@ -473,11 +537,40 @@ mod tests {
                  ('other','2026-12-03','G1','丙','丁','dated_plan','');
              INSERT INTO stop VALUES('night','import-a',87000,87100),('other','import-b',3200,3300);",
         )?;
-        let page = station_day(&db, "catalog-a", "2026-12-03", 0)?;
+        let page = station_day(&db, "catalog-a", "2026-12-03", 0, None)?;
         assert_eq!(page["items"].as_array().unwrap().len(), 1);
         assert_eq!(page["items"][0]["arrival"], 600);
         assert_eq!(page["items"][0]["departure"], 700);
         assert_eq!(page["items"][0]["code"], "K1");
+        Ok(())
+    }
+
+    #[test]
+    fn line_board_uses_the_run_leg_at_the_call() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch(
+            r#"CREATE TABLE run(id TEXT,day TEXT,code TEXT,origin TEXT,destination TEXT,
+                 record TEXT,reason TEXT,corridor TEXT);
+               CREATE TABLE stop(run TEXT,station TEXT,arrival INT,departure INT);
+               CREATE TABLE station(id TEXT,rail_id TEXT);
+               CREATE TABLE leg(id INT,origin TEXT,destination TEXT,edges TEXT);
+               CREATE TABLE motion(day TEXT,bucket INT,start INT,end INT,run TEXT,leg INT,stationary INT);
+               INSERT INTO station VALUES('call-a','catalog-a');
+               INSERT INTO run VALUES
+                 ('joins-later','2026-12-03','G1','甲','乙','dated_plan','','route'),
+                 ('serves-line','2026-12-03','G2','甲','乙','dated_plan','','route');
+               INSERT INTO stop VALUES('joins-later','call-a',29800,30000),('serves-line','call-a',29800,30000);
+               INSERT INTO leg VALUES
+                 (1,'call-a','call-b','[["different-track",true,0,1]]'),
+                 (2,'call-b','call-c','[["line-track",true,0,1]]'),
+                 (3,'call-a','call-d','[["line-track",true,0,1]]');
+               INSERT INTO motion VALUES ('2026-12-03',50,30000,36000,'joins-later',1,0),
+                 ('2026-12-03',60,36000,39000,'joins-later',2,0),
+                 ('2026-12-03',50,30000,36000,'serves-line',3,0);"#,
+        )?;
+        let page = station_day(&db, "catalog-a", "2026-12-03", 0, Some(r#"["line-track"]"#))?;
+        assert_eq!(page["items"].as_array().unwrap().len(), 1);
+        assert_eq!(page["items"][0]["code"], "G2");
         Ok(())
     }
 

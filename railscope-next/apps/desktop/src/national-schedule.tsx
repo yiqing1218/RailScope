@@ -255,6 +255,13 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
             <span title={detail.reference?[detail.reference.source,detail.reference.snapshot].filter(Boolean).join(' · '):undefined}>
               {detail.corridor?`自动参考 · ${((detail.meters??0)/1000).toFixed(0)} km`:reason[detail.reason]||'径路未绑定'}</span>
             {detail.aliases&&<span>{detail.aliases}</span>}</div>
+          {detail.missing_intervals&&<details className="dossier-subsection">
+            <summary>径路缺口{detail.missing_intervals.length?` · ${detail.missing_intervals.length} 段`:''}</summary>
+            {detail.missing_intervals.length?<ol className="dossier-stations">{detail.missing_intervals.map((gap,index)=><li key={index}>
+              <span title={`${gap.from_id??gap.from_code} → ${gap.to_id??gap.to_code}`}>{gap.from_name} → {gap.to_name}</span>
+              <small>{gap.reason==='station_identity'?'需要核对时刻表站与地图实体的对应关系':'缺同类有向区段的参考径路'}</small>
+            </li>)}</ol>:<p className="atlas-empty">相邻停站各有候选区段。仍需核对站端接续、允许转向或折返依据。</p>}
+          </details>}
           {detail.stops.length>0?<><nav className="atlas-segmented">
             <button aria-pressed={view==='stops'} onClick={()=>setView('stops')}>逐站时刻</button>
             <button aria-pressed={view==='chart'} onClick={()=>setView('chart')}>运行图{detail.parallel?.length? ` · ${detail.parallel.length+1} 趟`:''}</button>

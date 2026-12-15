@@ -2,6 +2,7 @@ import {invoke} from '@tauri-apps/api/core'
 import type { Geometry } from 'geojson'
 import type { HistoryLine } from './history-model'
 import {singleTrack} from './history-appearance'
+import {endOfPeriod} from './history-stations'
 
 export type PlanDate={day:string;runs:number;bound:number}
 export type PlanIndex={days:PlanDate[];categories:string[];cities:string[];gaps:{day:string;reason:string;count:number}[]}
@@ -17,6 +18,8 @@ export type PlanStop={
 }
 export type PlanDetail=PlanRun&{stops:PlanStop[];geometry?:Geometry;meters?:number;edges?:number;
   reference?:{source:string;verification:string;snapshot:string};
+  missing_intervals?:{from_code:string;from_name:string;from_id:string|null;to_code:string;to_name:string;to_id:string|null;
+    reason:'station_identity'|'missing_candidate'}[];
   parallel?:{id:string;code:string;stops:PlanStop[]}[];source?:{label:string;url:string;version:string}}
 export type PlanMarker={id:string;label:string;point:[number,number]}
 export type PlanPage={items:PlanRun[];next:number|null;total:number}
@@ -26,11 +29,16 @@ export type ArchiveEvent={
   source:string;url:string;version:string;geometry:Geometry|null;geometry_source:string
 }
 export type StationEvidence={city:string;name:string;station_type:string;opened_on:string|null;station_code:string|null;former_names:string|null;operator:string|null;levels:string|null;platform_count:string|null;track_count:string|null;accessibility:string|null;url:string;source_date:string;source_locator:string}
+export type ArchiveStation={seq:number;name:string;section:string|null;section_id:string|null;x:number|null;y:number|null;
+  current:boolean;url?:string;source_date?:string;source_locator?:string}
+export type ArchiveStationEvent={section_id:string;seq:number;date:string;precision:'day'|'month'|'year';
+  kind:'opening'|'rename'|'closure';name:string|null;previous_name:string|null;url:string}
 export type ArchiveLine={
   id:string;mode:'rail'|'metro';city:string;name:string;class:string;status:string;origin:string;destination:string;
   operator:string;color:string;events:ArchiveEvent[];context?:Geometry;
   catalog_ids?:string[];
-  stations?:{seq:number;name:string;section:string;x:number|null;y:number|null;current:boolean;url?:string;source_date?:string;source_locator?:string}[];
+  stations?:ArchiveStation[];
+  station_events?:ArchiveStationEvent[];
   sections?:{name:string;origin:string;destination:string;status:string}[];
   profile?:{label:string;value:string;date:string;url:string}[];
 }
@@ -46,19 +54,13 @@ export const research={
   history:(city?:string)=>read<ArchiveLine[]>('history',{city:city??null}),
   line:(id:string)=>read<ArchiveLine|null>('line',{id}),
   stationEvidence:(name:string,line_ids:string[])=>read<StationEvidence[]>('station_evidence',{name,line_ids}),
-  stationDay:(id:string,day:string,offset:number)=>read<StationDay|null>('station_day',{id,day,offset}),
+  stationDay:(id:string,day:string,offset:number,snapshot?:string,line_id?:string)=>
+    read<StationDay|null>('station_day',{id,day,offset,snapshot,line_id}),
 }
 
 export const externalUrl=(value?:string|null)=>value&&/^https?:\/\//i.test(value)?value:undefined
 export const lineTitle=(line:ArchiveLine)=>line.mode==='metro'&&!line.name.startsWith(line.city)?line.city+' · '+line.name:line.name
 export const archiveColor=(value:string|null|undefined)=>value&&/^#[0-9a-fA-F]{6}$/.test(value)?value:undefined
-
-function endOfPeriod(date:string){
-  if(date.length===10)return date
-  if(date.length===4)return date+'-12-31'
-  const [year,month]=date.split('-').map(Number)
-  return new Date(Date.UTC(year,month,0)).toISOString().slice(0,10)
-}
 
 export function archiveHistory(lines:ArchiveLine[]):HistoryLine[]{
   return lines.map(line=>{

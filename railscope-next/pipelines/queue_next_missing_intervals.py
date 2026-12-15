@@ -13,12 +13,12 @@ def savedprofile(profile):
  return {'fast':'高速','mixed':'动车','classic':'普速'}.get(p)
 ready={(savedprofile(p),a,b) for p,a,b in db.execute('SELECT profile,origin,destination FROM leg') if savedprofile(p)}
 unbound=defaultdict(list)
-for k,code,station,stop,timea,timed,has_ref in db.execute("""
- SELECT r.id,r.code,s.station,t.name,s.arrival,s.departure,t.rail_id IS NOT NULL
+for k,code,station,stop,timea,timed,physical_id in db.execute("""
+ SELECT r.id,r.code,s.station,t.name,s.arrival,s.departure,t.rail_id
  FROM run r JOIN stop s ON s.run=r.id JOIN station t ON t.id=s.station
  WHERE r.day=? AND r.record='dated_plan' AND r.corridor IS NULL
  ORDER BY r.id,s.seq""",(day,)):
- unbound[k].append((code,station,stop,timea,timed,has_ref))
+ unbound[k].append((code,station,stop,timea,timed,physical_id))
 used=Counter(); single=Counter(); examples=defaultdict(set); attrs={}
 for row in unbound.values():
  clocks=[t for a in row for t in a[3:5]]
@@ -34,10 +34,11 @@ for row in unbound.values():
  if len(items)==1:single.update(items)
 with Path(sys.argv[3]).open('w',encoding='utf-8-sig',newline='') as f:
  writer=csv.writer(f)
- writer.writerow(['车类','前停站','后停站','前站已对应物理站','后站已对应物理站','涉及车次','仅缺此组车次','示例','口径'])
- for k in sorted(used,key=lambda k:(-single[k],-used[k],attrs[k][:2],k[0])):
-  a,b,fa,fb=attrs[k]
-  writer.writerow([k[0],a,b,fa,fb,used[k],single[k],' '.join(sorted(examples[k])[:8]),
+ writer.writerow(['车类','前停站','后停站','前站时刻表ID','后站时刻表ID','前站地图ID','后站地图ID',
+                  '涉及车次','仅缺此组车次','示例','口径'])
+ for k in sorted(used,key=lambda k:(-used[k],-single[k],attrs[k][:2],k)):
+  a,b,from_id,to_id=attrs[k]
+  writer.writerow([k[0],a,b,k[1],k[2],from_id,to_id,used[k],single[k],' '.join(sorted(examples[k])[:8]),
                    '仅按已存区段统计；并非整趟可用，也未验证缓存区段转向'])
 print('unique missing directed groups:',len(used))
 for k in sorted(single,key=lambda k:(-single[k],-used[k],attrs[k][:2],k[0]))[:8]:

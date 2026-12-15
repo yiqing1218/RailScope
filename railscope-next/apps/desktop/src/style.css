@@ -860,8 +860,21 @@ summary { cursor: pointer; color: #3b575c; }
 .dossier-tabs button {white-space:normal;text-wrap:balance}
 .station-dossier .object-head {background:var(--atlas-subtle);border-top:3px solid var(--atlas-accent)}
 .station-dossier .object-head h3 {font-size:23px}
-.station-dossier .property-tabs {display:flex;flex-wrap:wrap;gap:4px;padding:6px 10px}
-.station-dossier .property-tabs button {flex:1 0 max-content}
+.station-dossier .property-tabs {display:flex;gap:3px;padding:6px 2px;overflow-x:auto;scrollbar-width:thin}
+.station-dossier .property-tabs button {flex:1 0 max-content;padding-inline:7px;white-space:nowrap}
+.station-quick-actions {display:flex;gap:7px;flex-wrap:wrap;margin-block:10px}
+.station-dossier .station-data-fields {display:grid;gap:4px;margin:10px 0;width:100%}
+.station-data-fields div {display:grid;grid-template-columns:minmax(70px,1fr) 2fr;align-items:baseline;
+  gap:8px;background:var(--atlas-subtle);padding:6px 9px;border-radius:5px}
+.station-data-fields dd {margin:0;overflow-wrap:anywhere}
+.dossier-board-controls {display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:5px 12px}
+.dossier-board-controls label {flex:1;display:flex;align-items:center;gap:8px;min-width:0}
+.dossier-board-controls select {flex:1;min-width:0}
+.dossier-date-note {padding:4px 12px;font-size:12px;color:var(--atlas-muted)}
+.dossier-timeline li[aria-current=true] {background:var(--atlas-subtle)}
+.yard-topology-row {display:grid;gap:2px;padding:6px 0;border-bottom:1px solid var(--atlas-stroke)}
+.station-board-heading {display:flex;align-items:center;gap:7px;margin-bottom:9px;color:var(--atlas-accent)}
+.station-board-heading span {margin-left:auto;color:var(--atlas-muted);font-size:11px;white-space:nowrap}
 .station-facts {display:grid;grid-template-columns:1fr 1fr minmax(0,1.45fr);gap:6px;padding:0 0 10px}
 .station-facts div {display:grid;gap:4px;padding:8px 6px;border:1px solid var(--atlas-stroke);border-radius:6px;background:var(--atlas-subtle)}
 .station-facts span,.station-departures small,.train-coverage small {color:var(--atlas-muted);font-size:11px}

@@ -24,7 +24,7 @@ import { YardPicker } from './yard-picker'
 import { LineDossier } from './line-dossier'
 import { research as collectionResearch, externalUrl as collectionUrl, type StationEvidence } from './research-data'
 import { NationalSchedule } from './national-schedule'
-import { StationDepartures } from './station-departures'
+import { StationDepartures,type TimetableLine,type TimetableMode } from './station-departures'
 import {buildUrbanPalette,type UrbanPalette} from './urban-palette'
 
 const visibilityKey = 'railscope-next.layers'
@@ -121,6 +121,7 @@ export function App() {
   const [history,setHistory]=useState<HistoryRequest>()
   const [nationalRun,setNationalRun]=useState('')
   const [archiveLine,setArchiveLine]=useState('')
+  const [historyDay,setHistoryDay]=useState('')
   const [studio,setStudio]=useState<HistoryExport>()
   const [trackViews,setTrackViews]=useState(()=>readTrackViews(localStorage))
   const [settingsOpen,setSettingsOpen]=useState(false)
@@ -444,10 +445,23 @@ export function App() {
     operationsMap.revealLayer('railTrains')
     operationsMap.revealLayer('route')
   }
+  function openTimetableRun(id:string,network:TimetableMode){
+    if(network==='rail'){
+      setNationalRun(id)
+      enterTrains()
+      return
+    }
+    setMode('operations')
+    setLayouts(old=>({...old,operations:{...old.operations,hideLeft:false,hideRight:false,hideBottom:false}}))
+    operationsMap.revealLayer('metroTrains')
+    operations.current?.selectRun(id)
+  }
   function showLineHistory(id?:string,city?:string,name?:string,date?:string){
     const b=entity?.kind==='line'?entity.bounds:undefined
     const lineBounds:Bounds|undefined=b&&b[2]-b[0]<5.6&&b[3]-b[1]<5.6?[b[0]-.08,b[1]-.08,b[2]+.08,b[3]+.08]:undefined
     setMode('history')
+    setArchiveLine(id??'')
+    setHistoryDay(date??'')
     setLayouts(old=>({...old,history:{...old.history,hideBottom:false}}))
     setHistory({archiveId:id,archiveCity:city??(metroLine?undefined:'全国'),lineId:entity?.kind==='line'?entity.id:undefined,
       lineName:name??entity?.name,lineBounds:metroLine?lineBounds:undefined,milestone:date})
@@ -505,7 +519,7 @@ export function App() {
       {active&&historyHome&&<NetworkHistory
         key={[active.snapshot,history?.lineId,history?.archiveId,history?.milestone].join(':')} snapshot={active.snapshot} national={active.region!=='上海'}
         map={controller.current} palette={palette} initial={history} bottomDock={historyDock} close={()=>setMode('detail')} exportVideo={setStudio}
-        openLine={id=>{setArchiveLine(id);if(id)setLayout(old=>({...old,hideRight:false}))}}
+        onDateChange={setHistoryDay} openLine={id=>{setArchiveLine(id);if(id)setLayout(old=>({...old,hideRight:false}))}}
         importData={()=>{setHistory(undefined);openExternal()}}/>}
       {active&&trainHome&&<NationalSchedule map={controller.current} selection={nationalRun} select={setNationalRun}
         locateStation={([x,y])=>controller.current?.fit([x,y,x,y],14)} close={()=>{setMode('detail');setNationalRun('')}}/>}
@@ -611,7 +625,8 @@ export function App() {
       </section>
       <aside className="inspector" aria-label={t("工作面板")} hidden={layout.hideRight}>
         {active&&archiveLine&&historyHome&&<LineDossier key={archiveLine} id={archiveLine} snapshot={active.snapshot}
-          title="线路档案" palette={palette} preview={showLineHistory}
+          title="线路档案" palette={palette} preview={showLineHistory} openRun={openTimetableRun} historyDay={historyDay||undefined}
+          openStation={station=>{setArchiveLine('');setMode('detail');void select(station.id,station)}}
           locate={([x,y])=>controller.current?.fit([x,y,x,y],14)} close={()=>setArchiveLine('')}/>}
         <div hidden={mode==='data'||mode==='operations'||(historyHome&&!!archiveLine)}>
           <div className="panel-title"><FileText size={16} /><h2>{entity?.kind==='line'?t("线路详情"):entity?.kind==='station'?t("车站详情"):t("对象属性")}</h2>{details && <button className="icon" aria-label={t("清除选中")} onClick={clear}><X size={17} /></button>}</div>
@@ -629,8 +644,9 @@ export function App() {
             ? <>{entity?.kind==='line'&&<LineDossier key={entity.id} id={entity.id} snapshot={active.snapshot}
                 title={details.workspace.value.name||entity.name} tint={details.workspace.value.color}
                 classification={className(entity.class)} inspection={details} palette={palette} preview={showLineHistory}
+                historyDay={historyHome?historyDay||undefined:undefined}
                 locateLine={()=>controller.current?.fit(entity.bounds)}
-                openStation={station=>{void select(station.id,station)}}
+                openStation={station=>{setBackStation(undefined);void select(station.id,station)}} openRun={openTimetableRun}
                 openSchedule={metroLine?()=>{
                   if(operations.current?.openLine([entity.id,...(details.map_service_group??[]).map(line=>line.id)])){
                     setMode('operations')
@@ -641,7 +657,7 @@ export function App() {
               <PropertyContainer isLine={entity?.kind==='line'}>
               <Properties key={details.entity.id} inspection={details} pack={active} exact={exact}
                 yard={entity?.site?()=>setYard({stationId:entity.id,name:details.workspace.value.name||entity.name}):undefined}
-                openRun={id=>{setNationalRun(id);enterTrains()}}
+                openRun={openTimetableRun}
                 showMembers={line=>{setGroup(line);setMode('detail')}} update={(state, target) => applyWorkspace(state, target, active)}
                 openLine={item=>{if(details.entity.kind==='station')setBackStation(details.entity);else if(item.kind==='station')setBackStation(undefined);void select(item.id,item)}}
                 openEdge={id=>{void api.entity(active.snapshot,id).then(result=>select(id,result.entity)).catch(error=>setDetailError(String(error)))}}
@@ -749,7 +765,7 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
   useForCorridor: () => void
   useForAnalysis: () => void
   yard?:()=>void
-  openRun:(id:string)=>void
+  openRun:(id:string,mode:TimetableMode)=>void
 }) {
   const { entity, workspace } = inspection
   const meaning=entity.semantics
@@ -757,7 +773,11 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
   const speed=profile?.speed_kmh??meaning.speed_kmh
   const gauge=profile?.gauge_mm??meaning.gauge_mm
   const station = entity.kind === 'station'
-  const nationalStation=station&&entity.class==='rail_station'
+  const stationMode=meaning.rail_system==='urban'||entity.class==='metro_station'?'metro':'rail'
+  const passengerStation=station&&(!Object.hasOwn(nonRailStationNames,meaning.render_class))
+  const boardLines=[...new Map(entity.station_links.filter(item=>item.relation==='service'||item.relation==='infrastructure')
+    .map(item=>[item.line.id,{id:item.line.id,name:item.line.name}] as const)).values()]
+  const [boardLine,setBoardLine]=useState<TimetableLine>()
   const [tab, setTab] = useState<'overview' | 'lines' | 'attributes' | 'workspace' | 'facility' | 'departures'>(() => {
     if(station)return 'overview'
     const saved=localStorage.getItem('railscope-next.inspector-tab')
@@ -786,6 +806,7 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
   const missing = t("待补充")
   const edited = draft.designation !== workspace.value.designation || draft.operator !== workspace.value.operator
     || draft.category !== workspace.value.category
+    || JSON.stringify(draft.profile) !== JSON.stringify(workspace.value.profile)
     || JSON.stringify(draft.associated_lines ?? []) !== JSON.stringify(workspace.value.associated_lines ?? [])
     || draft.name !== workspace.value.name || draft.note !== workspace.value.note || draft.color !== workspace.value.color
     || draft.group !== workspace.value.group
@@ -832,9 +853,9 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
       {([
         ['overview', "概览", "查看常用属性和地图位置。"],
         ['lines', station?'线路与接驳':"关联", "查看所属线路、线路成员或车站关联。"],
-        ...(station?[['facility','站场设施','查看站场图及已收录设施。'] as const]:[]),
-        ...(nationalStation?[['departures','列车到发','查看国铁计划到发。'] as const]:[]),
-        ['attributes', "来源", "核对快照、原始 OSM 对象和核验状态。"],
+        ...(passengerStation?[['departures','时刻表','按线路与日期查询本站时刻。'] as const]:[]),
+        ...(station?[['facility','站场','查看站场图及已收录设施。'] as const]:[]),
+        ['attributes', station?'资料':"来源", "核对快照、原始 OSM 对象和核验状态。"],
         ['workspace', "编辑", "在工作区保存名称、分类、属性和显示设置。"],
       ] as const).map(([id,label,description])=><button key={id} className={tab===id?'active':''}
         aria-pressed={tab===id} title={t(description)} onClick={()=>setTab(id)}>{t(label)}</button>)}
@@ -846,11 +867,14 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
     }[tab])}</p>}
     {tab==='overview' ? <div className="property-content site-overview">
       {station&&<>
-        <CollectionStationFacts name={entity.name} lineIds={entity.station_links.map(x=>x.line.id)}/>
         <div className="station-facts">
           <div><span>已关联线路</span><b>{new Set(entity.station_links.map(item=>item.line.id)).size}</b></div>
-          <div><span>已关联轮廓</span><b>{entity.site?.areas.length??0}</b></div>
+          <div><span>站台数</span><b>{profile?.extra.platform_count||'—'}</b></div>
           <div><span>启用日期</span><b>{profile?.opened_on||entity.tags.start_date||'待补'}</b></div>
+        </div>
+        <div className="station-quick-actions">
+          {passengerStation&&<button className="primary compact" onClick={()=>{setBoardLine(undefined);setTab('departures')}}><TrainFront size={15}/>查本站时刻</button>}
+          {yard&&<button className="secondary compact" onClick={yard}><TrainTrack size={15}/>站场图</button>}
         </div>
         {!!entity.station_links.length&&<div className="station-line-badges">{[...new Map(entity.station_links.map(item=>[item.line.id,item.line])).values()].slice(0,6)
           .map(item=><button className="secondary compact" key={item.id} onClick={()=>openLine(item)}>{item.name}</button>)}</div>}
@@ -862,9 +886,11 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
         {(station || line || entity.has_edge&&entity.kind!=='road')&&<>
           <dt>{t("编号")}</dt><dd>{workspace.value.designation || entity.tags.ref || missing}</dd>
           <dt>{t("运营管理")}</dt><dd>{workspace.value.operator || entity.tags.operator || missing}</dd>
-          <dt>{t("目录分类")}</dt><dd>{workspace.value.category || missing}</dd>
-          <dt>{t("工作区分组")}</dt><dd>{workspace.value.group || missing}</dd>
+          {!station&&<><dt>{t("目录分类")}</dt><dd>{workspace.value.category || missing}</dd>
+            <dt>{t("工作区分组")}</dt><dd>{workspace.value.group || missing}</dd></>}
         </>}
+        {station&&<><dt>地址</dt><dd>{profile?.extra.address||entity.tags['addr:full']||missing}</dd>
+          <dt>曾用名</dt><dd>{profile?.former_names?.join('、')||entity.tags.old_name||missing}</dd></>}
         {station&&<><dt>{t("运输业务")}</dt><dd>{{passenger:t("客运"),freight:t("货运"),mixed:t("客货运"),non_business:t("非营业站")}[profile?.business??meaning.business??'']??missing}</dd>
           <dt>{t("技术类型")}</dt><dd>{{marshalling:t("编组站"),district:t("区段站"),intermediate:t("中间站")}[profile?.technical??meaning.technical??'']??missing}</dd></>}
         {(line || entity.has_edge&&entity.kind!=='road')&&<>
@@ -873,23 +899,25 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
         </>}
         {workspace.value.note&&<><dt>{t("备注")}</dt><dd>{workspace.value.note}</dd></>}
       </dl>
-      <ProfileDetails value={workspace.value} openEdge={openEdge}/>
+      {!station&&<ProfileDetails value={workspace.value} openEdge={openEdge}/>}
       {!station&&entity.site&&<div className="site-coverage">
         <h4>{t("地图范围")}</h4>
         {entity.site.areas.length?<ul>{entity.site.areas.map(area=><li key={area.object.id}><strong>{t(siteAreaNames[area.kind])}</strong>
           <span>{area.object.name} · {t(area.evidence)}</span></li>)}</ul>:<p className="muted">{t("当前快照未关联面状轮廓。")}</p>}
       </div>}
       <div className="ops-actions">
-        {station&&yard&&<button className="secondary compact" onClick={()=>setTab('facility')}><TrainTrack size={15}/>站场设施</button>}
         {entity.has_geometry&&<button className="secondary compact" onClick={exact}><Crosshair size={15}/>{t("查看精确几何")}</button>}
         {workspace.value.point&&<button className="secondary compact" onClick={()=>zoomOverride(workspace.value.point!)}>{t("定位工作区坐标")}</button>}
         {(station&&!Object.hasOwn(nonRailStationNames,meaning.render_class)||entity.has_edge&&entity.kind!=='road')&&
           <button className="secondary compact" onClick={useForCorridor}>{t("作为通道起点")}</button>}
         {entity.has_edge&&<button className="secondary compact" onClick={useForAnalysis}>{t("用于路径分析")}</button>}
       </div>
-    </div> : tab==='departures' ? <StationDepartures id={entity.id} openRun={openRun}/> :
+    </div> : tab==='departures' ? <StationDepartures key={boardLine?.id??''} id={entity.id} snapshot={pack.snapshot}
+      mode={stationMode} lines={boardLines} initialLine={boardLine?.id} openRun={openRun}/> :
     tab==='facility' ? <div className="property-content site-coverage">
       {yard&&<button className="primary compact" onClick={yard}><TrainTrack size={15}/>打开站场平面图</button>}
+      <StationDataFields keys={['levels','platform_count','track_count']} extra={profile?.extra}/>
+      <CollectionStationFacts name={entity.name} lineIds={entity.station_links.map(x=>x.line.id)}/>
       <h4>已收录设施</h4>
       {!!entity.site?.areas.length?<ul>{entity.site.areas.map(area=><li key={area.object.id}>
         <strong>{t(siteAreaNames[area.kind])}</strong><span>{area.object.name} · {t(area.evidence)}</span>
@@ -901,11 +929,15 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
         <small>{t("自动参考 · 同名及同编号")} · {entity.map_line_reference.snapshot}</small>
       </button>}
       {station?<><StationLinks entity={entity} pack={pack} openLine={openLine}/>
+        {passengerStation&&!!boardLines.length&&<div className="ops-actions">{boardLines.map(item=><button key={item.id}
+          className="secondary compact" onClick={()=>{setBoardLine(item);setTab('departures')}}>{item.name} 时刻表</button>)}</div>}
+        <StationDataFields keys={['entrances','bus_connections','accessibility']} extra={profile?.extra}/>
+        <details className="dossier-subsection"><summary>维护工作区关联</summary>
         <StationLineEditor snapshot={pack.snapshot} value={draft.associated_lines??[]} openLine={openLine}
           change={associated_lines=>setDraft({...draft,associated_lines})}/>
         <button className="primary compact" disabled={saving||!edited} onClick={()=>void change('apply')}>{t("保存工作区关联")}</button>
         {error&&<p className="error-text" role="alert">{error}</p>}
-        {confirmation&&<p className="success" role="status">{confirmation}</p>}
+        {confirmation&&<p className="success" role="status">{confirmation}</p>}</details>
       </>:<div className="members">
         {line&&<button onClick={()=>showMembers(entity)}>{t("浏览线路成员")}<ChevronRight size={15}/></button>}
         {line&&!!inspection.workspace_stations?.length&&<><h4>{t("工作区关联车站")}</h4>
@@ -925,6 +957,7 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
         <dt>{t("分类依据")}</dt><dd>{t(meaning.reason)}</dd>
       </dl>
       <SourceBrowser snapshot={pack.snapshot} initial={entity.source_ref}/>
+      {station&&<ProfileDetails value={workspace.value} openEdge={openEdge}/>}
     </div> : <form className="property-content edit-form" onSubmit={e => { e.preventDefault(); void change('apply') }}>
       <label>{t("工作区名称")}<input value={draft.name} placeholder={entity.name} maxLength={120} onChange={e => setDraft({ ...draft, name: e.target.value })} /></label>
       <label>{t("工作区分组")}<input value={draft.group} list="workspace-group-names" placeholder={t("留空则移出分组")} maxLength={80}
@@ -939,6 +972,16 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
         <label>{t("运营管理")}<input value={draft.operator??''} placeholder={entity.tags.operator??missing} maxLength={120}
           onChange={e=>setDraft({...draft,operator:e.target.value})}/></label>
       </>}
+      {station&&<details className="dossier-subsection"><summary>补充车站资料</summary>
+        {Object.entries(stationDataLabels).map(([key,label])=><label key={key}>{label}
+          <input maxLength={180} value={draft.profile?.extra[key]??''} onChange={e=>{
+            const current=draft.profile??blankStationProfile
+            const extra={...current.extra}
+            if(e.target.value)extra[key]=e.target.value
+            else delete extra[key]
+            setDraft({...draft,profile:{...current,extra}})
+          }}/></label>)}
+      </details>}
       <label>{t("备注")}<textarea value={draft.note} rows={5} maxLength={4000} onChange={e => setDraft({ ...draft, note: e.target.value })} /></label>
       {(entity.kind !== 'line'||['subway','light_rail','tram','monorail'].includes(entity.class)) && <label>{t("地图颜色")}<span className="color-row">
         <input type="color" value={draft.color || '#176ce0'} onChange={e => setDraft({ ...draft, color: e.target.value })} />
@@ -1279,8 +1322,22 @@ function CollectionStationFacts({name,lineIds}:{name:string;lineIds:string[]}) {
   return <div className="site-coverage"><h4>来源核验 · 线路站点</h4><ul>
     {facts.map((fact,i)=><li key={i}>
       <strong>{fact.station_type}</strong>
-      <span>{[fact.opened_on&&'启用 '+fact.opened_on,fact.operator,fact.accessibility].filter(Boolean).join(' · ')}</span>
+      <span>{[fact.opened_on&&'启用 '+fact.opened_on,fact.levels,fact.platform_count&&fact.platform_count+' 台',
+        fact.track_count&&fact.track_count+' 线',fact.operator,fact.accessibility].filter(Boolean).join(' · ')}</span>
       {collectionUrl(fact.url)&&<a href={fact.url} target="_blank" rel="noreferrer" title={fact.source_locator}>来源 {fact.source_date}</a>}
     </li>)}
   </ul></div>
+}
+
+const stationDataLabels={address:'车站地址',entrances:'出入口',bus_connections:'地面交通',
+  accessibility:'无障碍设施',levels:'楼层与站场',platform_count:'站台数量',track_count:'股道数量'} as const
+
+const blankStationProfile:NonNullable<Override['profile']>={former_names:[],other_names:[],business:null,technical:null,
+  station_grade:null,rail_type:null,railway_grade:null,urban_system:null,city:null,opened_on:null,speed_kmh:null,
+  gauge_mm:null,electrification:null,track_type:null,sections:[],extra:{}}
+
+function StationDataFields({keys,extra}:{keys:(keyof typeof stationDataLabels)[];extra?:Record<string,string>}){
+  return <dl className="station-data-fields">{keys.map(key=><div key={key}>
+    <dt>{stationDataLabels[key]}</dt><dd>{extra?.[key]||'暂无资料'}</dd>
+  </div>)}</dl>
 }

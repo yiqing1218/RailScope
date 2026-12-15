@@ -88,6 +88,37 @@ def run(base,evidence,target):
         if not so or not r['city'] or not r['station_name']:continue
         c=db.execute('INSERT OR IGNORE INTO collection_station_detail VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',[r[k] or None for k in ('system','city','station_name','station_type','opened_on','station_code','former_names','operator','levels','platform_count','track_count','accessibility')]+[so])
         ct['station_details']+=c.rowcount
+    if (evidence / 'station_history_events.csv').is_file():
+        db.execute("""CREATE TABLE IF NOT EXISTS station_history_event(
+          line TEXT NOT NULL REFERENCES line(id), section TEXT NOT NULL REFERENCES section(id),
+          seq INTEGER NOT NULL, date TEXT NOT NULL, precision TEXT NOT NULL, kind TEXT NOT NULL,
+          name TEXT, previous_name TEXT, source TEXT NOT NULL REFERENCES source(id),
+          PRIMARY KEY(line,section,seq,date,kind))""")
+        for r in rows('station_history_events'):
+            line_id, section_id, seq = r['line_id'], r['section_id'], r['seq']
+            event_date, precision, kind = r['date'], r['date_precision'], r['event_type']
+            name = r['name'].strip()
+            previous_name = r['previous_name'].strip()
+            try:
+                suffix = {'day':'', 'month':'-01', 'year':'-01-01'}[precision]
+                if len(event_date + suffix) != 10 or not seq.isdigit():
+                    raise ValueError()
+                date.fromisoformat(event_date + suffix)
+            except (ValueError, KeyError):
+                ct['invalid_station_event'] += 1
+                continue
+            candidates = db.execute('SELECT name FROM line_station WHERE line=? AND section=? AND seq=?',
+                                    (line_id, section_id, int(seq))).fetchall()
+            if len(candidates) != 1 or kind not in ('opening','rename','closure') or (kind == 'rename' and not (name and previous_name)):
+                ct['unmatched_station_event'] += 1
+                continue
+            so = source(r)
+            if not so:
+                ct['unmatched_station_event'] += 1
+                continue
+            insert = db.execute('INSERT OR IGNORE INTO station_history_event VALUES(?,?,?,?,?,?,?,?,?)',
+                                (line_id, section_id, int(seq), event_date, precision, kind, name or None, previous_name or None, so))
+            ct['station_events'] += insert.rowcount
     assert not db.execute('PRAGMA foreign_key_check').fetchmany(1)
     db.commit()
     print(json.dumps(ct,ensure_ascii=False))

@@ -158,7 +158,13 @@ impl Engine {
 
     pub fn research(&self, request: research::Request) -> Result<serde_json::Value> {
         let folder = self.root.parent().unwrap_or(&self.root).join("research");
-        research::read(&folder.join("research.sqlite"), request)
+        let path = folder.join("research.sqlite");
+        if let research::Request::StationDay { snapshot: Some(snapshot), line_id: Some(line_id), .. } = &request {
+            let pack = self.for_snapshot(snapshot)?;
+            let tracks = line_display::timetable_tracks(&pack.connection()?, line_id)?;
+            return research::read_with_tracks(&path, request, Some(&tracks));
+        }
+        research::read(&path, request)
     }
 
     pub fn activate(&self, snapshot: &str) -> Result<Manifest> {

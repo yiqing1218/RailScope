@@ -4,6 +4,7 @@ import type { Position } from 'geojson'
 import { api, type DrawingSettings, type LayoutKind, type LayoutObject, type StationLayout, type Workspace, type YardStroke } from './api'
 import {platformBox} from './yard-platform'
 import { destination, lineIndex, yardNetwork, yardPorts, yardVerticalFrame } from './yard-network'
+import {yardTopology} from './yard-topology'
 import { t } from './i18n'
 import { statusName } from './catalog'
 import { FigureActions } from './presentation'
@@ -131,6 +132,7 @@ export function StationLayoutDialog({snapshot,context,close,locate,onSaved}:{sna
   }):undefined,[layout,schematic,drawing,visible.other,visible.mixed,limit,curves,baseScale,plot,context.edges,context.track,selected])
   const plan=network?.plan
   const memberships=useMemo(()=>layout?lineIndex(layout):undefined,[layout])
+  const topology=useMemo(()=>layout?yardTopology(layout):undefined,[layout])
   const currentLine=layout?.lines[portLine]?portLine:memberships?.index.get(selected)?.[0]??''
   const line=layout?.lines[currentLine]
   const editResult=network?.results.get(selected)
@@ -474,6 +476,18 @@ export function StationLayoutDialog({snapshot,context,close,locate,onSaved}:{sna
             <strong>{t("图例")}</strong>
             <div className="yard-key">{order.filter(kind=>shownKinds.has(kind)).map(kind=><span key={kind}>
               <i style={{background:palette[kind]}}/>{legendName(kind)}</span>)}</div>
+            {topology&&<details className="dossier-subsection">
+              <summary>站场拓扑</summary>
+              {topology.groups.map(group=><div className="yard-topology-row" key={group.id}>
+                <button className="station-link" onClick={()=>{setPortLine(group.id);choose(group.main[0]??group.related[0]??group.branches[0])}}>{group.name}</button>
+                <small title={group.source}>{group.main.length} 段正线 · {group.related.length} 段其他已归属轨道</small>
+                {!!group.branches.length&&<small>{group.branches.length} 段仅接入此线路 · 拓扑参考</small>}
+                {!!group.junctions.size&&<small>{group.junctions.size} 个接轨节点</small>}
+              </div>)}
+              <small>{topology.junctions.length} 个同制式共节点分岔 · {topology.crossovers.length} 段渡线</small>
+              <small>{topology.platforms.length} 处站台轮廓 · 站台与股道分配需独立资料</small>
+              {!!topology.unassigned.length&&<small>{topology.unassigned.length} 段支线缺少唯一归属</small>}
+            </details>}
             <label>{t("图上对象")}<select value={selected} onChange={event=>choose(event.target.value)}>
               <option value="">{t("点选图上对象")}</option>
               {figures.map(({object})=><option key={object.id} value={object.id}>{legendName(object.kind)} · {object.reference||object.name||object.id}</option>)}

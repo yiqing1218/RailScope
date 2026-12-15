@@ -1,6 +1,7 @@
 import { t } from './i18n'
 import { invoke } from '@tauri-apps/api/core'
 import type { FeatureCollection, Geometry, LineString, MultiLineString } from 'geojson'
+import type {StationDay} from './research-data'
 
 export type Provenance = {
   source_kind: 'demo' | 'user_defined' | 'publisher' | 'gtfs' | 'osm'
@@ -184,6 +185,9 @@ function operations<T>(snapshot: string, action: string, args: Record<string, un
 }
 
 export const opsApi = {
+  stationTimetableDates:(snapshot:string)=>operations<string[]>(snapshot,'station_timetable_dates'),
+  stationTimetable:(snapshot:string,id:string,day:string,offset:number,line_id?:string)=>
+    operations<StationDay>(snapshot,'station_timetable',{id,day,offset,line_id}),
   list: (snapshot: string, service_date?:string) => operations<OperationList>(snapshot, 'list', {service_date}),
   resolve: (snapshot: string, args: {
     start_id: string; end_id: string; strict: boolean; name: string; waypoints?: string[]; line_ids?: string[]

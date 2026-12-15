@@ -397,6 +397,12 @@ async fn get_line_stations(
 }
 
 #[tauri::command]
+async fn get_line_connections(snapshot: String, id: String, engine: Core<'_>) -> AppResult<Vec<catalog::LineConnection>> {
+    let engine = Arc::clone(engine.inner());
+    background(move || catalog::line_connections(&engine.for_snapshot(&snapshot)?.connection()?, &id)).await
+}
+
+#[tauri::command]
 async fn get_geometry(snapshot: String, id: String, engine: Core<'_>) -> AppResult<Option<Value>> {
     let engine = Arc::clone(engine.inner());
     background(move || line_display::geometry(&engine.for_snapshot(&snapshot)?.connection()?, &id))
@@ -916,6 +922,7 @@ fn main() {
             catalog_page,
             get_entity,
             get_line_stations,
+            get_line_connections,
             get_geometry,
             get_line_history,
             research_data,
