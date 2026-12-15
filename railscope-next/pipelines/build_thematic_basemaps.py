@@ -9,7 +9,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.request import Request, urlopen
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 import numpy as np
 from PIL import Image
@@ -83,8 +83,21 @@ def round_coordinates(coordinates):
     return [round_coordinates(part) for part in coordinates]
 
 
+def valid_download(path, archive):
+    if not path.is_file() or not path.stat().st_size:
+        return False
+    if archive:
+        try:
+            with ZipFile(path) as data:
+                return any(not entry.is_dir() for entry in data.infolist())
+        except (BadZipFile, OSError):
+            return False
+    return True
+
+
 def download(url, destination):
-    if destination.is_file():
+    archive = destination.suffix.lower() == ".zip"
+    if valid_download(destination, archive):
         return
     from shutil import copyfileobj
     partial = destination.with_suffix(destination.suffix + ".download")
@@ -97,6 +110,8 @@ def download(url, destination):
                     copyfileobj(response, target)
             if expected and partial.stat().st_size != int(expected):
                 raise OSError(f"Incomplete download for {destination.name}")
+            if not valid_download(partial, archive):
+                raise OSError(f"Invalid archive or empty download for {destination.name}")
             partial.replace(destination)
             return
         except OSError:
