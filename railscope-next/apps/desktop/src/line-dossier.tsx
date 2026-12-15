@@ -153,7 +153,7 @@ export function LineDossier({id,snapshot,title,classification,tint,inspection,pa
       <summary><Route size={14}/>分期站序 <small>{line.stations.length} 条站点资料</small></summary>
       <ol className="dossier-stations">{line.stations.map((station,index)=><li key={index}>
         {locate&&station.x!=null&&station.y!=null?<button className="station-link" onClick={()=>locate([station.x!,station.y!])}>{station.name}</button>:<span>{station.name}</span>}
-        <small>{station.section}{station.current?' · 现状参考':''}</small></li>)}</ol>
+        <small>{station.section}{station.current?' · 现状参考':''}{externalUrl(station.url)&&<a href={station.url} target="_blank" rel="noreferrer" title={station.source_locator}> · 来源{station.source_date?' '+station.source_date:''}</a>}</small></li>)}</ol>
     </details>}
     {tab==='specs'&&<>
       <dl className="dossier-overview">

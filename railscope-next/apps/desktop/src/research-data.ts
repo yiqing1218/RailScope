@@ -25,11 +25,12 @@ export type ArchiveEvent={
   label:string;locator:string;section:string|null;section_name:string;origin:string;destination:string;
   source:string;url:string;version:string;geometry:Geometry|null;geometry_source:string
 }
+export type StationEvidence={city:string;name:string;station_type:string;opened_on:string|null;station_code:string|null;former_names:string|null;operator:string|null;levels:string|null;platform_count:string|null;track_count:string|null;accessibility:string|null;url:string;source_date:string;source_locator:string}
 export type ArchiveLine={
   id:string;mode:'rail'|'metro';city:string;name:string;class:string;status:string;origin:string;destination:string;
   operator:string;color:string;events:ArchiveEvent[];context?:Geometry;
   catalog_ids?:string[];
-  stations?:{seq:number;name:string;section:string;x:number|null;y:number|null;current:boolean}[];
+  stations?:{seq:number;name:string;section:string;x:number|null;y:number|null;current:boolean;url?:string;source_date?:string;source_locator?:string}[];
   sections?:{name:string;origin:string;destination:string;status:string}[];
   profile?:{label:string;value:string;date:string;url:string}[];
 }
@@ -44,6 +45,7 @@ export const research={
   frame:(day:string,seconds:number)=>read<PlanMarker[]|null>('frame',{day,seconds}),
   history:(city?:string)=>read<ArchiveLine[]>('history',{city:city??null}),
   line:(id:string)=>read<ArchiveLine|null>('line',{id}),
+  stationEvidence:(name:string,line_ids:string[])=>read<StationEvidence[]>('station_evidence',{name,line_ids}),
   stationDay:(id:string,day:string,offset:number)=>read<StationDay|null>('station_day',{id,day,offset}),
 }
 

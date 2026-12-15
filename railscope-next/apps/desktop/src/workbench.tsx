@@ -22,6 +22,7 @@ import { HistoryStudio } from './history-studio'
 import { NetworkHistory, type HistoryExport, type HistoryRequest } from './network-history'
 import { YardPicker } from './yard-picker'
 import { LineDossier } from './line-dossier'
+import { research as collectionResearch, externalUrl as collectionUrl, type StationEvidence } from './research-data'
 import { NationalSchedule } from './national-schedule'
 import { StationDepartures } from './station-departures'
 import {buildUrbanPalette,type UrbanPalette} from './urban-palette'
@@ -845,6 +846,7 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
     }[tab])}</p>}
     {tab==='overview' ? <div className="property-content site-overview">
       {station&&<>
+        <CollectionStationFacts name={entity.name} lineIds={entity.station_links.map(x=>x.line.id)}/>
         <div className="station-facts">
           <div><span>已关联线路</span><b>{new Set(entity.station_links.map(item=>item.line.id)).size}</b></div>
           <div><span>已关联轮廓</span><b>{entity.site?.areas.length??0}</b></div>
@@ -1260,4 +1262,25 @@ function MetricsPanel({ pack }: { pack: Pack | null }) {
       </dl>
     </div>
   </>
+}
+
+function CollectionStationFacts({name,lineIds}:{name:string;lineIds:string[]}) {
+  const [facts,setFacts]=useState<StationEvidence[]>([])
+  const idKey=[...new Set(lineIds)].sort().join('\x00')
+  useEffect(()=>{
+    let active=true
+    setFacts([])
+    if(idKey)void collectionResearch.stationEvidence(name,idKey.split('\x00'))
+      .then(result=>{if(active)setFacts(result??[])})
+      .catch(()=>{if(active)setFacts([])})
+    return ()=>{active=false}
+  },[name,idKey])
+  if(!facts.length)return null
+  return <div className="site-coverage"><h4>来源核验 · 线路站点</h4><ul>
+    {facts.map((fact,i)=><li key={i}>
+      <strong>{fact.station_type}</strong>
+      <span>{[fact.opened_on&&'启用 '+fact.opened_on,fact.operator,fact.accessibility].filter(Boolean).join(' · ')}</span>
+      {collectionUrl(fact.url)&&<a href={fact.url} target="_blank" rel="noreferrer" title={fact.source_locator}>来源 {fact.source_date}</a>}
+    </li>)}
+  </ul></div>
 }

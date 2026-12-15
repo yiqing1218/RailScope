@@ -28,6 +28,7 @@ pub enum Request {
     Line {
         id: String,
     },
+    StationEvidence { name: String, line_ids: Vec<String> },
     StationDay {
         id: String,
         day: String,
@@ -287,6 +288,39 @@ fn line_row(r: &Row<'_>) -> rusqlite::Result<Value> {
     )
 }
 
+fn station_evidence(db: &Connection, name: &str, line_ids: &[String]) -> Result<Value> {
+    let exists: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='collection_station_detail')",
+        [], |row| row.get(0),
+    )?;
+    if !exists || line_ids.is_empty() || line_ids.len() > 128 || name.is_empty() {
+        return Ok(json!([]));
+    }
+    let mut stmt = db.prepare(
+        "WITH linked AS (
+           SELECT DISTINCT l.mode,l.city,l.name FROM line l
+           WHERE l.id IN (SELECT value FROM json_each(?2))
+              OR EXISTS(SELECT 1 FROM line_entity a WHERE a.line=l.id
+                    AND a.entity IN (SELECT value FROM json_each(?2)))
+         )
+         SELECT DISTINCT d.city,d.name,d.station_type,d.opened_on,d.station_code,d.former_names,
+           d.operator,d.levels,d.platform_count,d.track_count,d.accessibility,s.url,s.version,s.label
+         FROM collection_station_detail d JOIN linked l ON l.city=d.city AND l.mode=d.mode
+           AND d.station_type=l.name||'站点' JOIN source s ON s.id=d.source
+         WHERE d.name=?1 AND (SELECT count(*) FROM (SELECT DISTINCT mode,city FROM linked))=1
+         ORDER BY d.station_type,s.url",
+    )?;
+    let ids = serde_json::to_string(line_ids)?;
+    let rows = stmt.query_map(params![name, ids], |r| Ok(json!({
+       "city":column(r,0)?,"name":column(r,1)?,"station_type":column(r,2)?,
+       "opened_on":column(r,3)?,"station_code":column(r,4)?,"former_names":column(r,5)?,
+       "operator":column(r,6)?,"levels":column(r,7)?,"platform_count":column(r,8)?,
+       "track_count":column(r,9)?,"accessibility":column(r,10)?,"url":column(r,11)?,
+       "source_date":column(r,12)?,"source_locator":column(r,13)?,
+    })))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(json!(rows))
+}
+
 fn milestones(db: &Connection, id: &str, geometry: bool) -> Result<Vec<Value>> {
     let mut stmt = db.prepare(
         "SELECT m.date,m.precision,m.kind,m.status,m.forecast,m.label,m.locator,
@@ -358,10 +392,10 @@ fn line(db: &Connection, id: &str) -> Result<Value> {
             )
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let mut stmt=db.prepare("SELECT ls.name,sec.name,ls.seq,ls.x,ls.y,ls.source='urban:current-overlay' FROM line_station ls LEFT JOIN section sec ON sec.id=ls.section
-      WHERE ls.line=? ORDER BY ls.section,ls.seq")?;
+    let mut stmt=db.prepare("SELECT ls.name,sec.name,ls.seq,ls.x,ls.y,(ls.source='urban:current-overlay' OR ls.source LIKE 'collection:%'),ss.url,ss.version,ss.label FROM line_station ls LEFT JOIN section sec ON sec.id=ls.section
+      LEFT JOIN source ss ON ss.id=ls.source WHERE ls.line=? ORDER BY ls.section,ls.seq")?;
     let stations=stmt.query_map([key],|r| Ok(json!({"name":column(r,0)?,"section":column(r,1)?,"seq":r.get::<_,u32>(2)?,
-       "x":r.get::<_,Option<f64>>(3)?,"y":r.get::<_,Option<f64>>(4)?,"current":r.get::<_,Option<bool>>(5)?.unwrap_or(false)})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+       "x":r.get::<_,Option<f64>>(3)?,"y":r.get::<_,Option<f64>>(4)?,"current":r.get::<_,Option<bool>>(5)?.unwrap_or(false),"url":column(r,6)?,"source_date":column(r,7)?,"source_locator":column(r,8)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
     let mut stmt=db.prepare("SELECT p.label,p.value,p.date,s.label,s.url FROM profile p LEFT JOIN source s ON s.id=p.source
       WHERE p.line=? ORDER BY p.date DESC,p.label LIMIT 24")?;
     let profile = stmt
@@ -389,7 +423,7 @@ fn line(db: &Connection, id: &str) -> Result<Value> {
 pub fn read(path: &Path, request: Request) -> Result<Value> {
     if !path.is_file() {
         return Ok(match request {
-            Request::History { .. } => json!([]),
+            Request::History { .. } | Request::StationEvidence { .. } => json!([]),
             _ => Value::Null,
         });
     }
@@ -410,6 +444,7 @@ pub fn read(path: &Path, request: Request) -> Result<Value> {
         Request::Frame { day, seconds } => frame(&db, &day, seconds),
         Request::History { city } => history(&db, city),
         Request::Line { id } => line(&db, &id),
+        Request::StationEvidence { name, line_ids } => station_evidence(&db, &name, &line_ids),
         Request::StationDay { id, day, offset } => station_day(&db, &id, &day, offset),
     }
 }
