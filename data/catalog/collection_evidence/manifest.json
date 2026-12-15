@@ -3,18 +3,18 @@
   "cutoff_china": "2026-12-15",
   "covered_national_input_rows": [
     1,
-    142
+    166
   ],
   "counts": {
-    "train_calls": 257,
-    "rail_route_evidence": 142,
-    "lines": 57,
-    "line_stations": 1400,
+    "train_calls": 304,
+    "rail_route_evidence": 166,
+    "lines": 60,
+    "line_stations": 1444,
     "stations": 9,
-    "construction_events": 64
+    "construction_events": 71
   },
-  "candidate_via": 111,
-  "unknown_via": 31,
+  "candidate_via": 124,
+  "unknown_via": 42,
   "batches": [
     {
       "batch": "R01",
@@ -348,6 +348,35 @@
         "train_calls.csv": {
           "rows": 22,
           "sha256": "d49a6201a4eda167c6e566cc3ec329cf09a0dba559f9ce33d79e6aa599d94baf"
+        }
+      }
+    },
+    {
+      "batch": "R12",
+      "tables": {
+        "construction_events.csv": {
+          "rows": 7,
+          "sha256": "463bd13a3568d2de56c6342c580458214cd06245a008e34d37585ff101ed9ce2"
+        },
+        "handoff_notes.csv": {
+          "rows": 4,
+          "sha256": "6ae5ec912c3fa0a9853e9422025005e83c7106b529139840571199423e7362f7"
+        },
+        "line_stations.csv": {
+          "rows": 44,
+          "sha256": "69edf59f4355a7ef17316b7b1ce03c6e660f8b50eefae739faf826484b6af974"
+        },
+        "lines.csv": {
+          "rows": 3,
+          "sha256": "701ce3c92a747724e4456843fdfc46ec1357863f800fd53a878cbe353bcac871"
+        },
+        "rail_route_evidence.csv": {
+          "rows": 24,
+          "sha256": "431f2dff1cce115dc845c4a877199ef68f85e5830c4a27b92f8545c41733858e"
+        },
+        "train_calls.csv": {
+          "rows": 47,
+          "sha256": "bca89b034a62326a36a0e2c085e966a8fdc40049c73e79aa6ba88cadc6dfc036"
         }
       }
     }

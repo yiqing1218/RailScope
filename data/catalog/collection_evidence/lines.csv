@@ -56,3 +56,6 @@ metro,苏州,6号线,6,,苏州轨道交通集团,operating,#02B6E3,苏州新区�
 metro,苏州,7号线,7,,苏州轨道交通集团,operating,#B97CAF,常楼,木里,,,,,https://map.amap.com/service/subway?srhdata=3205_drw_suzhou.json,,高德2026-12-15读取的运营站序 l[].ln=7号线；历史开通区段另见事件表。28座实际停靠站，不把白荡南补入。
 metro,苏州,8号线,8,,苏州轨道交通集团,operating,#818530,西津桥,车坊,,,,,https://map.amap.com/service/subway?srhdata=3205_drw_suzhou.json,,高德2026-12-15读取的运营站序 l[].ln=8号线；历史开通区段另见事件表。与3号线换乘形成组合环，本线并不闭合。
 metro,西安,8号线,8,8号（环）线,西安市轨道交通集团,operating,,,,49.868,,,,https://zygh.xa.gov.cn/ywpd/cxghgsgb/ghglpqgs/1851893581357867010.html,2024-10-31,西安市规划局2024-10-31公示：规划全长49.868公里、37站、闭环。
+metro,西安,10号线,10,,,operating,,井上村,昭慧广场,34.42,100,,,https://xadfz.xa.gov.cn/xadq/yxxa/2117447356512243713.html,,线路与工程分期见官方来源；运营站序另表。
+metro,西安,14号线,14,,,operating,,贺韶,机场西(T1/T2/T3),,,,,https://shxgdjt.com/news/info/50,,线路与工程分期见官方来源；运营站序另表。
+metro,西安,16号线,16,,,operating,,秦创原中心,诗经里,15.1,,,,https://shxgdjt.com/news/info/53,,线路与工程分期见官方来源；运营站序另表。
