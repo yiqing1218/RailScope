@@ -157,6 +157,22 @@ fn has_train_identity(db: &Connection) -> Result<bool> {
     )?)
 }
 
+fn set_display_code(db: &Connection, item: &mut Value) -> Result<()> {
+    let Some(run) = item["id"].as_str() else { return Ok(()); };
+    let mut query = db.prepare_cached(
+        "SELECT n.code FROM train_operating_instance i
+         JOIN train_number_section n USING(instance_id)
+         WHERE i.representative_run=? AND n.evidence_id IS NOT NULL
+         GROUP BY n.code ORDER BY min(n.from_seq),n.code"
+    )?;
+    let codes = query.query_map([run], |r| r.get::<_,String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    if codes.len()>1 {
+        item["display_code"] = json!(codes.join("/"));
+    }
+    Ok(())
+}
+
 const RUN_COLUMNS: &str = "id,day,code,aliases,category,record,origin,destination,departure,arrival,corridor,reason,stop_count";
 fn run_row(r: &Row<'_>) -> rusqlite::Result<Value> {
     Ok(
@@ -172,9 +188,15 @@ fn runs(db: &Connection, day: &str, query: &str, category: &str, offset: u32) ->
         query.chars().count() <= 100 && category.chars().count() <= 80,
         "筛选文字过长"
     );
-    let number_filter = if has_train_identity(db)? {
+    let identity = has_train_identity(db)?;
+    let number_filter = if identity {
         "OR EXISTS (SELECT 1 FROM train_operating_instance i JOIN train_number_section n USING(instance_id)
-          WHERE i.representative_run=run.id AND n.code=upper(?2) AND n.evidence_id IS NOT NULL)"
+          WHERE i.representative_run=run.id AND n.code=upper(?2) AND n.evidence_id IS NOT NULL)
+        OR (instr(?2,'/')>0 AND upper(replace(?2,' ',''))=(
+          SELECT group_concat(ordered.code,'/') FROM (
+            SELECT n.code FROM train_operating_instance i JOIN train_number_section n USING(instance_id)
+            WHERE i.representative_run=run.id AND n.evidence_id IS NOT NULL
+            GROUP BY n.code ORDER BY min(n.from_seq),n.code) ordered))"
     } else { "" };
     let clause = format!("WHERE day=?1 AND (?3='' OR category=?3)
       AND (?2='' OR instr(upper(code),upper(?2)) OR instr(coalesce(upper(aliases),''),upper(?2))
@@ -188,9 +210,12 @@ fn runs(db: &Connection, day: &str, query: &str, category: &str, offset: u32) ->
     let mut stmt = db.prepare(&format!(
         "SELECT {RUN_COLUMNS} FROM run {clause} ORDER BY record,code,id LIMIT 80 OFFSET ?4"
     ))?;
-    let items = stmt
+    let mut items = stmt
         .query_map(params![day, query, category, offset], run_row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    if identity {
+        for item in &mut items { set_display_code(db,item)?; }
+    }
     Ok(
         json!({"total":total,"items":items,"next":(offset.saturating_add(80)<total).then(||offset+80)}),
     )
@@ -253,6 +278,7 @@ fn run(db: &Connection, id: &str) -> Result<Value> {
     };
     result["stops"] = json!(stops(db, id)?);
     if has_train_identity(db)? {
+        set_display_code(db,result)?;
         let mut stmt = db.prepare("SELECT ev.seq,ev.kind,e.source_url,e.note
             FROM train_operating_instance i JOIN train_identity_event ev USING(instance_id)
             JOIN train_identity_evidence e USING(evidence_id)

@@ -188,7 +188,7 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
     const fields=(values:unknown[])=>values.map(value=>'"'+String(value??'').replaceAll('"','""')+'"').join(',')
     const content=['运营日,来源车次,到达车次,发出车次,站序,车站,到达,出发,依据',...detail.stops.map(s=>fields(
       [detail.day,s.code,s.arrival_code??s.code,s.departure_code??s.code,s.seq+1,s.name,fmt(s.arrival),fmt(s.departure),detail.source?.label]))].join('\r\n')
-    downloadFile(new Blob(['\ufeff',content],{type:'text/csv;charset=utf-8'}),detail.day+'-'+detail.code,'csv')
+    downloadFile(new Blob(['\ufeff',content],{type:'text/csv;charset=utf-8'}),detail.day+'-'+(detail.display_code??detail.code).replaceAll('/','-'),'csv')
   }
   return <section className="atlas-card national-schedule" aria-label="全国国铁时刻表">
     <header className="atlas-panel-heading"><span className="atlas-panel-icon"><TrainFront size={20}/></span>
@@ -250,7 +250,7 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
       {selection?<div className="national-run">
         <div className="atlas-detail-heading">
           <button className="icon framed" aria-label="返回车次列表" onClick={()=>select('')}><ChevronLeft size={16}/></button>
-          <div><strong style={{color:trainColor(detail?.code??"")}}>{detail?.code??'正在读取…'}</strong>{detail&&<small>{detail.origin} → {detail.destination}</small>}</div>
+          <div><strong style={{color:trainColor(detail?.code??"")}}>{detail?.display_code??detail?.code??'正在读取…'}</strong>{detail&&<small>{detail.origin} → {detail.destination}</small>}</div>
           {routeBounds&&<button className="secondary compact" onClick={()=>{setFollow(false);map?.fit(routeBounds,13)}}><Crosshair size={14}/>径路</button>}
           {detail&&<button className="icon framed" aria-label="导出该车次时刻" onClick={exportStops}><Download size={14}/></button>}
         </div>
@@ -319,7 +319,7 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
         </div>
         <div className="atlas-data-scroll national-results">
           {page?.items.map(run=><button className="national-run-row" key={run.id} onClick={()=>pick(run)}>
-            <span><strong style={{color:trainColor(run.code)}}>{run.code||'资料记录'}</strong><small>{fmt(run.departure)}</small></span>
+            <span><strong style={{color:trainColor(run.code)}}>{(run.display_code??run.code)||'资料记录'}</strong><small>{fmt(run.departure)}</small></span>
             <span><b>{run.origin||'—'} → {run.destination||'—'}</b><small>{run.corridor?'自动参考径路':reason[run.reason]||'资料记录'}</small></span>
             <ChevronRight size={14}/></button>)}
           {page&&!page.items.length&&<p className="atlas-empty">没有匹配的车次。</p>}

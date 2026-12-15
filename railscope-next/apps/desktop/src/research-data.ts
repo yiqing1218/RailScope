@@ -9,7 +9,7 @@ export type PlanIndex={days:PlanDate[];categories:string[];cities:string[];gaps:
 export type StationCall=Pick<PlanRun,'id'|'day'|'code'|'origin'|'destination'|'arrival'|'departure'>
 export type StationDay={items:StationCall[];next:number|null}
 export type PlanRun={
-  id:string;day:string;code:string;aliases:string;category:string;record:string;origin:string;destination:string;
+  id:string;day:string;code:string;display_code?:string;aliases:string;category:string;record:string;origin:string;destination:string;
   departure:number|null;arrival:number|null;corridor:string|null;reason:string;stop_count:number
 }
 export type PlanStop={
