@@ -1,0 +1,5 @@
+handoff_id,notes,source_url,source_locator
+武汉12,全环37站；一期23站，二期14站。二期与一期的接续用于闭环，地图 lo=0 不覆盖官方环线表述。,https://www.wuhan.gov.cn/hdjl/rdhy/202610/t20261028_2869806.shtml,37站与两期开通说明
+武汉12连接线,2026-10-29连接线与阳逻线贯通，不计入37站的环线；需独立采集物理径路。,https://www.wuhan.gov.cn/hdjl/rdhy/202610/t20261028_2869806.shtml,连接线与阳逻线运营正文
+武汉11,东段二期、三期武昌首开同日开通，合并事件限定武汉东至江安路，不将三期葛店段回填为同日。,https://jtj.wuhan.gov.cn/jtzx/zwdt/202412/t20241227_2509396.shtml,开通首段与贯通运营说明
+国铁S602,通密线是运营名，本批不直接补物理线线别或线路所。,https://jtw.beijing.gov.cn/sjtl/202111/t20211118_2540164.html,通密线条目

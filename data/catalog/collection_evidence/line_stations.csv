@@ -1030,3 +1030,97 @@ metro,重庆,10号线,,兰花路→王家庄,23,中央公园,,,,,,,https://map.a
 metro,重庆,10号线,,兰花路→王家庄,24,中央公园西,,,,,,,https://map.amap.com/service/subway?srhdata=5000_drw_chongqing.json,,高德结构化快照 l[].ln=10号线; st[]; 采集于2026-12-15；按服务分组，不是完整轨道拓扑。南坪未列于该运营快照，不插入现行站序。
 metro,重庆,10号线,,兰花路→王家庄,25,悦来,,,,,,,https://map.amap.com/service/subway?srhdata=5000_drw_chongqing.json,,高德结构化快照 l[].ln=10号线; st[]; 采集于2026-12-15；按服务分组，不是完整轨道拓扑。南坪未列于该运营快照，不插入现行站序。
 metro,重庆,10号线,,兰花路→王家庄,26,王家庄,,,,,,,https://map.amap.com/service/subway?srhdata=5000_drw_chongqing.json,,高德结构化快照 l[].ln=10号线; st[]; 采集于2026-12-15；按服务分组，不是完整轨道拓扑。南坪未列于该运营快照，不插入现行站序。
+metro,武汉,5号线,,红霞→武汉站东广场,1,红霞,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,2,黄家湖（武科大）,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,3,中医药大学,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,4,白沙六路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,5,光霞,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,6,张家湾,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,7,烽火村,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,8,八铺街,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,9,复兴路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,10,彭刘杨,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,11,司门口黄鹤楼,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,12,昙华林武胜门,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,13,积玉桥,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,14,三层楼,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,15,三角路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,16,徐家棚,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,17,杨园铁四院,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,18,余家头,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,19,科普公园,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,20,建设二路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,21,和平公园,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,22,红钢城,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,23,青宜居,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,24,工人村,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,25,武钢,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,26,厂前,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,5号线,,红霞→武汉站东广场,27,武汉站东广场,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,1,江安路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,2,紫阳湖,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,3,武昌站东广场,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,4,丁字桥,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,5,马房山,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,6,虎泉,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,7,武汉体育学院,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,8,光谷广场,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,9,关山大道,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,10,武汉东站,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,11,湖口,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,12,光谷同济医院,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,13,光谷生物园,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,14,光谷四路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,15,光谷五路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,16,光谷六路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,17,豹澥,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,18,光谷七路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,19,长岭山,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,20,未来一路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,21,未来三路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,22,左岭,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,,江安路→葛店南站,23,葛店南站,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,12号线,环线,采样站序环向,1,楚祥大道,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,2,富安街,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,3,瑞安街东,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,4,武昌站东广场,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,5,十五中,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,6,何家垅,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,7,公正路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,8,秦园中路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,9,汪家墩,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,10,团结大道,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,11,园林路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,12,钢都花园,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,13,科普公园,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,14,丹水池,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,15,百步亭,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,16,兴业路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,17,后湖四路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,18,中一路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,19,石桥,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,20,汉口站北广场,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,21,华安里,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,22,汉西路北,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,23,双墩,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,24,汉西路南,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,25,汉钢,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,26,十里铺,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,27,墨水湖公园,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,28,港口村,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,29,芳草路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,30,四新中路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,31,四新南路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,32,国博新城,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,33,国博中心南,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,34,夹套河,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,35,市农科院,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,36,光霞,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,12号线,环线,采样站序环向,37,省农科院南,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,19号线,,新月溪公园→武汉站西广场,1,新月溪公园,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=19号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,19号线,,新月溪公园→武汉站西广场,2,光谷五路,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=19号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,19号线,,新月溪公园→武汉站西广场,3,花山河,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=19号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,19号线,,新月溪公园→武汉站西广场,4,花山新城,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=19号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,19号线,,新月溪公园→武汉站西广场,5,鼓架山,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=19号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,19号线,,新月溪公园→武汉站西广场,6,武东,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=19号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,19号线,,新月溪公园→武汉站西广场,7,武汉站西广场,,,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=19号线；st[]顺序，端点及环线状态核对见本批附注。

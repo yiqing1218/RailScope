@@ -43,3 +43,7 @@ metro,重庆,4号线,4,,重庆轨道交通,operating,#EE782E,黄岭,石马河立
 metro,重庆,6号线,6,,重庆轨道交通,operating,#EA6183,茶园,北碚,,,,,https://map.amap.com/service/subway?srhdata=5000_drw_chongqing.json,,高德结构化快照 l[].ln=6号线; st[]; 采集于2026-12-15；按服务分组，不是完整轨道拓扑。
 metro,重庆,6号线,6,,重庆轨道交通,operating,#EA6183,刘家坪,重庆东站,,,,,https://map.amap.com/service/subway?srhdata=5000_drw_chongqing.json,,高德结构化快照 l[].ln=6号线东站段; st[]; 采集于2026-12-15；按服务分组，不是完整轨道拓扑。
 metro,重庆,10号线,10,,重庆轨道交通,operating,#5A2B8D,兰花路,王家庄,,,,,https://map.amap.com/service/subway?srhdata=5000_drw_chongqing.json,,高德结构化快照 l[].ln=10号线; st[]; 采集于2026-12-15；按服务分组，不是完整轨道拓扑。南坪未列于该运营快照，不插入现行站序。
+metro,武汉,5号线,5,,武汉地铁集团,operating,#B85A4E,红霞,武汉站东广场,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,11,,武汉地铁集团,operating,#FCD600,江安路,葛店南站,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,12号线,12,,武汉地铁集团,operating,#01A2E2,楚祥大道,楚祥大道,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,19号线,19,,武汉地铁集团,operating,#00AD8E,新月溪公园,武汉站西广场,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=19号线；st[]顺序，端点及环线状态核对见本批附注。
