@@ -430,6 +430,15 @@ async fn get_line_history(snapshot: String, id: String, engine: Core<'_>) -> App
 }
 
 #[tauri::command]
+async fn get_urban_palette(
+    snapshot: String,
+    engine: Core<'_>,
+) -> AppResult<Vec<metro_atlas::PaletteRoute>> {
+    let engine = Arc::clone(engine.inner());
+    background(move || metro_atlas::urban_palette(engine.for_snapshot(&snapshot)?.as_ref())).await
+}
+
+#[tauri::command]
 async fn get_metro_atlas(snapshot: String, engine: Core<'_>) -> AppResult<metro_atlas::Atlas> {
     let engine = Arc::clone(engine.inner());
     background(move || metro_atlas::read(engine.for_snapshot(&snapshot)?.as_ref())).await
@@ -912,6 +921,7 @@ fn main() {
             research_data,
             list_metro_histories,
             get_metro_atlas,
+            get_urban_palette,
             list_urban_networks,
             get_urban_tracks,
             list_network_histories,

@@ -4,6 +4,7 @@ import maplibre, { type ExpressionSpecification, type GeoJSONSource, type MapGeo
 import type { Feature, FeatureCollection, Geometry, Point } from 'geojson'
 import { type Bounds, type FocusStation, type Kind, type Pack, type Summary, type Visual, tileTemplate } from './api'
 import { trainColor } from './train-color'
+import type {UrbanPalette} from './urban-palette'
 import { trackSymbol, defaultTrackViews, facilityStyles, lifecycle, lifecycles, metroColor, metroStationSymbols, nationalStationSymbols, nonRailStationNames, railPaint, siteIcon, sites, siteSymbol, stationColors, svgSymbol, trackProperty, type TrackViews } from './cartography'
 import { defaultLayers, type Visibility, type LayerGroup } from './layers'
 import { corridorKey, trustLabel, type CorridorMap, type CorridorMapProperties } from './operations-api'
@@ -103,6 +104,7 @@ export class MapController {
   private generation = 0
   private visibility:Visibility = defaultLayers
   private visualState: Visual[] = []
+  private urbanPalette?:UrbanPalette
   private selected: { source: string; sourceLayer?: string; id: number } | undefined
   private theme: MapTheme = 'light'
   private focusLines:number[]=[]
@@ -773,11 +775,28 @@ export class MapController {
     this.refreshVisibility()
   }
 
+  setUrbanPalette(value?:UrbanPalette){
+    this.urbanPalette=value
+    this.updateRailwayColors()
+  }
+
   private metroColor(service: string, osmColor: string): ExpressionSpecification {
-    const overrides=this.visualState.filter(item=>item.kind==='line' && item.value.color)
-    const osm=['coalesce',['get',osmColor],trackProperty(1)] as ExpressionSpecification
-    const [first, ...rest] = overrides
-    return first ? ['match',['get',service],first.id,first.value.color,...rest.flatMap(item=>[item.id,item.value.color]),osm] as ExpressionSpecification : osm
+    const entries=[...(this.urbanPalette?.byService??[])]
+    const match=(colors:[string,string][],otherwise:ExpressionSpecification):ExpressionSpecification=>{
+      const grouped=new Map<string,string[]>()
+      for(const [id,color] of colors){
+        const group=grouped.get(color)
+        if(group)group.push(id)
+        else grouped.set(color,[id])
+      }
+      const [first,...rest]=[...grouped.entries()]
+      return first?['match',['coalesce',['get',service],''],first[1],first[0],
+        ...rest.flatMap(([color,ids])=>[ids,color]),otherwise]:otherwise
+    }
+    const fallback=match(entries.flatMap(([id,paint])=>paint.origin==='reference'?[[id,paint.color]]:[]),trackProperty(1))
+    const source=['coalesce',['get',osmColor],fallback] as ExpressionSpecification
+    const fromMap=match(entries.flatMap(([id,paint])=>paint.origin==='snapshot'?[[id,paint.color]]:[]),source)
+    return match(this.visualState.flatMap(item=>item.kind==='line'&&item.value.color?[[item.id,item.value.color]]:[]),fromMap)
   }
 
   setTrains(trains: MapTrain[], selectedId?:string) {

@@ -3,7 +3,8 @@ import type {LineHistory, MetroAtlas} from './api'
 import type {HistoryLine, PlaybackFrame} from './history-model.ts'
 import {drawingEndpoints, lifecycle, planHistoryMotion, type MotionLayer} from './history-motion.ts'
 import {pointAlong, type DrawingPoint} from './rail-drawing.ts'
-import {lineDisplayColor,singleTrack} from './history-appearance.ts'
+import {singleTrack} from './history-appearance.ts'
+import {urbanLinePaint,type UrbanPalette} from './urban-palette.ts'
 
 type Track=MetroAtlas['tracks'][number]
 export type HistoryGroup={name:string;tracks:Track[];color:string;lines:HistoryLine[]}
@@ -39,7 +40,7 @@ function taggedHistory(name:string,tracks:Track[],snapshot:string,covered:Set<st
   }))}
 }
 
-export function historyGroups(atlas:MetroAtlas|undefined,records:HistoryLine[],shanghai:boolean,names:string[]) {
+export function historyGroups(atlas:MetroAtlas|undefined,records:HistoryLine[],shanghai:boolean,names:string[],palette?:UrbanPalette) {
   const groups=new Map<string,HistoryGroup>()
   function group(name:string){
     let value=groups.get(name)
@@ -73,7 +74,8 @@ export function historyGroups(atlas:MetroAtlas|undefined,records:HistoryLine[],s
     const metro=shanghai||!!value.tracks.length||value.lines.some(line=>line.mode==='metro')
     const recorded=value.lines.map(line=>color(line.history.color)??color(line.color)).find(Boolean)
       ??value.tracks.map(track=>color(track.color)).find(Boolean)
-    value.color=lineDisplayColor(value.name,shanghai?'上海':undefined)??recorded??(metro?'#708089':value.color)
+    const paint=urbanLinePaint(palette,value.name,shanghai?'上海':undefined)
+    value.color=(paint?.origin==='snapshot'?paint.color:undefined)??recorded??paint?.color??(metro?'#708089':value.color)
     const history=taggedHistory(value.name,value.tracks,atlas?.snapshot??'',covered)
     if(history)value.lines.push({id:'source-dates:'+value.name,color:value.color,history})
     value.lines=value.lines.map(line=>{

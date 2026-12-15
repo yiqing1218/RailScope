@@ -7,10 +7,11 @@ import { historyPlayback, historyScene, historyTimeline, lifecycleKeys, lifecycl
 import { historyColor, picture, recordBuildVideo, videoFormats, type PictureOptions } from './history-video'
 import { downloadFile,saveCanvas } from './presentation'
 import type {HistoryExport} from './network-history'
+import {urbanLinePaint,type UrbanPalette} from './urban-palette'
 
-type Stored=Map<string,{history:LineHistory;stations:FocusStation[]}|null>
+type Stored=Map<string,{history:LineHistory;stations:FocusStation[];color?:string}|null>
 
-export function HistoryStudio({snapshot,initialLine,exported,close,importData}:{snapshot:string;initialLine?:string;
+export function HistoryStudio({snapshot,initialLine,exported,palette,close,importData}:{snapshot:string;initialLine?:string;palette?:UrbanPalette;
   exported?:HistoryExport;close:()=>void;importData:()=>void}) {
   const dialog=useRef<HTMLDialogElement>(null)
   const canvas=useRef<HTMLCanvasElement>(null)
@@ -52,8 +53,11 @@ export function HistoryStudio({snapshot,initialLine,exported,close,importData}:{
   const ids=selection??[]
   const allLines=useMemo<HistoryLine[]>(()=>entries?.flatMap(({id},index)=>{
     const line=cache.get(id)
-    return line?[{id,...line,color:historyColor(line.history.color,index)}]:[]
-  })??[],[cache,entries])
+    if(!line)return []
+    const paint=exported?undefined:urbanLinePaint(palette,line.history.name,'上海')
+    const color=line.color??(paint?.origin==='snapshot'?paint.color:undefined)??line.history.color??paint?.color
+    return [{id,...line,color:historyColor(color,index)}]
+  })??[],[cache,entries,exported,palette])
   const lines=useMemo(()=>allLines.filter(line=>selection?.includes(line.id)),[allLines,selection])
   const allDates=useMemo(()=>lines.flatMap(line=>line.history.events.map(event=>event.date)).sort(),[lines])
   const start=from||allDates[0]||''
@@ -96,7 +100,7 @@ export function HistoryStudio({snapshot,initialLine,exported,close,importData}:{
     if(exported){
       setEntries(exported.lines.map(line=>({id:line.id,name:line.history.name,aliases:[line.id]})))
       setSelection(exported.lines.map(line=>line.id))
-      loaded.current=new Map(exported.lines.map(line=>[line.id,{history:line.history,stations:line.stations??[]}]))
+      loaded.current=new Map(exported.lines.map(line=>[line.id,{history:line.history,stations:line.stations??[],color:line.color}]))
       setCache(loaded.current)
       return
     }
@@ -216,7 +220,7 @@ export function HistoryStudio({snapshot,initialLine,exported,close,importData}:{
           {t(key==='history'?'历史演变':key==='construction'?'在建线路':'已开通线路')}</button>)}
       </nav>}
       <button className="icon framed" aria-label={t("关闭")} onClick={close}><X size={18}/></button></header>
-    {page!=='history'?(atlas?<MetroBoard key={page} category={page} atlas={atlas} lines={allLines}
+    {page!=='history'?(atlas?<MetroBoard key={page} category={page} atlas={atlas} lines={allLines} palette={palette}
       replay={(id,date)=>{
         pending.current=date;setSelection([id]);setFrom('');setTo('')
         setOptions(old=>({...old,visible:{...old.visible,operating:true,construction:true}}))

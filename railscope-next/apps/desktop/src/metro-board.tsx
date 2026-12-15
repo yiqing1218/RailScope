@@ -6,6 +6,7 @@ import {historyColor,paintReference,referencePaths} from './history-video'
 import {localProjection,type DrawingPoint} from './rail-drawing'
 import {t} from './i18n'
 import {saveCanvas} from './presentation'
+import {urbanLinePaint,type UrbanPalette} from './urban-palette'
 
 type Track=MetroAtlas['tracks'][number]
 type Category=Track['status']
@@ -13,12 +14,12 @@ type Project={name:string;color:string;tracks:Track[];history?:HistoryLine}
 const clean=(name:string)=>name.replace(/^上海(地铁|轨道交通)/,'')
 const linesOf=(g:Track['geometry'])=>g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:[]
 
-function projects(atlas:MetroAtlas,lines:HistoryLine[]){
+function projects(atlas:MetroAtlas,lines:HistoryLine[],palette?:UrbanPalette){
   const byName=new Map<string,Project>()
   const byEdge=new Map<string,Project>()
   for(const track of atlas.tracks){
     const name=clean(track.name)
-    if(!byName.has(name))byName.set(name,{name,color:historyColor(null,byName.size),tracks:[]})
+    if(!byName.has(name))byName.set(name,{name,color:urbanLinePaint(palette,name,'上海')?.color??historyColor(track.color,byName.size),tracks:[]})
     const project=byName.get(name)!
     project.tracks.push(track)
     byEdge.set(track.id,project)
@@ -75,9 +76,9 @@ function projectMap(canvas:HTMLCanvasElement,atlas:MetroAtlas,groups:Project[],p
   for(const status of ['operating','construction'] as const)for(const track of project.tracks){
     if(track.status!==status)continue
     line(track.geometry,'#ffffff',7,false)
-    line(track.geometry,segment.length?'#a9bac4':status==='construction'?'#bd611c':project.color,status===category?4.8:3.7,status==='construction')
+    line(track.geometry,segment.length?'#a9bac4':project.color,status===category?4.8:3.7,status==='construction')
   }
-  for(const g of segment){line(g,'#ffffff',8,false);line(g,stage?.status==='construction'?'#bf6117':project.color,5,stage?.status==='construction')}
+  for(const g of segment){line(g,'#ffffff',8,false);line(g,project.color,5,stage?.status==='construction')}
   ctx.restore()
   const previous:DrawingPoint[]=[]
   for(const station of project.history?.stations??[]){
@@ -98,9 +99,9 @@ function projectMap(canvas:HTMLCanvasElement,atlas:MetroAtlas,groups:Project[],p
   ctx.fillText(atlas.snapshot+'   ·   © OpenStreetMap contributors   ·   '+t("自动参考"),24,height-14)
 }
 
-export function MetroBoard({category,atlas,lines,replay}:{category:Category;atlas:MetroAtlas;lines:HistoryLine[];
+export function MetroBoard({category,atlas,lines,palette,replay}:{category:Category;atlas:MetroAtlas;lines:HistoryLine[];palette?:UrbanPalette;
   replay:(id:string,date:string)=>void}){
-  const groups=useMemo(()=>projects(atlas,lines),[atlas,lines])
+  const groups=useMemo(()=>projects(atlas,lines,palette),[atlas,lines,palette])
   const matches=groups.filter(group=>group.tracks.some(track=>track.status===category))
   const [selected,setSelected]=useState('')
   const [event,setEvent]=useState<HistoryEvent>()

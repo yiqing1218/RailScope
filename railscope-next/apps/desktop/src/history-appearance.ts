@@ -1,18 +1,5 @@
 import type {Geometry, LineString} from 'geojson'
 
-// Screen approximations of the operator's Shanghai system map (D202501).
-export const shanghaiColorSource='https://tjj.sh.gov.cn/assets2021/img/shgl2025.pdf#page=29'
-const shanghaiColors: Record<string,string>={
-  '1':'#e4002b','2':'#8cc220','3':'#fcd600','4':'#461d84','5':'#944d9a','6':'#d40068',
-  '7':'#ed6f00','8':'#0094d8','9':'#87caed','10':'#c6afd4','11':'#871c2b','12':'#007a60',
-  '13':'#e999c0','14':'#827a04','15':'#bca886','16':'#33b4ab','17':'#b85a4c','18':'#c4984f',
-}
-export function lineDisplayColor(name:string, city?:string){
-  const scoped=city==='上海'||/^上海(?:[市地轨 ·]|$)/.test(name)
-  const number=name.match(/(?:^|[ ·轨交铁通])([1-9]\d?)号线(?:$|[（( ：:])/)
-  return scoped&&number?shanghaiColors[number[1]]:undefined
-}
-
 // Presentation-only. Drop a track when the full length is already represented
 // by close, parallel track geometry. Actual divergences and gaps are retained.
 export function singleTrack<T>(items:T[],shape:(item:T)=>Geometry){

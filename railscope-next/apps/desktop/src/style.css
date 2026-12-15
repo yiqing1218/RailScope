@@ -856,6 +856,7 @@ summary { cursor: pointer; color: #3b575c; }
 .dossier-overview dd {margin:0;text-align:right;overflow-wrap:anywhere}
 .dossier-actions {display:flex;flex-wrap:wrap;gap:7px;padding:10px 13px}
 .dossier-direction {margin:0 12px 8px;width:calc(100% - 24px)}
+.dossier-swatch {display:inline-block;width:10px;height:10px;margin-right:5px;border-radius:2px}
 .dossier-tabs button {white-space:normal;text-wrap:balance}
 .station-dossier .object-head {background:var(--atlas-subtle);border-top:3px solid var(--atlas-accent)}
 .station-dossier .object-head h3 {font-size:23px}

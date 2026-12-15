@@ -2,14 +2,14 @@ import {useEffect,useMemo,useState} from 'react'
 import {ArrowUpRight,CalendarDays,Crosshair,Milestone,Route,TrainTrack,X} from 'lucide-react'
 import {api,type Inspection,type LineHistory,type Summary} from './api'
 import {archiveColor,externalUrl,research,type ArchiveEvent,type ArchiveLine} from './research-data'
-import {lineDisplayColor} from './history-appearance'
+import {urbanLinePaint,urbanPaletteCity,type UrbanPalette} from './urban-palette'
 
 const status:Record<string,string>={operating:'运营',construction:'在建',planned:'规划',disused:'停用',unknown:'资料待补'}
 const empty:ArchiveEvent[]=[]
 
-export function LineDossier({id,snapshot,title,classification,tint,inspection,preview,locate,locateLine,openStation,openSchedule,close}:{id:string;snapshot:string;
+export function LineDossier({id,snapshot,title,classification,tint,inspection,palette,preview,locate,locateLine,openStation,openSchedule,close}:{id:string;snapshot:string;
   title:string;classification?:string;tint?:string|null;preview:(id:string|undefined,city:string|undefined,name:string,date?:string)=>void;
-  inspection?:Inspection;locate?:(point:[number,number])=>void;locateLine?:()=>void;
+  inspection?:Inspection;palette?:UrbanPalette;locate?:(point:[number,number])=>void;locateLine?:()=>void;
   openStation?:(item:Summary)=>void;openSchedule?:()=>void;close?:()=>void}){
   const [line,setLine]=useState<ArchiveLine|null>()
   const [existing,setExisting]=useState<LineHistory|null>()
@@ -58,8 +58,11 @@ export function LineDossier({id,snapshot,title,classification,tint,inspection,pr
   const actualStatus=[line?.status,inspection?.entity.status].find(value=>value&&value!=='unknown')
   const current=actualStatus?status[actualStatus]:opening?'已有开通记录':recent?.status?status[recent.status]:undefined
   const tags=inspection?.entity.tags
-  const city=line?.city??(tags?.network?.includes('上海')?'上海':undefined)
-  const accent=archiveColor(tint)??lineDisplayColor(name,city)??archiveColor(line?.color)??archiveColor(tags?.colour)??'#0f7580'
+  const city=line?.city??urbanPaletteCity(tags?.['network:zh']||tags?.network||tags?.operator||'')
+  const paint=palette?.byService.get(id)??urbanLinePaint(palette,name,city)
+  const savedTint=archiveColor(tint)
+  const recordedColor=archiveColor(line?.color)??archiveColor(tags?.colour)
+  const accent=savedTint??(paint?.origin==='snapshot'?paint.color:undefined)??recordedColor??paint?.color??'#0f7580'
   const linked=inspection?.workspace_stations??[]
   const route=routes?.find(item=>item.id===direction)??routes?.[0]
   const stations=route?.items??[]
@@ -154,6 +157,11 @@ export function LineDossier({id,snapshot,title,classification,tint,inspection,pr
     </details>}
     {tab==='specs'&&<>
       <dl className="dossier-overview">
+        {(paint||savedTint||recordedColor)&&<div><dt>线路显示色</dt><dd><i className="dossier-swatch" style={{background:accent}}/>
+          {accent.toUpperCase()} · {savedTint?'工作区配色':paint?.origin==='snapshot'?'地图快照':recordedColor?'线路资料':'屏幕参考色'}</dd></div>}
+        {!savedTint&&(paint?.origin==='snapshot'||!recordedColor)&&!!paint?.sources.length&&<div><dt>颜色来源</dt><dd>
+          {paint.sources.map(source=>externalUrl(source)?<a key={source} href={source} target="_blank" rel="noreferrer">参考资料 </a>:
+            <span key={source}>{source} </span>)}</dd></div>}
         {technology.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         {line?.profile?.map((item,index)=><div key={index}><dt>{item.label}</dt><dd>{item.value}
           {externalUrl(item.url)&&<a href={item.url} target="_blank" rel="noreferrer"> 来源</a>}</dd></div>)}

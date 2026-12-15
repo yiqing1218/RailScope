@@ -1,5 +1,6 @@
 import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 import type { Feature, Geometry, MultiPolygon, Polygon } from 'geojson'
+import type {PaletteRoute} from './urban-palette'
 import type { siteAreaNames, siteRoleNames } from './cartography'
 
 export type Kind = 'rail' | 'metro' | 'road' | 'station' | 'poi' | 'facility' | 'line'
@@ -132,6 +133,7 @@ export const api = {
   lineHistory: (snapshot:string,id:string)=>invoke<LineHistory|null>('get_line_history',{snapshot,id}),
   metroHistories: (snapshot:string)=>invoke<HistoryEntry[]>('list_metro_histories',{snapshot}),
   metroAtlas: (snapshot:string)=>invoke<MetroAtlas>('get_metro_atlas',{snapshot}),
+  urbanPalette: (snapshot:string)=>invoke<PaletteRoute[]>('get_urban_palette',{snapshot}),
   urbanNetworks: (snapshot:string)=>invoke<UrbanNetwork[]>('list_urban_networks',{snapshot}),
   urbanTracks: (snapshot:string,bounds:Bounds,shanghai:boolean)=>invoke<MetroAtlas>('get_urban_tracks',{snapshot,bounds,shanghai}),
   networkHistories: (snapshot:string,bounds?:Bounds)=>invoke<HistoryEntry[]>('list_network_histories',{snapshot,bounds:bounds??null}),

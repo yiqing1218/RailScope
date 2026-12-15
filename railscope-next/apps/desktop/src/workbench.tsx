@@ -24,6 +24,7 @@ import { YardPicker } from './yard-picker'
 import { LineDossier } from './line-dossier'
 import { NationalSchedule } from './national-schedule'
 import { StationDepartures } from './station-departures'
+import {buildUrbanPalette,type UrbanPalette} from './urban-palette'
 
 const visibilityKey = 'railscope-next.layers'
 type Mode = WorkbenchMode
@@ -82,6 +83,7 @@ export function App() {
   }
   const [packs, setPacks] = useState<Pack[]>([])
   const [active, setActive] = useState<Pack | null>(null)
+  const [palette,setPalette]=useState<UrbanPalette>()
   const [changing, setChanging] = useState(true)
   const [globalError, setGlobalError] = useState('')
   const [visibility, setVisibility] = useState(loadVisibility)
@@ -202,6 +204,20 @@ export function App() {
       }).catch(error => setGlobalError(String(error)))
     }
   }, [active])
+  useEffect(()=>{
+    let current=true
+    controller.current?.setUrbanPalette(undefined)
+    setPalette(undefined)
+    if(active)void api.urbanPalette(active.snapshot).then(routes=>{
+      if(!current)return
+      const colors=buildUrbanPalette(routes)
+      setPalette(colors)
+      controller.current?.setUrbanPalette(colors)
+    }).catch(()=>{
+      if(current)setPalette(buildUrbanPalette([]))
+    })
+    return ()=>{current=false}
+  },[active?.snapshot])
   useEffect(()=>{
     localStorage.setItem('railscope-next.overview',String(overview))
     if(active)void controller.current?.setPack(active,overview).then(()=>refreshVisuals(active)).catch(error=>setMapError(String(error)))
@@ -479,7 +495,7 @@ export function App() {
         setLayouts(old=>({...old,detail:{...old.detail,hideRight:false}}))
         void select(id,undefined,true)
       }}/>}
-    {active&&studio&&<HistoryStudio key={active.snapshot} snapshot={active.snapshot} exported={studio}
+    {active&&studio&&<HistoryStudio key={active.snapshot} snapshot={active.snapshot} exported={studio} palette={palette}
       close={()=>setStudio(undefined)} importData={()=>{setStudio(undefined);openExternal()}}/>}
     <main className="workspace" data-mode={mode} data-left={!layout.hideLeft} data-right={!layout.hideRight}
       style={{gridTemplateColumns:`${layout.hideLeft?'0px':`min(${layout.left}px, 32vw)`} minmax(0, 1fr) ${layout.hideRight?'0px':`min(${layout.right}px, 33vw)`}`,
@@ -487,7 +503,7 @@ export function App() {
       <aside className="task-dock" aria-label={t("任务面板")} hidden={layout.hideLeft}>
       {active&&historyHome&&<NetworkHistory
         key={[active.snapshot,history?.lineId,history?.archiveId,history?.milestone].join(':')} snapshot={active.snapshot} national={active.region!=='上海'}
-        map={controller.current} initial={history} bottomDock={historyDock} close={()=>setMode('detail')} exportVideo={setStudio}
+        map={controller.current} palette={palette} initial={history} bottomDock={historyDock} close={()=>setMode('detail')} exportVideo={setStudio}
         openLine={id=>{setArchiveLine(id);if(id)setLayout(old=>({...old,hideRight:false}))}}
         importData={()=>{setHistory(undefined);openExternal()}}/>}
       {active&&trainHome&&<NationalSchedule map={controller.current} selection={nationalRun} select={setNationalRun}
@@ -594,7 +610,7 @@ export function App() {
       </section>
       <aside className="inspector" aria-label={t("工作面板")} hidden={layout.hideRight}>
         {active&&archiveLine&&historyHome&&<LineDossier key={archiveLine} id={archiveLine} snapshot={active.snapshot}
-          title="线路档案" preview={showLineHistory}
+          title="线路档案" palette={palette} preview={showLineHistory}
           locate={([x,y])=>controller.current?.fit([x,y,x,y],14)} close={()=>setArchiveLine('')}/>}
         <div hidden={mode==='data'||mode==='operations'||(historyHome&&!!archiveLine)}>
           <div className="panel-title"><FileText size={16} /><h2>{entity?.kind==='line'?t("线路详情"):entity?.kind==='station'?t("车站详情"):t("对象属性")}</h2>{details && <button className="icon" aria-label={t("清除选中")} onClick={clear}><X size={17} /></button>}</div>
@@ -611,7 +627,7 @@ export function App() {
           {busy ? <div className="blank">{t("正在读取对象…")}</div> : details && active
             ? <>{entity?.kind==='line'&&<LineDossier key={entity.id} id={entity.id} snapshot={active.snapshot}
                 title={details.workspace.value.name||entity.name} tint={details.workspace.value.color}
-                classification={className(entity.class)} inspection={details} preview={showLineHistory}
+                classification={className(entity.class)} inspection={details} palette={palette} preview={showLineHistory}
                 locateLine={()=>controller.current?.fit(entity.bounds)}
                 openStation={station=>{void select(station.id,station)}}
                 openSchedule={metroLine?()=>{

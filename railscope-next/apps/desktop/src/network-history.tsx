@@ -7,10 +7,11 @@ import {historyGroups,prepareHistoryMap,projectName,snapshotFeatures} from './ma
 import {openingSource,projectSource,shanghaiConstructionDates,shanghaiOpenings,shanghaiProjects} from './shanghai-milestones'
 import type {MapController} from './map'
 import {archiveHistory,externalUrl,research,type ArchiveLine} from './research-data'
+import type {UrbanPalette} from './urban-palette'
 
 export type HistoryExport={lines:HistoryLine[];atlas?:MetroAtlas;title:string;bounds?:Bounds;from?:string;to?:string;seconds?:number;follow?:boolean}
 export type HistoryRequest={lineId?:string;lineName?:string;lineBounds?:Bounds;archiveId?:string;archiveCity?:string;milestone?:string}
-type Props={snapshot:string;national:boolean;map:MapController|undefined;initial:HistoryRequest;
+type Props={snapshot:string;national:boolean;map:MapController|undefined;initial:HistoryRequest;palette?:UrbanPalette;
   bottomDock:HTMLElement|null;close:()=>void;exportVideo:(value:HistoryExport)=>void;importData:()=>void;openLine?:(id:string)=>void}
 
 const national='全国路网'
@@ -29,7 +30,7 @@ function mapBounds(map:MapController|undefined):Bounds|undefined {
   if(b)return [b.getWest(),b.getSouth(),b.getEast(),b.getNorth()]
 }
 
-export function NetworkHistory({snapshot,national:wholeCountry,map,initial={},bottomDock,close,exportVideo,importData,openLine}:Omit<Props,'initial'>&{initial?:HistoryRequest}){
+export function NetworkHistory({snapshot,national:wholeCountry,map,palette,initial={},bottomDock,close,exportVideo,importData,openLine}:Omit<Props,'initial'>&{initial?:HistoryRequest}){
   const [systems,setSystems]=useState<UrbanNetwork[]>([])
   const [scope,setScope]=useState(()=>{
     if(initial.archiveCity==='上海')return local
@@ -138,8 +139,8 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,initial={},bo
   },[imported,networkType,shanghai,atlas])
   const includeNative=networkType==='all'||networkType===(bounds?'metro':'rail')
   const groups=useMemo(()=>historyGroups(networkType==='rail'?undefined:atlas,
-    [...(includeNative?records:empty),...researchLines],shanghai,shanghai&&networkType!=='rail'?shanghaiNames:noNames),
-    [atlas,records,researchLines,shanghai,includeNative,networkType])
+    [...(includeNative?records:empty),...researchLines],shanghai,shanghai&&networkType!=='rail'?shanghaiNames:noNames,palette),
+    [atlas,records,researchLines,shanghai,includeNative,networkType,palette])
   const requested=initial.archiveId??recordName
   const suggested=requested?groups.find(group=>group.lines.some(item=>item.id===requested))?.name:
     groups.find(group=>group.name===initial.lineName)?.name
