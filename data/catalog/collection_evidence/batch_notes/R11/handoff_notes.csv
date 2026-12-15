@@ -1,0 +1,5 @@
+handoff_id,notes,source_url,source_locator
+西安8-站序,两方向各37站，两个列表的有向相邻关系互为反向；规划公示给出环线与站数，闭合最后一站回首站。,https://zygh.xa.gov.cn/ywpd/cxghgsgb/ghglpqgs/1851893581357867010.html,城市规划公示
+西安8-分期,对应原缺口 trackdate:5c8f80a6e89a9b897d89e4699881de79；原快照有日期轨段不等于已验全环历史几何，此次不附该轨段。,https://www.cscec.com/xwzx_new/nbmt_new/zgjzxw/202501/P020250109661164664843.pdf#page=2,建设单位开通实报
+西安8-交核,另核查各站时刻表；不把未来换乘设施当成开通时已运营。,https://jt.dushiquan.net/xian/schedule/87.html,第三方运营时刻页
+国铁-雄商,将国铁清单给出的相邻停站匹配到已公布站序；后于2026-09物理快照的变更需要来源和轨道逐边校验，不由该表生成假边。,https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202609/t20260929_4884722.html,北京市政府开通实报
