@@ -39,3 +39,7 @@ metro,南京,S2号线,S2,宁马市域（郊）铁路,南京地铁,operating,#B85
 metro,南京,3号线,3,,南京地铁,operating,#018237,秣陵,林场,,,,,https://map.amap.com/service/subway?srhdata=3201_drw_nanjing.json,,高德结构化运营快照 l[].ln=3号线; st[]; 采集2026-12-15；端点以开通资料核对。
 metro,南京,6号线,6,,南京地铁,operating,#00AD8E,南京南站,栖霞山,,,,,https://map.amap.com/service/subway?srhdata=3201_drw_nanjing.json,,高德结构化运营快照 l[].ln=6号线; st[]; 采集2026-12-15；端点以开通资料核对。本表只列6号线物理站序，不把贯通运营的S1号线合并进来。
 metro,南京,10号线,10,,南京地铁,operating,#DAC17D,东麒路,雨山路,,,,,https://map.amap.com/service/subway?srhdata=3201_drw_nanjing.json,,高德结构化运营快照 l[].ln=10号线; st[]; 采集2026-12-15；端点以开通资料核对。
+metro,重庆,4号线,4,,重庆轨道交通,operating,#EE782E,黄岭,石马河立交,,,,,https://map.amap.com/service/subway?srhdata=5000_drw_chongqing.json,,高德结构化快照 l[].ln=4号线; st[]; 采集于2026-12-15；按服务分组，不是完整轨道拓扑。顺水寺公园不在该快照，先不补成现运营站。
+metro,重庆,6号线,6,,重庆轨道交通,operating,#EA6183,茶园,北碚,,,,,https://map.amap.com/service/subway?srhdata=5000_drw_chongqing.json,,高德结构化快照 l[].ln=6号线; st[]; 采集于2026-12-15；按服务分组，不是完整轨道拓扑。
+metro,重庆,6号线,6,,重庆轨道交通,operating,#EA6183,刘家坪,重庆东站,,,,,https://map.amap.com/service/subway?srhdata=5000_drw_chongqing.json,,高德结构化快照 l[].ln=6号线东站段; st[]; 采集于2026-12-15；按服务分组，不是完整轨道拓扑。
+metro,重庆,10号线,10,,重庆轨道交通,operating,#5A2B8D,兰花路,王家庄,,,,,https://map.amap.com/service/subway?srhdata=5000_drw_chongqing.json,,高德结构化快照 l[].ln=10号线; st[]; 采集于2026-12-15；按服务分组，不是完整轨道拓扑。南坪未列于该运营快照，不插入现行站序。

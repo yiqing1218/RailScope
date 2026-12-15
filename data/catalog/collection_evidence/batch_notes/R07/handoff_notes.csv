@@ -1,0 +1,5 @@
+handoff_id,notes,source_url,source_locator
+重庆4号线,开通8座，工程9座，不把顺水寺公园算作当天载客终点。,https://cq.people.com.cn/n2/2026/0210/c365406-41498966.html,正文第二段
+重庆6号线,刘家坪为既有换乘边界；为东站段保留独立站序。,https://jtysw.cq.gov.cn/sy_240/jdtp/202506/t20250627_14753977.html,线路起终点段落
+重庆10号线,沿用运营快照的现行站序，不按建设站数盲填南坪。,https://map.amap.com/service/subway?srhdata=5000_drw_chongqing.json,10号线 st[]
+国铁四组仍待核,D6350南昌枢纽、V219太原—忻州、D130广州白云—长沙、C188延安—子长，只匹配计划，未确定物理线。,https://github.com/wensimehrp/chinese-railway-gtfs/releases/tag/gtfs-20261124-112841,12-03有效服务日 + stop_times
