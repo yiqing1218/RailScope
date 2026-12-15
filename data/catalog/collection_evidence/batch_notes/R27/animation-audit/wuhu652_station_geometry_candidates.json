@@ -1,0 +1,481 @@
+{
+  "event_id": 652,
+  "same_line_section": "urban:芜湖:WHU-1-01",
+  "existing_alignment_provenance": "移交包 · 现状轨道参考",
+  "geometry_sha256": "f2498221d7d38f55e98cb5f0b5819ba59bb5343e4d89a608d55e310623f2e7ba",
+  "source_credit": "© OpenStreetMap contributors",
+  "selected": [
+    {
+      "seq": 1,
+      "name": "保顺路",
+      "source_ref": "osm:node:9234794107",
+      "source_version": 4,
+      "entity_id": "524bc847-0f13-5703-b4a8-14d549f691d3",
+      "xy": [
+        118.4070058,
+        31.4818087
+      ],
+      "near_shape_m": 2.751,
+      "chainage_m": 0.004,
+      "stop_areas": [
+        "osm:relation:13417119"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 2,
+      "name": "华山路",
+      "source_ref": "osm:node:9234794106",
+      "source_version": 4,
+      "entity_id": "bee97aaa-c221-51a5-bb2b-634a4f19f5ae",
+      "xy": [
+        118.3983868,
+        31.4727932
+      ],
+      "near_shape_m": 2.653,
+      "chainage_m": 1315.179,
+      "stop_areas": [
+        "osm:relation:13417118"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 3,
+      "name": "泰山路",
+      "source_ref": "osm:node:9234794105",
+      "source_version": 3,
+      "entity_id": "35941cab-efc7-50cc-b239-665942af3c6f",
+      "xy": [
+        118.3954745,
+        31.461953
+      ],
+      "near_shape_m": 2.64,
+      "chainage_m": 2555.185,
+      "stop_areas": [
+        "osm:relation:13417117"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 4,
+      "name": "衡山路",
+      "source_ref": "osm:node:9235118747",
+      "source_version": 3,
+      "entity_id": "ea037c68-acb4-5cb2-95f5-678efc29804f",
+      "xy": [
+        118.3883554,
+        31.4534534
+      ],
+      "near_shape_m": 2.641,
+      "chainage_m": 4037.039,
+      "stop_areas": [
+        "osm:relation:13417732"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 5,
+      "name": "龙山路",
+      "source_ref": "osm:node:9235118742",
+      "source_version": 3,
+      "entity_id": "709432fb-c733-53cb-8f7c-3b833d927ee4",
+      "xy": [
+        118.3760236,
+        31.4418936
+      ],
+      "near_shape_m": 2.643,
+      "chainage_m": 6158.665,
+      "stop_areas": [
+        "osm:relation:13417731"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 6,
+      "name": "鞍山路",
+      "source_ref": "osm:node:9235118737",
+      "source_version": 3,
+      "entity_id": "de8baea0-a2ac-503f-9b9c-86cdc446d529",
+      "xy": [
+        118.3775514,
+        31.4335379
+      ],
+      "near_shape_m": 2.651,
+      "chainage_m": 7102.236,
+      "stop_areas": [
+        "osm:relation:13417730"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 7,
+      "name": "港湾路",
+      "source_ref": "osm:node:9235118732",
+      "source_version": 4,
+      "entity_id": "e612daa4-7844-5c82-ae6d-cc4701251479",
+      "xy": [
+        118.3755433,
+        31.4186304
+      ],
+      "near_shape_m": 2.649,
+      "chainage_m": 9077.33,
+      "stop_areas": [
+        "osm:relation:13417729"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 8,
+      "name": "裕安路",
+      "source_ref": "osm:node:9235118727",
+      "source_version": 3,
+      "entity_id": "d031ac20-8a82-5e2a-b484-56a47e1abd4b",
+      "xy": [
+        118.3697838,
+        31.4116689
+      ],
+      "near_shape_m": 7.304,
+      "chainage_m": 10170.872,
+      "stop_areas": [
+        "osm:relation:13417728"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 9,
+      "name": "武夷山路",
+      "source_ref": "osm:node:9235118721",
+      "source_version": 2,
+      "entity_id": "fa6d67e5-b66f-5ff6-a558-2884b9330d1a",
+      "xy": [
+        118.3684947,
+        31.4011448
+      ],
+      "near_shape_m": 2.647,
+      "chainage_m": 11352.491,
+      "stop_areas": [
+        "osm:relation:13417727"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 10,
+      "name": "港一路",
+      "source_ref": "osm:node:9235118720",
+      "source_version": 2,
+      "entity_id": "c2194ac4-2796-55a4-8e8a-b0281a434ce7",
+      "xy": [
+        118.3675123,
+        31.3933128
+      ],
+      "near_shape_m": 2.646,
+      "chainage_m": 12228.321,
+      "stop_areas": [
+        "osm:relation:13417726"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 11,
+      "name": "天柱山路",
+      "source_ref": "osm:node:9235113015",
+      "source_version": 3,
+      "entity_id": "44935d7b-4657-5e04-a361-4d4707b0c88e",
+      "xy": [
+        118.3678364,
+        31.3803385
+      ],
+      "near_shape_m": 2.643,
+      "chainage_m": 13674.034,
+      "stop_areas": [
+        "osm:relation:13417725"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 12,
+      "name": "天门山路",
+      "source_ref": "osm:node:9235113010",
+      "source_version": 4,
+      "entity_id": "1d7e83e4-bb48-5e77-93f7-1e9f8778c112",
+      "xy": [
+        118.368343,
+        31.3718429
+      ],
+      "near_shape_m": 2.644,
+      "chainage_m": 14619.922,
+      "stop_areas": [
+        "osm:relation:13417724"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 13,
+      "name": "赤铸山路",
+      "source_ref": "osm:node:9235113005",
+      "source_version": 4,
+      "entity_id": "e131ac48-303e-5d00-b997-5b1b9e580c73",
+      "xy": [
+        118.3688547,
+        31.3638086
+      ],
+      "near_shape_m": 2.644,
+      "chainage_m": 15514.618,
+      "stop_areas": [
+        "osm:relation:13417723"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 14,
+      "name": "赭山路",
+      "source_ref": "osm:node:9235113000",
+      "source_version": 2,
+      "entity_id": "c7a7e1c8-aa1c-5b48-9287-cfa1b898a761",
+      "xy": [
+        118.3695304,
+        31.3530704
+      ],
+      "near_shape_m": 2.651,
+      "chainage_m": 16710.388,
+      "stop_areas": [
+        "osm:relation:13417722"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 15,
+      "name": "赭山公园",
+      "source_ref": "osm:node:9235112995",
+      "source_version": 3,
+      "entity_id": "4fb5f722-4b93-5d66-a6e0-63dd265711fe",
+      "xy": [
+        118.3673215,
+        31.3469839
+      ],
+      "near_shape_m": 2.648,
+      "chainage_m": 17430.279,
+      "stop_areas": [
+        "osm:relation:13417721"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 16,
+      "name": "中山北路",
+      "source_ref": "osm:node:9235112990",
+      "source_version": 2,
+      "entity_id": "eb37ce59-7329-55d4-b0e4-38b113306857",
+      "xy": [
+        118.363493,
+        31.3412399
+      ],
+      "near_shape_m": 2.646,
+      "chainage_m": 18222.804,
+      "stop_areas": [
+        "osm:relation:13417720"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 17,
+      "name": "鸠兹广场",
+      "source_ref": "osm:node:9235112985",
+      "source_version": 3,
+      "entity_id": "f430f659-fcab-539f-a4c8-6b9ab6a92f72",
+      "xy": [
+        118.3668131,
+        31.3343532
+      ],
+      "near_shape_m": 14.795,
+      "chainage_m": 19063.813,
+      "stop_areas": [
+        "osm:relation:13417719",
+        "osm:relation:13600961"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 18,
+      "name": "环城北路",
+      "source_ref": "osm:node:9235112980",
+      "source_version": 4,
+      "entity_id": "6b883878-ac31-5e68-845e-674807ddc471",
+      "xy": [
+        118.3752269,
+        31.3268437
+      ],
+      "near_shape_m": 6.969,
+      "chainage_m": 20340.889,
+      "stop_areas": [
+        "osm:relation:13417718"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 19,
+      "name": "奥体中心",
+      "source_ref": "osm:node:9235112975",
+      "source_version": 3,
+      "entity_id": "ce940788-b06e-524c-8cda-c89d4eebfcda",
+      "xy": [
+        118.3734866,
+        31.3133379
+      ],
+      "near_shape_m": 2.642,
+      "chainage_m": 21895.406,
+      "stop_areas": [
+        "osm:relation:13417717"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 20,
+      "name": "红花山路",
+      "source_ref": "osm:node:9235112974",
+      "source_version": 3,
+      "entity_id": "80264fdd-77da-53bc-bda1-c870a47f83ad",
+      "xy": [
+        118.3744501,
+        31.3035782
+      ],
+      "near_shape_m": 3.72,
+      "chainage_m": 22984.549,
+      "stop_areas": [
+        "osm:relation:13417716"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 21,
+      "name": "博览中心",
+      "source_ref": "osm:node:9235112973",
+      "source_version": 3,
+      "entity_id": "abc1effb-aa61-5c50-83fc-94a94ed372cb",
+      "xy": [
+        118.3755126,
+        31.2959855
+      ],
+      "near_shape_m": 2.647,
+      "chainage_m": 23835.759,
+      "stop_areas": [
+        "osm:relation:13417715"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 22,
+      "name": "文津东路",
+      "source_ref": "osm:node:9234794108",
+      "source_version": 2,
+      "entity_id": "3f2e367a-b9a0-5bdd-9fe4-34999f8b7104",
+      "xy": [
+        118.3786465,
+        31.2851241
+      ],
+      "near_shape_m": 2.644,
+      "chainage_m": 25079.594,
+      "stop_areas": [
+        "osm:relation:13417120"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 23,
+      "name": "珩琅山路",
+      "source_ref": "osm:node:9234794109",
+      "source_version": 2,
+      "entity_id": "bb91a036-0e47-5489-88f4-a73e1d46d462",
+      "xy": [
+        118.3836214,
+        31.2670803
+      ],
+      "near_shape_m": 2.639,
+      "chainage_m": 27143.096,
+      "stop_areas": [
+        "osm:relation:13417121"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 24,
+      "name": "芜湖南站",
+      "source_ref": "osm:node:9234794110",
+      "source_version": 3,
+      "entity_id": "cd392a38-48e5-5476-a05d-9b722124ab98",
+      "xy": [
+        118.373286,
+        31.2526541
+      ],
+      "near_shape_m": 2.645,
+      "chainage_m": 29108.857,
+      "stop_areas": [
+        "osm:relation:13417122"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    },
+    {
+      "seq": 25,
+      "name": "白马山",
+      "source_ref": "osm:node:9234794111",
+      "source_version": 3,
+      "entity_id": "f766fa25-ffb7-53da-a36e-b81af22b0649",
+      "xy": [
+        118.3669624,
+        31.2471604
+      ],
+      "near_shape_m": 2.649,
+      "chainage_m": 29967.679,
+      "stop_areas": [
+        "osm:relation:13417123"
+      ],
+      "explicit_route_memberships": [],
+      "canonical_line_member_count": 0
+    }
+  ],
+  "rejected": [
+    {
+      "seq": 24,
+      "name": "芜湖南站",
+      "source": "osm:node:7791053789",
+      "reason": "not monorail point"
+    },
+    {
+      "seq": 24,
+      "name": "芜湖南站",
+      "source": "osm:way:463864588",
+      "reason": "not monorail point"
+    }
+  ],
+  "missing": [],
+  "status": "station_coordinate_reference_only",
+  "official_station_name_sources": [
+    "https://www.wuhu.gov.cn/openness/public/6596211/36639061.html",
+    "https://www.wuhu.gov.cn/tpxw/32485581.html",
+    "https://www.wuhu.gov.cn/xwzx/zwyw/30761511.html"
+  ]
+}

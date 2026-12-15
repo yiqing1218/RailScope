@@ -1,0 +1,5 @@
+system,city,line_name,phase,branch,from_station,to_station,station_names_in_order,event_type,date,date_precision,forecast,source_url,source_date,source_locator
+rail,全国,沪苏通铁路,二期·川沙特大桥,,太仓,四团,,控制性桥梁转体完成,2026-01-08,day,0,https://zjw.sh.gov.cn/gzdt/20260113/23dbb771a8af4de0b10d1dbde245f414.html,2026-01-12,仅川沙特大桥控制性工程，并非二期全线贯通
+rail,全国,沪苏通铁路,二期·太仓市段安全保护区,,太仓,四团,,局部铁路线路安全保护区划定公告,2026-12-14,day,0,https://www.taicang.gov.cn/taicang/zfwj/202612/faf58c89a0dc485e9e86a10e8c8dcb12.shtml,2026-12-15,文件成文12月14日，网站发布12月15日，行政范围仅太仓市段；端点为工程名称，并非正式开通或轨道实测
+rail,全国,沪宁沿江高速铁路,全线联调联试,,南京南,太仓,,联调联试启动,2023-06-15,day,0,https://jtj.suzhou.gov.cn/szjt/jtyw/202306/a26bdf20cbd34cdc9008db53fb66d2f8.shtml,2023-06,首趟检测列车自南京南出发；不标为载客
+rail,全国,沪宁沿江高速铁路,全线运行图试运行,,南京南,太仓,,非载客试运行,2023-08-16,day,0,https://yptimes.shyp.gov.cn/resfile/2023-08-24/07/ypsb-20230824-007.pdf#page=1,2023-08-24,新华社引铁路上海局，联调联试结束后转试运行；既有9月28日开通不重复
