@@ -14,9 +14,9 @@ export type PlanRun={
 }
 export type PlanStop={
   station_id:string;name:string;rail_id:string|null;x:number|null;y:number|null;seq:number;code:string;
-  arrival:number|null;departure:number|null;evidence:string;
+  arrival:number|null;departure:number|null;evidence:string;arrival_code?:string|null;departure_code?:string|null;
 }
-export type PlanDetail=PlanRun&{stops:PlanStop[];geometry?:Geometry;meters?:number;edges?:number;
+export type PlanDetail=PlanRun&{stops:PlanStop[];identity_events?:{seq:number;kind:'number_change'|'direction_change';url:string;note:string}[];geometry?:Geometry;meters?:number;edges?:number;
   reference?:{source:string;verification:string;snapshot:string};
   missing_intervals?:{from_code:string;from_name:string;from_id:string|null;to_code:string;to_name:string;to_id:string|null;
     reason:'station_identity'|'missing_candidate'}[];

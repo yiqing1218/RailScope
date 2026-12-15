@@ -132,6 +132,15 @@ fn station_day(db: &Connection, id: &str, day: &str, offset: u32, line_tracks: O
     Ok(json!({"items":items,"next":next}))
 }
 
+fn has_train_identity(db: &Connection) -> Result<bool> {
+    Ok(db.query_row(
+        "SELECT count(*)=5 FROM sqlite_master WHERE name IN (
+         'train_number_section','train_identity_event','train_identity_evidence','train_operating_stop','train_operating_instance')",
+        [],
+        |r| r.get(0),
+    )?)
+}
+
 const RUN_COLUMNS: &str = "id,day,code,aliases,category,record,origin,destination,departure,arrival,corridor,reason,stop_count";
 fn run_row(r: &Row<'_>) -> rusqlite::Result<Value> {
     Ok(
@@ -147,10 +156,14 @@ fn runs(db: &Connection, day: &str, query: &str, category: &str, offset: u32) ->
         query.chars().count() <= 100 && category.chars().count() <= 80,
         "筛选文字过长"
     );
-    let clause = "WHERE day=?1 AND (?3='' OR category=?3)
+    let number_filter = if has_train_identity(db)? {
+        "OR EXISTS (SELECT 1 FROM train_operating_instance i JOIN train_number_section n USING(instance_id)
+          WHERE i.representative_run=run.id AND n.code=upper(?2) AND n.evidence_id IS NOT NULL)"
+    } else { "" };
+    let clause = format!("WHERE day=?1 AND (?3='' OR category=?3)
       AND (?2='' OR instr(upper(code),upper(?2)) OR instr(coalesce(upper(aliases),''),upper(?2))
-      OR instr(origin,?2) OR instr(destination,?2)
-      OR EXISTS (SELECT 1 FROM stop p JOIN station st ON st.id=p.station WHERE p.run=run.id AND instr(st.name,?2)))";
+      {number_filter} OR instr(origin,?2) OR instr(destination,?2)
+      OR EXISTS (SELECT 1 FROM stop p JOIN station st ON st.id=p.station WHERE p.run=run.id AND instr(st.name,?2)))");
     let total: u32 = db.query_row(
         &format!("SELECT count(*) FROM run {clause}"),
         params![day, query, category],
@@ -168,13 +181,18 @@ fn runs(db: &Connection, day: &str, query: &str, category: &str, offset: u32) ->
 }
 
 fn stops(db: &Connection, id: &str) -> Result<Vec<Value>> {
-    let mut stmt = db.prepare(
-        "SELECT st.id,st.name,st.rail_id,st.x,st.y,s.seq,s.code,s.arrival,s.departure,s.evidence
-       FROM stop s JOIN station st ON st.id=s.station WHERE s.run=? ORDER BY s.seq",
-    )?;
+    let (codes, join) = if has_train_identity(db)? {
+        ("coalesce(t.arrival_code,s.code),coalesce(t.departure_code,s.code)",
+         "LEFT JOIN train_operating_instance i ON i.representative_run=s.run
+          LEFT JOIN train_operating_stop t ON t.instance_id=i.instance_id AND t.seq=s.seq")
+    } else { ("s.code,s.code", "") };
+    let sql = format!("SELECT st.id,st.name,st.rail_id,st.x,st.y,s.seq,s.code,s.arrival,s.departure,s.evidence,{codes}
+       FROM stop s JOIN station st ON st.id=s.station {join} WHERE s.run=? ORDER BY s.seq");
+    let mut stmt = db.prepare(&sql)?;
     let points=stmt.query_map([id],|r| Ok(json!({"station_id":column(r,0)?,"name":column(r,1)?,"rail_id":column(r,2)?,
         "x":r.get::<_,Option<f64>>(3)?,"y":r.get::<_,Option<f64>>(4)?,"seq":r.get::<_,u32>(5)?,"code":column(r,6)?,
-        "arrival":r.get::<_,Option<i64>>(7)?,"departure":r.get::<_,Option<i64>>(8)?,"evidence":column(r,9)?})))?
+        "arrival":r.get::<_,Option<i64>>(7)?,"departure":r.get::<_,Option<i64>>(8)?,"evidence":column(r,9)?,
+        "arrival_code":column(r,10)?,"departure_code":column(r,11)?})))?
        .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(points)
 }
@@ -218,6 +236,15 @@ fn run(db: &Connection, id: &str) -> Result<Value> {
         return Ok(Value::Null);
     };
     result["stops"] = json!(stops(db, id)?);
+    if has_train_identity(db)? {
+        let mut stmt = db.prepare("SELECT ev.seq,ev.kind,e.source_url,e.note
+            FROM train_operating_instance i JOIN train_identity_event ev USING(instance_id)
+            JOIN train_identity_evidence e USING(evidence_id)
+            WHERE i.representative_run=? ORDER BY ev.seq,ev.kind")?;
+        result["identity_events"] = json!(stmt.query_map([id], |r| Ok(json!({
+            "seq":r.get::<_,u32>(0)?,"kind":column(r,1)?,"url":column(r,2)?,"note":column(r,3)?
+        })))?.collect::<rusqlite::Result<Vec<_>>>()?);
+    }
     let source = db
         .query_row(
             "SELECT s.label,s.url,s.version FROM run r JOIN source s ON s.id=r.source WHERE r.id=?",
@@ -292,15 +319,21 @@ fn point_at(rail: &[[f64; 3]], fraction: f64) -> Option<[f64; 2]> {
 
 fn frame(db: &Connection, day: &str, seconds: i64) -> Result<Value> {
     ensure!((0..=259200).contains(&seconds), "时刻超出范围");
-    let mut stmt = db.prepare(
+    let code = if has_train_identity(db)? {
+        "coalesce((SELECT n.code FROM train_operating_instance i JOIN train_number_section n USING(instance_id)
+          JOIN stop s ON s.run=i.representative_run AND s.seq=n.from_seq
+          WHERE i.representative_run=r.id AND n.evidence_id IS NOT NULL AND s.departure<=c.t
+          ORDER BY n.from_seq DESC LIMIT 1),r.code)"
+    } else { "r.code" };
+    let mut stmt = db.prepare(&format!(
         "WITH offsets(n) AS (VALUES(-2),(-1),(0),(1),(2),(3)),
          clocks(day,t) AS (SELECT date(?1,printf('%+d days',n)),?2-n*86400 FROM offsets)
-         SELECT r.id,r.code,m.start,m.end,m.stationary,l.points,c.t
+         SELECT r.id,{code},m.start,m.end,m.stationary,l.points,c.t
          FROM clocks c CROSS JOIN motion m CROSS JOIN run r ON r.id=m.run
          CROSS JOIN leg l ON l.id=m.leg
          WHERE c.t>=0 AND m.day=c.day AND m.bucket=c.t/600 AND m.start<=c.t AND m.end>c.t
          ORDER BY r.id LIMIT 6501",
-    )?;
+    ))?;
     let rows = stmt.query_map(params![day, seconds], |r| {
         Ok((
             r.get::<_, String>(0)?,
@@ -516,6 +549,56 @@ pub(crate) fn read_with_tracks(path: &Path, request: Request, line_tracks: Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn number_changes_remain_one_run_and_switch_map_label_at_departure() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch(
+            r#"CREATE TABLE run(id TEXT,day TEXT,code TEXT,aliases TEXT,category TEXT,record TEXT,
+                       origin TEXT,destination TEXT,departure INT,arrival INT,corridor TEXT,reason TEXT,
+                       stop_count INT,source TEXT);
+               CREATE TABLE station(id TEXT,name TEXT,rail_id TEXT,x REAL,y REAL);
+               CREATE TABLE stop(run TEXT,seq INT,station TEXT,code TEXT,arrival INT,departure INT,evidence TEXT);
+               CREATE TABLE source(id TEXT,label TEXT,url TEXT,version TEXT);
+               CREATE TABLE leg(id INT,points TEXT);
+               CREATE TABLE motion(day TEXT,bucket INT,start INT,end INT,stationary INT,run TEXT,leg INT);
+               INSERT INTO run VALUES('v','2026-12-03','V586','','普速','dated_plan','甲','丙',
+                     86100,87100,NULL,'',3,NULL);
+               INSERT INTO station VALUES('a','甲',NULL,120,30),('b','乙',NULL,121,30),('c','丙',NULL,122,30);
+               INSERT INTO stop VALUES('v',0,'a','V586',86100,86100,'plan'),
+                ('v',1,'b','V586',86390,86520,'plan'),('v',2,'c','V586',87100,87100,'plan');
+               INSERT INTO leg VALUES(1,'[[120,30,0],[121,30,600]]'),
+                  (2,'[[121,30,0],[122,30,600]]');
+               INSERT INTO motion VALUES('2026-12-03',143,86390,86520,2,'v',1),
+                  ('2026-12-03',144,86390,86520,2,'v',1),
+                  ('2026-12-03',144,86520,87000,0,'v',2);
+               CREATE TABLE train_operating_instance(instance_id TEXT,representative_run TEXT);
+               CREATE TABLE train_number_section(instance_id TEXT,code TEXT,from_seq INT,to_seq INT,evidence_id TEXT);
+               CREATE TABLE train_identity_event(instance_id TEXT,seq INT,kind TEXT,evidence_id TEXT);
+               CREATE TABLE train_identity_evidence(evidence_id TEXT,source_url TEXT,note TEXT);
+               INSERT INTO train_operating_instance VALUES('v','v');
+               INSERT INTO train_number_section VALUES('v','V586',0,1,'ev'),('v','V587',1,2,'ev');
+               INSERT INTO train_identity_event VALUES('v',1,'number_change','ev');
+               INSERT INTO train_identity_evidence VALUES('ev','https://example.test','测试证据');
+               CREATE VIEW train_operating_stop AS
+                SELECT 'v' AS instance_id,1 AS seq,'V586' AS arrival_code,'V587' AS departure_code;"#,
+        )?;
+        let page = runs(&db, "2026-12-03", "v587", "", 0)?;
+        assert_eq!(page["total"], 1);
+        assert_eq!(page["items"][0]["id"], "v");
+        assert_eq!(runs(&db, "2026-12-04", "V587", "", 0)?["total"], 0);
+        let d = run(&db, "v")?;
+        assert_eq!(d["stops"][1]["arrival_code"], "V586");
+        assert_eq!(d["stops"][1]["departure_code"], "V587");
+        assert_eq!(d["identity_events"][0]["kind"], "number_change");
+        for (seconds, code) in [(119, "V586"), (120, "V587")] {
+            let mark = frame(&db, "2026-12-04", seconds)?;
+            assert_eq!(mark.as_array().unwrap().len(), 1);
+            assert_eq!(mark[0]["id"], "v");
+            assert_eq!(mark[0]["label"], code);
+        }
+        Ok(())
+    }
+
     #[test]
     fn published_plan_interpolation_uses_curved_alignment() {
         let curve = [[120., 30., 0.], [120., 31., 100.], [121., 31., 200.]];

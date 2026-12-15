@@ -94,13 +94,14 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
     }).catch(cause=>{if(active){setIndex(null);setError(String(cause))}})
     return ()=>{active=false}
   },[])
+  const date=index?.days.find(value=>value.day===day)
   useEffect(()=>{
-    if(!day)return
+    if(!day||!date){setPage(null);return}
     let active=true
     const timer=window.setTimeout(()=>void research.runs(day,query.trim(),category,offset).then(value=>{if(active)setPage(value)})
       .catch(cause=>{if(active)setError(String(cause))}),160)
     return ()=>{active=false;window.clearTimeout(timer)}
-  },[day,query,category,offset])
+  },[day,date,query,category,offset])
   useEffect(()=>{
     let active=true
     setFollow(false)
@@ -125,7 +126,7 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
     return ()=>map.setNationalRoute(null)
   },[map,detail])
   useEffect(()=>{
-    if(!day||!showTrains){setMarkers([]);return}
+    if(!day||!date||!showTrains){setMarkers([]);return}
     let active=true,working=false,requested=-1
     async function update(){
       if(!active||working||requested===frameTime.current)return
@@ -141,7 +142,7 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
     void update()
     const timer=window.setInterval(()=>void update(),160)
     return ()=>{active=false;window.clearInterval(timer)}
-  },[day,showTrains])
+  },[day,date,showTrains])
   useEffect(()=>()=>map?.setNationalTrains([]),[map])
   useEffect(()=>{map?.setNationalTrains(markers,selection)},[map,markers,selection])
   const train=markers.find(m=>m.id===selection)
@@ -149,7 +150,6 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
     if(follow&&train&&map)map.map.easeTo({center:train.point,duration:300})
   },[map,train,follow])
   const visible=useMemo(()=>moving?markers.filter(marker=>marker.label.toUpperCase().includes(filter.trim().toUpperCase())):[],[moving,markers,filter])
-  const date=index?.days.find(value=>value.day===day)
   const routeBounds=useMemo(()=>{
     if(detail?.geometry?.type!=='MultiLineString')return
     const out:[number,number,number,number]=[Infinity,Infinity,-Infinity,-Infinity]
@@ -159,6 +159,9 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
     return Number.isFinite(out[0])?out:undefined
   },[detail])
 
+  function changeDay(value:string){
+    setDay(value);select('');setOffset(0);setPlaying(false);setMarkers([]);setPage(undefined);setError('')
+  }
   function pick(run:PlanRun){
     select(run.id)
     if(run.departure!=null&&(time<run.departure||time>=(run.arrival??clockLimit)))seek(run.departure)
@@ -182,8 +185,8 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
   function exportStops(){
     if(!detail)return
     const fields=(values:unknown[])=>values.map(value=>'"'+String(value??'').replaceAll('"','""')+'"').join(',')
-    const content=['运营日,车次,站序,车站,到达,出发,依据',...detail.stops.map(s=>fields(
-      [detail.day,s.code,s.seq+1,s.name,fmt(s.arrival),fmt(s.departure),detail.source?.label]))].join('\r\n')
+    const content=['运营日,来源车次,到达车次,发出车次,站序,车站,到达,出发,依据',...detail.stops.map(s=>fields(
+      [detail.day,s.code,s.arrival_code??s.code,s.departure_code??s.code,s.seq+1,s.name,fmt(s.arrival),fmt(s.departure),detail.source?.label]))].join('\r\n')
     downloadFile(new Blob(['\ufeff',content],{type:'text/csv;charset=utf-8'}),detail.day+'-'+detail.code,'csv')
   }
   return <section className="atlas-card national-schedule" aria-label="全国国铁时刻表">
@@ -193,7 +196,7 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
     {index===undefined?<p className="atlas-empty">正在读取时刻索引…</p>:!index?<p className="atlas-empty">当前安装缺少已编译资料。</p>:<>
       <div className="national-plan-clock">
         <div className="national-clock-top">
-          <button className="icon framed" aria-label={playing?'暂停全国计划':'播放全国计划'} onClick={()=>{
+          <button className="icon framed" aria-label={playing?'暂停全国计划':'播放全国计划'} disabled={!date} onClick={()=>{
             if(!playing&&time>=clockLimit)setTime(0)
             setPlaying(!playing)
           }}>
@@ -206,9 +209,12 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
         </div>
         <input type="range" aria-label="全国运营时间轴" min={0} max={clockLimit} value={time} onChange={e=>seek(e.target.valueAsNumber)}/>
         <div className="national-clock-actions">
-          <label><CalendarDays size={14}/><select aria-label="国铁运营日" value={day} onChange={e=>{
-            setDay(e.target.value);select('');setOffset(0);setPlaying(false)
-          }}>{index.days.map(item=><option key={item.day}>{item.day}</option>)}</select></label>
+          <label><CalendarDays size={14}/><input aria-label="国铁运营日" type="date"
+            min={index.days[0]?.day} max={index.days[index.days.length-1]?.day} value={day}
+            onChange={e=>changeDay(e.target.value)}/></label>
+          <select aria-label="已有计划日期" value={date?.day??''} onChange={e=>changeDay(e.target.value)}>
+            <option value="" disabled>已有计划日期</option>
+            {index.days.map(item=><option key={item.day}>{item.day}</option>)}</select>
           <button className="secondary compact" onClick={()=>seek(time-60)}>−1 分</button>
           <button className="secondary compact" onClick={()=>seek(time+60)}>+1 分</button>
           <button className="secondary compact" onClick={()=>seek(0)}>回零点</button>
@@ -224,6 +230,9 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
           <input aria-label="跳转时刻" type="time" step={1} value={jumpTime} required onChange={e=>setJumpTime(e.target.value)}/>
           <button className="secondary compact" type="submit">跳转</button>
         </form>
+        {day&&<small>{day<'2026-12-28'?'12 月 28 日调图前日期':'12 月 28 日调图后日期'} · 以该日资料为准</small>}
+        {day&&!date&&<p className="atlas-empty">暂无该日计划，不会借用相邻日期。</p>}
+        {date&&<small>下列数字仅反映已收录资料，不代表该日所有列车。</small>}
         <div className="atlas-metrics"><span><b>{date?.runs.toLocaleString()}</b> 计划车次</span>
           <span><b>{date?.bound.toLocaleString()}</b> 参考径路</span><span><b>{markers.length.toLocaleString()}</b> 在图列车</span></div>
         {!!date?.runs&&<details className="train-coverage">
@@ -255,6 +264,11 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
             <span title={detail.reference?[detail.reference.source,detail.reference.snapshot].filter(Boolean).join(' · '):undefined}>
               {detail.corridor?`自动参考 · ${((detail.meters??0)/1000).toFixed(0)} km`:reason[detail.reason]||'径路未绑定'}</span>
             {detail.aliases&&<span>{detail.aliases}</span>}</div>
+          {!!detail.identity_events?.length&&<ul className="atlas-provenance">
+            {detail.identity_events.map(e=><li key={e.seq+':'+e.kind}>
+              {detail.stops.find(s=>s.seq===e.seq)?.name??'第 '+(e.seq+1)+' 站'} · {e.kind==='number_change'?'车次号变化':'有证据的换向'}
+              {externalUrl(e.url)&&<> · <a href={e.url} target="_blank" rel="noreferrer">依据</a></>}
+            </li>)}</ul>}
           {detail.missing_intervals&&<details className="dossier-subsection">
             <summary>径路缺口{detail.missing_intervals.length?` · ${detail.missing_intervals.length} 段`:''}</summary>
             {detail.missing_intervals.length?<ol className="dossier-stations">{detail.missing_intervals.map((gap,index)=><li key={index}>
@@ -268,13 +282,14 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
             <button className="atlas-seek" onClick={()=>{seekRun(detail.departure??0);if(routeBounds)map?.fit(routeBounds,13)}}><Clock3 size={14}/>跳到始发</button>
           </nav>
           <div className="atlas-data-scroll">{view==='chart'?<RunningChart run={detail} time={chartTime} seek={seekRun}/>:
-            <table className="national-stops"><thead><tr><th>车站</th><th>到达</th><th>出发</th><th>车次</th></tr></thead>
+            <table className="national-stops"><thead><tr><th>车站</th><th>到达</th><th>出发</th><th>到达车次</th><th>发出车次</th></tr></thead>
               <tbody>{detail.stops.map(stop=>{
                 const point=stationPoint(stop)
                 return <tr key={stop.seq} aria-current={next===stop&&chartTime>=(detail.departure??0)?"step":undefined}>
                   <td><button className="station-link" disabled={!point} onClick={()=>{setFollow(false);if(point)locateStation(point)}}>{stop.name}</button></td>
                   <td>{cell(stop.seq===0?null:stop.arrival)}</td><td>{cell(stop.seq===detail.stops.length-1?null:stop.departure)}</td>
-                  <td>{stop.code}</td></tr>
+                  <td>{stop.seq===0?"—":stop.arrival_code??stop.code}</td>
+                  <td>{stop.seq===detail.stops.length-1?"—":stop.departure_code??stop.code}</td></tr>
               })}</tbody></table>}</div></>:<p className="atlas-empty">本条资料无可展示的逐站时刻。</p>}
           {detail.source&&<small className="atlas-provenance">{externalUrl(detail.source.url)?
             <a href={externalUrl(detail.source.url)} target="_blank" rel="noreferrer">{detail.source.label}</a>:detail.source.label}
