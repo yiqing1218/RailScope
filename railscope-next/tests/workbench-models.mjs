@@ -126,6 +126,18 @@ test('a diverging main read first cannot steal the straight through pair at a tu
   }
 })
 
+test('an independent oblique main preserves its bearing without joining the throat rows',()=>{
+  const plan=horizontalPlan([
+    {id:'body',kind:'main',from:'A',to:'B',points:[[-500,0],[0,0],[500,0]]},
+    {id:'crossing',kind:'main',from:'C',to:'D',independent:true,points:[[-420,380],[-250,0],[-80,-380]]},
+  ],[-100,100],2,45)
+  assert.ok(plan.mainRows.has('body'))
+  assert.ok(!plan.mainRows.has('crossing'))
+  assert.ok(!plan.mainNodes.has('C'))
+  const points=plan.tracks.find(track=>track.id==='crossing').points
+  assert.ok(points.every((point,i)=>!i||point[0]>points[i-1][0]&&point[1]<points[i-1][1]))
+})
+
 test('a crossover leaves and meets both mains diagonally, and only joins at physical ends',()=>{
   const [a,b,c,d]=turnout([100,0],[0,20],45,true,true)
   assert.deepEqual([a,d],[[100,0],[0,20]])

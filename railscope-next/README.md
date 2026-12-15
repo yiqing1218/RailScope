@@ -22,6 +22,19 @@ npm.cmd run tauri -- build --no-bundle
 
 安装新的本机快照时，在「数据 → 数据包 → 安装本地快照」输入包含 `manifest.json` 的文件夹路径。默认安装到 `%LOCALAPPDATA%\app.railscope.next\packs`，也可通过 `RAILSCOPE_NEXT_PACKS` 指定。随软件安装的上海资源可直接读取。已有工作区会保留上次使用的数据包。
 
+## 专题底图
+
+主图打开「底图 → 专题底图」。城市建筑、土地覆盖、水面变化、等高线和夜间灯光按视野读取在线瓦片。流域、人口密度、城市扩张、方言地点和民族构成读取 `packs` 同级的 `themes`，可离线使用。城市扩张可切换 1990、2000、2010 和 2020 年，民族构成可选择 2020 年人口普查中的民族。缩放到城市级可查看建筑，放大至 Z8 可看等高线。
+
+在仓库根目录可从公开源重新生成离线专题资源。已有的源文件放在 `--sources` 指定的目录可复用。
+
+```powershell
+python -m pip install rasterio pyproj pyshp shapely pillow xlrd
+python railscope-next/pipelines/build_thematic_basemaps.py `
+  --sources data/processed/railscope-next/themes/staging `
+  --out data/processed/railscope-next/themes --download
+```
+
 ## 生成离线数据包
 
 在仓库根目录运行。下面的命令使用现有上海 OSM PBF。Natural Earth 陆地多边形参数可省略。

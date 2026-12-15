@@ -7,7 +7,8 @@ import { api, type Bounds, type BusinessLineList, type Conflict, type Inspection
 import { Catalog, PackInstall, PackMenu, className, kindNames, statusName } from './catalog'
 import { corridorColors, MapController } from './map'
 import { providers, readBasemap, type ImageryOverlay } from './basemap'
-import { BasemapControls } from './basemap-controls'
+import { BasemapControls,ThematicLegend } from './basemap-controls'
+import {themeInfo} from './thematic-basemaps'
 import { LayerPreset, defaultLayers as defaults, type LayerGroup, type Visibility } from './layers'
 import { metrics, recordQuery, recordSelection, startMetrics } from './metrics'
 import { OperationsWorkbench, type OperationsHandle } from './operations-workbench'
@@ -103,6 +104,15 @@ export function App() {
   const [analysisTab,setAnalysisTab] = useState<'route'|'topology'|'conflicts'|'quality'|'metrics'>('route')
   const [dataTab,setDataTab] = useState<'packs'|'source'|'review'|'import'|'external'>('packs')
   const [theme,setTheme]=useState(()=>readBasemap(localStorage))
+  const [themeOpacity,setThemeOpacity]=useState(()=>{
+    const saved=localStorage.getItem('railscope-next.thematic-opacity')
+    const value=saved==null ? .8 : Number(saved)
+    return Number.isFinite(value)?Math.max(0,Math.min(1,value)):.8
+  })
+  const [themeVariants,setThemeVariants]=useState<Record<string,string>>({urbanGrowth:'2020',ethnicity:'少数民族合计'})
+  const [themeOptions,setThemeOptions]=useState<{value:string;label:string}[]>()
+  const [themeLoading,setThemeLoading]=useState(false)
+  const themeVariant=themeVariants[theme]??''
   const [overlay,setOverlay]=useState<ImageryOverlay>(()=>{
     const value=localStorage.getItem('railscope-next.imagery-overlay')
     return value==='hybrid'||value==='rail'?value:'clean'
@@ -225,11 +235,21 @@ export function App() {
     if(active)void controller.current?.setPack(active,overview).then(()=>refreshVisuals(active)).catch(error=>setMapError(String(error)))
   },[active,overview])
   useEffect(()=>{
+    let current=true
     setMapError('')
-    void controller.current?.setBasemap(theme,overlay).catch(error=>setMapError(String(error)))
+    if(theme!=='ethnicity')setThemeOptions(undefined)
+    setThemeLoading(!!themeInfo(theme))
+    void controller.current?.setBasemap(theme,overlay,false,themeVariant).then(options=>{
+      if(current)setThemeOptions(options)
+    }).catch(error=>{if(current)setMapError(String(error))}).finally(()=>{if(current)setThemeLoading(false)})
     localStorage.setItem('railscope-next.basemap',theme)
     localStorage.setItem('railscope-next.imagery-overlay',overlay)
-  },[theme,overlay])
+    return ()=>{current=false}
+  },[theme,overlay,themeVariant])
+  useEffect(()=>{
+    controller.current?.setThematicOpacity(themeOpacity)
+    localStorage.setItem('railscope-next.thematic-opacity',String(themeOpacity))
+  },[themeOpacity])
   useEffect(()=>{
     localStorage.setItem('railscope-next.layout-v4',JSON.stringify(layouts))
   },[layouts])
@@ -595,12 +615,17 @@ export function App() {
                 <input name="zoom" required type="number" step="any" aria-label={t("跳转缩放")} placeholder="Z"/>
                 <button className="secondary compact">{t("定位")}</button>
               </form>
-              <BasemapControls theme={theme} setTheme={setTheme} overlay={overlay} setOverlay={setOverlay}/>
-              {providers[theme]&&<button className="secondary compact" onClick={()=>{
-                setMapError('')
-                void controller.current?.setBasemap(theme,overlay,true).catch(error=>setMapError(String(error)))
-              }}>{t("重试在线底图")}</button>}
               <button className="secondary compact" onClick={()=>{setSettingsSection('map');setSettingsOpen(true)}}>{t("地图与底图设置")}</button>
+            </div>
+          </details>
+          <details className="view-settings map-view-settings">
+            <summary>{t("底图")}</summary>
+            <div className="map-view-popover">
+              <BasemapControls theme={theme} setTheme={setTheme} overlay={overlay} setOverlay={setOverlay}/>
+              {(providers[theme]||themeInfo(theme))&&<button className="secondary compact" onClick={()=>{
+                setMapError('')
+                void controller.current?.setBasemap(theme,overlay,true,themeVariant).then(setThemeOptions).catch(error=>setMapError(String(error)))
+              }}>{themeInfo(theme)?'重新加载专题数据':t("重试在线底图")}</button>}
             </div>
           </details>
           <details className="view-settings"><summary>{t("图层")}</summary><div>
@@ -618,6 +643,9 @@ export function App() {
           <Database size={24} /><h2>{t("尚未加载离线地图")}</h2>
           <button className="primary compact" onClick={()=>setWelcomeOpen(true)}>{t("使用指南")}</button>
         </div>}
+        <ThematicLegend key={theme} theme={theme} opacity={themeOpacity} setOpacity={setThemeOpacity} variant={themeVariant}
+          setVariant={value=>setThemeVariants(old=>({...old,[theme]:value}))} options={themeOptions}
+          status={themeLoading?'正在读取专题数据…':undefined}/>
         {(globalError || mapError) && <div className="map-error" role="alert">
           <span>{globalError || mapError}</span><button onClick={() => { setGlobalError(''); setMapError('') }} aria-label={t("关闭提示")}><X size={15} /></button>
         </div>}

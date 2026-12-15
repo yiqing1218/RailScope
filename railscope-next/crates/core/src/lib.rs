@@ -156,6 +156,22 @@ impl Engine {
         self.active.read().unwrap().clone()
     }
 
+    pub fn thematic_asset(&self, name: &str) -> Result<(&'static str, Vec<u8>)> {
+        use std::io::Read;
+        let mime = match name {
+            "basins.geojson" | "rivers.geojson" | "dialects.geojson" | "ethnicity.geojson" => "application/geo+json",
+            "population-2020.png" | "urban-1990.png" | "urban-2000.png" | "urban-2010.png" | "urban-2020.png" => "image/png",
+            _ => anyhow::bail!("专题资源不存在"),
+        };
+        let folder = self.root.parent().unwrap_or(&self.root).join("themes");
+        let file = fs::File::open(folder.join(name))?;
+        const MAX_BYTES: u64 = 16 * 1024 * 1024;
+        let mut bytes = Vec::new();
+        file.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
+        ensure!((bytes.len() as u64) <= MAX_BYTES, "专题资源超过大小限制");
+        Ok((mime, bytes))
+    }
+
     pub fn research(&self, request: research::Request) -> Result<serde_json::Value> {
         let folder = self.root.parent().unwrap_or(&self.root).join("research");
         let path = folder.join("research.sqlite");

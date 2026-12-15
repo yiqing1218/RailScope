@@ -14,7 +14,7 @@ export function normalizeAxis(angle:number){
   return angle>90?angle-180:angle< -90?angle+180:angle
 }
 
-function closestDistance(a:DrawingPoint,b:DrawingPoint) {
+export function closestDistance(a:DrawingPoint,b:DrawingPoint) {
   const dx=b[0]-a[0], dy=b[1]-a[1]
   const length2=dx*dx+dy*dy
   const fraction=length2?Math.min(1,Math.max(0,-(a[0]*dx+a[1]*dy)/length2)):0
@@ -189,16 +189,17 @@ export function stationSchematic(layout:StationLayout,settings:DrawingSettings,a
   const body:DrawingPoint=settings.body_start_m!=null&&settings.body_end_m!=null
     ?[settings.body_start_m,settings.body_end_m]:stationBody(layout,reference,bendAt(samples))
   const warp=stationWarp(settings,body,samples)
+  const unbent=stationWarp({...settings,straighten:0},body,[])
   return {
     axis, body,
     point:(position:Position)=>warp.point(reference(position)),
-    path:(positions:Position[],from?:string|null,to?:string|null)=>{
+    path:(positions:Position[],from?:string|null,to?:string|null,independent=false)=>{
       const anchored=positions.map(reference)
       if(anchored.length>=2){
         if(from&&layout.nodes[from])anchored[0]=reference(layout.nodes[from])
         if(to&&layout.nodes[to])anchored[anchored.length-1]=reference(layout.nodes[to])
       }
-      return warp.path(anchored)
+      return (independent?unbent:warp).path(anchored)
     },
     x:(value:number)=>warp.point([value,0])[0],
   }

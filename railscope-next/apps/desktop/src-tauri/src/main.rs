@@ -873,7 +873,7 @@ fn main() {
                 ) || (cfg!(debug_assertions) && origin == "http://127.0.0.1:1420");
                 let path = request.uri().path().to_owned();
                 let workers = context.app_handle().state::<TileWorkers>();
-                let limiter = if path.ends_with("/context") || path.ends_with("/archive") {
+                let limiter = if path.starts_with("/theme/") || path.ends_with("/context") || path.ends_with("/archive") {
                     // Keep the geographic preview responsive during cold source-geometry requests.
                     workers.preview.clone()
                 } else {
@@ -881,8 +881,7 @@ fn main() {
                 };
                 let method = request.method().clone();
                 tauri::async_runtime::spawn(async move {
-                    let mut response = http::Response::builder()
-                        .header("content-type", "application/vnd.mapbox-vector-tile");
+                    let mut response = http::Response::builder();
                     if allowed && !origin.is_empty() {
                         response = response
                             .header("access-control-allow-origin", origin)
@@ -896,6 +895,19 @@ fn main() {
                         responder.respond(response.status(503).body(Vec::new()).unwrap());
                         return;
                     };
+                    if let Some(asset) = path.strip_prefix("/theme/").map(str::to_owned) {
+                        let result = background(move || {
+                            let _permit = permit;
+                            engine.thematic_asset(&asset)
+                        }).await;
+                        let response = match result {
+                            Ok((mime, bytes)) => response.header("content-type", mime)
+                                .header("cache-control", "no-cache").body(bytes),
+                            Err(_) => response.status(404).body(Vec::new()),
+                        };
+                        responder.respond(response.unwrap());
+                        return;
+                    }
                     let result = background(move || {
                         let _permit = permit;
                         tile(&engine, &path)
@@ -903,6 +915,7 @@ fn main() {
                     .await;
                     let response = match result {
                         Ok((bytes, precision)) => response
+                            .header("content-type", "application/vnd.mapbox-vector-tile")
                             .header("cache-control", "public, max-age=86400, immutable")
                             .header("x-railscope-precision", precision)
                             .body(bytes.to_vec()),

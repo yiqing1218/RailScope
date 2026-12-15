@@ -1,5 +1,7 @@
 import { t } from './i18n'
 import { isImagery, permitsGroup, providers, type ImageryOverlay, type MapTheme } from './basemap'
+import {themeInfo,type ThematicTheme} from './thematic-basemaps'
+import {ThematicMap} from './thematic-map'
 import maplibre, { type ExpressionSpecification, type GeoJSONSource, type MapGeoJSONFeature } from 'maplibre-gl'
 import type { Feature, FeatureCollection, Geometry, Point } from 'geojson'
 import { type Bounds, type FocusStation, type Kind, type Pack, type Summary, type Visual, tileTemplate } from './api'
@@ -113,6 +115,8 @@ export class MapController {
   private imageryOverlay:ImageryOverlay='clean'
   private loadedProvider?:MapTheme
   private basemapFailed=false
+  private thematicMap:ThematicMap
+  private thematicError=false
   private contextMaxZoom?:number
   private history=false
   private networkStatus?:'all'|'operating'|'construction'|'planned'
@@ -172,6 +176,7 @@ export class MapController {
       },
       attributionControl: false,
     })
+    this.thematicMap=new ThematicMap(this.map)
     this.ready = new Promise<void>(resolve => this.map.once('load', () => resolve())).then(async () => {
       await Promise.all(Object.entries(sites).map(([id, [,, graphic]]) => new Promise<void>((resolve, reject) => {
         const img = new Image()
@@ -248,6 +253,7 @@ export class MapController {
       }
       this.selectFeature(picked)
       onPick(typeof picked?.id === 'number' ? picked.id : null)
+      if(!picked)this.thematicMap.showDetails(event.point,event.lngLat)
     })
     this.map.on('moveend', onMove)
     this.map.on('movestart',event=>{
@@ -261,6 +267,13 @@ export class MapController {
     })
     this.map.on('error', event => {
       const sourceId=(event as {sourceId?:string}).sourceId
+      if(sourceId?.startsWith('thematic-')){
+        if(!this.thematicError){
+          this.thematicError=true
+          onError('部分专题数据暂时无法加载。基础地图和铁路仍可查看。')
+        }
+        return
+      }
       if(sourceId===basemapSource){
         if(!this.basemapFailed){
           this.basemapFailed=true
@@ -690,13 +703,15 @@ export class MapController {
       paint:{'text-color':'#657482','text-halo-width':1}})
   }
 
-  async setBasemap(theme:MapTheme,overlay:ImageryOverlay,retry=false) {
+  async setBasemap(theme:MapTheme,overlay:ImageryOverlay,retry=false,variant='') {
     const changed=theme!==this.theme
     this.theme=theme
     this.imageryOverlay=overlay
-    if(changed||retry)this.basemapFailed=false
+    if(changed||retry){this.basemapFailed=false;this.thematicError=false}
     await this.ready
     if(theme!==this.theme)return
+    const thematic=themeInfo(theme)
+    if(!thematic)this.thematicMap.clear()
     if(this.loadedProvider!==theme||retry){
       if(this.map.getLayer(basemapLayer))this.map.removeLayer(basemapLayer)
       if(this.map.getSource(basemapSource))this.map.removeSource(basemapSource)
@@ -719,9 +734,17 @@ export class MapController {
     }
     this.orderBasemap()
     this.paintBasemap()
+    if(thematic){
+      const options=await this.thematicMap.set(theme as ThematicTheme,variant,retry)
+      if(theme===this.theme)this.orderBasemap()
+      return options
+    }
   }
 
+  setThematicOpacity(value:number){this.thematicMap.setOpacity(value)}
+
   basemapCredit() {
+    if(themeInfo(this.theme))return themeInfo(this.theme)?.source
     if(this.basemapFailed||!this.loadedProvider)return
     return providers[this.loadedProvider]?.credit
   }
@@ -731,6 +754,8 @@ export class MapController {
   }
 
   private orderBasemap() {
+    const thematicBefore=this.map.getStyle().layers.find(layer=>layer.id==='road-construction'||layer.id==='road')?.id
+    this.thematicMap.place(thematicBefore)
     if(!this.map.getLayer(basemapLayer))return
     const before=this.map.getStyle().layers.find(layer=>
       layer.id!=='background'&&layer.id!==basemapLayer&&!baseLayers.includes(layer.id))?.id
@@ -747,8 +772,9 @@ export class MapController {
   }
 
   private basemapPalette() {
+    if(themeInfo(this.theme))return this.theme==='nightLights'?palettes.imagery:palettes.light
     if(this.theme==='sentinel'||this.theme==='blueMarble')return this.basemapFailed?palettes.light:palettes.imagery
-    return palettes[this.theme]
+    return palettes[this.theme as keyof typeof palettes]
   }
 
   private stationTextColor():ExpressionSpecification {
@@ -968,6 +994,7 @@ export class MapController {
     for (const [group, ids] of Object.entries(layerIds) as [LayerGroup,string[]][]) for (const id of ids) {
       if (!this.map.getLayer(id)) continue
       let visible = this.visibility[group]
+      if(group==='buildings'&&this.theme==='buildings')visible=true
       if(this.networkStatus){
         if(['rail','metro','railNames','metroNames','station','railStationNames','metroStations','metroStationNames'].includes(group)){
           visible=this.networkStatus==='all'||this.networkStatus==='operating'
@@ -1111,6 +1138,7 @@ export class MapController {
 
   destroy() {
     this.generation++
+    this.thematicMap.clear()
     this.map.remove()
   }
 }

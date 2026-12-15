@@ -35,7 +35,7 @@ export function turnout(a:P,b:P,angle:number,atStart=false,atEnd=false):P[]{
 type Attachment={lane:number;position:number;offset:number;cost:number;root:string}
 
 export function horizontalPlan(tracks:Track[],body:P,spacing:number,angle:number){
-  const main=tracks.filter(track=>track.kind==='main')
+  const main=tracks.filter(track=>track.kind==='main'&&!track.independent)
   const through=drawingTrails(main,true).map(edges=>{
     const at=section(edges.flatMap(e=>e.points))
     const span=Math.abs(edges[0].points[0][0]-edges.at(-1)!.points.at(-1)![0])
@@ -147,6 +147,7 @@ export function horizontalPlan(tracks:Track[],body:P,spacing:number,angle:number
   const scissors=new Set<string>()
   function route(track:Track,a:P,b:P){
     const {from,to}=track
+    if(track.independent)return natural(track.id,a,b)
     if(scissors.has(track.id))return [a,b]
     if(mainRows.has(track.id)){
       const row=mainRows.get(track.id)!

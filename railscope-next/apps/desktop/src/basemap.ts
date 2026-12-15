@@ -1,4 +1,5 @@
 import type { LayerGroup } from './layers'
+import {themeInfo,type ThematicTheme} from './thematic-basemaps'
 
 export const basemaps = {
   river: { name:'水系留白', detail:'仅保留水域、区界与交通图层，弱化城市背景。', group:'offline' },
@@ -13,7 +14,7 @@ export const basemaps = {
   blueMarble: { name:'Blue Marble 全球影像', detail:'NASA Earthdata 全球影像，适合大区域概览，瓦片至 Z8。', group:'online' },
 } as const
 
-export type MapTheme = keyof typeof basemaps
+export type MapTheme = keyof typeof basemaps|ThematicTheme
 export type ImageryOverlay = 'clean' | 'rail' | 'hybrid'
 
 type Provider = {type:'raster'|'raster-dem';template:string;maxzoom:number;credit:string;url:string}
@@ -59,7 +60,7 @@ export function permitsGroup(theme:MapTheme,overlay:ImageryOverlay,group:LayerGr
 
 export function readBasemap(storage:Pick<Storage,'getItem'>):MapTheme {
   const current=storage.getItem('railscope-next.basemap')
-  if(current&&Object.hasOwn(basemaps,current))return current as MapTheme
+  if(current&&(Object.hasOwn(basemaps,current)||themeInfo(current)))return current as MapTheme
   if(storage.getItem('railscope-next.satellite')==='true')return 'sentinel'
   const legacy=storage.getItem('railscope-next.theme')
   return legacy&&Object.hasOwn(basemaps,legacy)?legacy as MapTheme:'light'

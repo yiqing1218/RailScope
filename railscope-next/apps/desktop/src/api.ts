@@ -174,3 +174,7 @@ export const api = {
 export function tileTemplate(snapshot: string, archive = false) {
   return `${convertFileSrc('', 'railscope-tile').replace(/\/+$/, '')}/${snapshot}/{z}/{x}/{y}${archive ? '/archive' : ''}`
 }
+
+export function thematicAsset(name:string){
+  return `${convertFileSrc('', 'railscope-tile').replace(/\/+$/, '')}/theme/${name}`
+}

@@ -1,7 +1,7 @@
 import type { DrawingSettings, LayoutLine, LayoutObject, StationLayout, YardStroke } from './api'
 import { distance, interpolate, localProjection, type DrawingPoint as P } from './rail-drawing.ts'
 import { horizontalPlan } from './yard-plan.ts'
-import type { stationSchematic } from './station-schematic'
+import { closestDistance, stationProjection, type stationSchematic } from './station-schematic'
 
 import {blendPaths,displace,nodeLayout,type Track} from './yard-nodes.ts'
 
@@ -182,8 +182,8 @@ export function arrangeTracks(source:Track[],settings:DrawingSettings,body:P,pla
     const straight=inBody&&Math.abs(a[1]-b[1])<.035*distance(a,b)&&p.every(v=>deviation(v,a,b)<9)
     const locked=!!plan?.mainRows.has(track.id)
     const link=plan&&curves&&!inBody&&track.kind==='connector'&&distance(a,b)>75
-    const style=locked?'straight':labels[index]||settings.style||(link?'rounded':plan?'angled':straight?'straight':track.kind==='main'?'rounded':'angled')
-    const candidate=locked||plan&&style==='angled'?p:
+    const style=locked?'straight':labels[index]||settings.style||(track.independent?'natural':link?'rounded':plan?'angled':straight?'straight':track.kind==='main'?'rounded':'angled')
+    const candidate=locked||track.independent&&!labels[index]&&!settings.style||plan&&style==='angled'?p:
       plan&&style==='natural'?plan.natural(track.id,a,b):
       plan&&style==='rounded'&&link?rounded(simplify(plan.natural(track.id,a,b),Math.max(4,distance(a,b)*.018))):
       plan&&style==='rounded'?rounded(p):routeStroke(p,style)
@@ -218,11 +218,43 @@ export function yardNetwork(layout:StationLayout,settings:DrawingSettings,schema
       settings.pins?.[object.to_node??'']||object.reference)protect.add(object.id)
   }
   const body:P=[schematic.x(schematic.body[0]),schematic.x(schematic.body[1])]
+  const projection=stationProjection(layout,schematic.axis)
   const source=layout.objects.flatMap(object=>object.meters!=null&&object.geometry.type==='LineString'&&
     (mixed||object.mode===layout.mode)&&(other||object.status==='operating')?
     [{id:object.id,from:object.from_node,to:object.to_node,kind:String(object.kind),meters:object.meters,
-      points:schematic.path(object.geometry.coordinates,object.from_node,object.to_node)}]:[])
+      positions:object.geometry.coordinates,points:schematic.path(object.geometry.coordinates,object.from_node,object.to_node),independent:false}]:[])
     .filter(track=>track.points.length>1)
+  if(!settings.free_alignment){
+    const byNode=new Map<string,typeof source>()
+    for(const track of source)for(const node of [track.from,track.to]){
+      if(node)byNode.set(node,[...byNode.get(node)??[],track])
+    }
+    const seen=new Set<string>()
+    const throat=Math.max(130,Math.min(440,(schematic.body[1]-schematic.body[0])*.52))
+    for(const track of source){
+      if(seen.has(track.id))continue
+      const group=[track]
+      seen.add(track.id)
+      let nearest=Infinity,across=0,along=0
+      for(const edge of group){
+        for(const node of [edge.from,edge.to])for(const neighbor of byNode.get(node??'')??[]){
+          if(!seen.has(neighbor.id)){seen.add(neighbor.id);group.push(neighbor)}
+        }
+        const raw=edge.positions.map(projection)
+        for(let i=1;i<raw.length;i++){
+          const a=raw[i-1],b=raw[i]
+          nearest=Math.min(nearest,closestDistance(a,b))
+          if(edge.kind==='main'){along+=Math.abs(a[0]-b[0]);across+=Math.abs(a[1]-b[1])}
+        }
+      }
+      // A separate main running across the site has its own bearing. It
+      // does not inherit the station throat's straightening or lane order.
+      if(nearest>throat&&across>along*.85&&across>180)for(const edge of group){
+        edge.independent=true
+        edge.points=schematic.path(edge.positions,edge.from,edge.to,true)
+      }
+    }
+  }
   const platformBands=layout.objects.flatMap(object=>{
     if(object.kind!=='platform'||object.mode&&object.mode!==layout.mode)return []
     const rings=object.geometry.type==='Polygon'?[object.geometry.coordinates[0]]:

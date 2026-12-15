@@ -1,6 +1,6 @@
 import {distance,interpolate,measureDrawing,pointAlong,type DrawingPoint as P} from './rail-drawing.ts'
 
-export type Track={id:string;from:string|null;to:string|null;points:P[];kind:string}
+export type Track={id:string;from:string|null;to:string|null;points:P[];kind:string;independent?:boolean}
 type Node={point:P;neighbors:Map<string,number>;slope:number;curvature:number}
 
 function stationGraph(tracks:Track[]){
