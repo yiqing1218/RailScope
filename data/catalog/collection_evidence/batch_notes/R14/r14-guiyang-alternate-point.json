@@ -1,0 +1,55 @@
+{
+  "hypothesis": "Select mapped alternative node for same-name station in staging; not an approved correction",
+  "scope": [
+    106.43,
+    106.68,
+    26.36,
+    26.51
+  ],
+  "selector": "Existing operating unknown only; 贵阳环线 + railway rail + usage main + passenger traffic + named operator + no service siding; unchanged directions/turns; staging only",
+  "source": "https://travel.cnr.cn/dj/20220330/t20220330_525780622.shtml",
+  "verified_existing_count": 145,
+  "legs": [
+    {
+      "origin": "花溪大学城",
+      "destination": "党武",
+      "from_anchors": 12,
+      "to_anchors": 18,
+      "valid_candidate": true,
+      "km": 2.071
+    },
+    {
+      "origin": "党武",
+      "destination": "天河潭",
+      "from_anchors": 18,
+      "to_anchors": 10,
+      "valid_candidate": true,
+      "km": 4.268
+    },
+    {
+      "origin": "天河潭",
+      "destination": "贵安",
+      "from_anchors": 10,
+      "to_anchors": 36,
+      "valid_candidate": true,
+      "km": 15.892
+    },
+    {
+      "origin": "贵安",
+      "destination": "贵阳北",
+      "from_anchors": 36,
+      "to_anchors": 36,
+      "valid_candidate": true,
+      "km": 28.974
+    },
+    {
+      "origin": "贵阳北",
+      "destination": "遵义",
+      "from_anchors": 36,
+      "to_anchors": 12,
+      "valid_candidate": true,
+      "km": 124.674
+    }
+  ],
+  "full_chain": false
+}
