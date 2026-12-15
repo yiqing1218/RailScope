@@ -23,6 +23,7 @@ import { HistoryStudio } from './history-studio'
 import { NetworkHistory, type HistoryExport, type HistoryRequest } from './network-history'
 import { YardPicker } from './yard-picker'
 import { LineDossier } from './line-dossier'
+import {mapLineCandidates,mapLineInspection} from './map-line-inspection'
 import { research as collectionResearch, externalUrl as collectionUrl, type StationEvidence } from './research-data'
 import { NationalSchedule } from './national-schedule'
 import { StationDepartures,type TimetableLine,type TimetableMode } from './station-departures'
@@ -92,6 +93,7 @@ export function App() {
   const onPreset=(value:Partial<Visibility>)=>setVisibility(old=>({...old,...value}))
   const onLayer=(key:LayerGroup,value:boolean)=>onPreset({[key]:value})
   const [details, setDetails] = useState<Inspection>()
+  const [pickedTrack,setPickedTrack]=useState<Summary>()
   const [backStation,setBackStation]=useState<Summary>()
   const [group, setGroup] = useState<Summary>()
   const [mapError, setMapError] = useState('')
@@ -176,7 +178,7 @@ export function App() {
         }
         const started = performance.now()
         requestAnimationFrame(() => recordSelection(performance.now() - started))
-        void select(String(id))
+        void select(String(id),undefined,false,true)
       }, syncView, setMapError, id=>{
         if(id.startsWith('national:')){
           setNationalRun(id.slice(9));enterTrains()
@@ -262,12 +264,8 @@ export function App() {
   useEffect(()=>{
     if(mode!=='detail')return
     const entity=details?.entity
-    const memberships=entity&&['rail','metro'].includes(entity.kind)
-      ? entity.memberships.filter(line=>line.kind==='line'&&line.class!=='train') : []
-    const physical=memberships.filter(line=>line.class==='railway')
-    const candidates=physical.length?physical:memberships
-    const id=entity?.kind==='line'?entity.id:candidates.length===1?candidates[0].id:
-      candidates.length===0?entity?.map_line_reference?.line.id:undefined
+    const candidates=entity?mapLineCandidates(entity):[]
+    const id=entity?.kind==='line'?entity.id:candidates.length===1?candidates[0].id:undefined
     const map=controller.current
     if(!active||!map||(!id&&(entity?.kind!=='metro'||candidates.length<2))){
       map?.setFocusLine();map?.setOperationFocus(undefined,null,[]);return
@@ -313,16 +311,19 @@ export function App() {
 
   function clear() {
     selection.current++
+    setPickedTrack(undefined)
     setDetails(undefined)
     setDetailError('')
     setBusy(false)
     controller.current?.clearSelection()
   }
 
-  async function select(id: string, summary?: Summary, locate=false) {
+  async function select(id: string, summary?: Summary, locate=false, fromMap=false) {
     const pack = current.current
     if (!pack) return
     const generation = ++selection.current
+    if(fromMap)setBackStation(undefined)
+    setPickedTrack(undefined)
     setDetails(undefined)
     setDetailError('')
     setBusy(true)
@@ -339,6 +340,11 @@ export function App() {
         result=await api.entity(pack.snapshot,owner.id)
         if(generation!==selection.current)return
         controller.current?.selectSummary(owner)
+      } else if(fromMap) {
+        const clicked=result
+        result=await mapLineInspection(clicked,lineId=>api.entity(pack.snapshot,lineId))
+        if(generation!==selection.current)return
+        if(result.entity.id!==clicked.entity.id)setPickedTrack(clicked.entity)
       }
       if (generation !== selection.current) return
       recordQuery(performance.now() - start)
@@ -682,6 +688,8 @@ export function App() {
                   }else setDetailError(t("该线路暂无已编排的通道或运行计划。"))
                 }:undefined}
                 locate={([x,y])=>controller.current?.fit([x,y,x,y],14)}/>}
+              {pickedTrack&&entity?.kind==='line'&&<button className="secondary compact" onClick={()=>void select(pickedTrack.id)}>
+                <TrainTrack size={14}/>{t("查看所选轨段对象")}</button>}
               <PropertyContainer isLine={entity?.kind==='line'}>
               <Properties key={details.entity.id} inspection={details} pack={active} exact={exact}
                 yard={entity?.site?()=>setYard({stationId:entity.id,name:details.workspace.value.name||entity.name}):undefined}
