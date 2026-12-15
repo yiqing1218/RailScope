@@ -149,6 +149,39 @@ def chain_paths(graph, positions, options, neighbors, profile, origin, dest):
 
 
 
+def physical_endpoint_variants(graph, cache, options, positions, profile, a, b):
+    """Use only archived operating track clips with valid directional joins."""
+    out=[]
+    for pr in dict.fromkeys((profile,'fast','mixed','classic')):
+        for reverse in (False,True):
+            for item in options(pr,b,a) if reverse else options(pr,a,b):
+                course=item[1]
+                if reverse:
+                    # This is a candidate only: each edge direction, join, and turn
+                    # is checked by the physical graph before it can be used.
+                    course=[(k,not f,t,s) for k,f,s,t in reversed(course)]
+                checked=graph.corridor([course])
+                if not checked or checked in out:
+                    continue
+                amounts=Counter()
+                for k,_,s,t in checked:
+                    amounts[graph.edges[k][3]]+=graph.edges[k][2]*abs(t-s)
+                length=sum(amounts.values())
+                if not length or length>max(8000,1.75*distance(positions[a],positions[b])+8500):
+                    continue
+                if profile=='fast' and amounts['high_speed']/length<.78:
+                    continue
+                if profile=='classic' and amounts['high_speed']/length>.10:
+                    continue
+                if sum(amounts[k] for k in ('yard','siding','freight'))/length>.08:
+                    continue
+                if any(x[0]==y[0] for x,y in zip(checked,checked[1:])) or len({x[0] for x in checked})!=len(checked):
+                    continue
+                out.append(checked)
+    return out
+
+
+
 def rebind(db, canonical, day, evidence, budget, priority_budget=0, priority_mode='graph'):
     graph = RailGraph(canonical)
     schedule = object.__new__(Schedule)
@@ -216,7 +249,16 @@ def rebind(db, canonical, day, evidence, budget, priority_budget=0, priority_mod
         ranked=sorted(all_gaps,key=lambda t:(-direct[t],-all_gaps[t],t))
         for idx,(p,a,b) in enumerate(ranked[:priority_budget],1):
             paths=[]
-            if priority_mode=='chain':
+            if priority_mode=='endpoint':
+                candidates=physical_endpoint_variants(graph,cache,options,positions,p,a,b)
+                if {a,b} in ({'LAJ','DNJ'},{'VNP','JGK'},{'NXU','ZAU'}):
+                    count['focused_directional_pairs']+=1
+                    counts=tuple(len(graph.anchors(*positions[x],p)) for x in (a,b))
+                    detail.append({'status':'endpoint_probe','profile':p,'from_id':a,'to_id':b,
+                                   'anchor_counts':counts,'archived_directional_candidates':len(candidates)})
+                    print(f'probe {a} → {b}, {p}, {counts}, archive candidates {len(candidates)}',flush=True)
+                candidates=candidates[:8]
+            elif priority_mode=='chain':
                 candidates=chain_paths(graph,positions,options,neighbors,p,a,b)
             else:
                 candidates=[graph.search(positions[a],positions[b],p,extra_budget=True,single=False,nodes=nodes)
@@ -260,7 +302,7 @@ def rebind(db, canonical, day, evidence, budget, priority_budget=0, priority_mod
         if not result and priority:
             choices=[v+priority.get((p,a,b),[]) for v,(a,b) in zip(choices,pairs)]
             result=solve(graph,choices)
-            strategy='existing_directed_leg_chain' if priority_mode=='chain' else 'prioritized_gap_search'
+            strategy={'chain':'existing_directed_leg_chain','endpoint':'validated_endpoint_variants','graph':'prioritized_gap_search'}[priority_mode]
         if not result and ev and budget:
             # Strictly scoped to the corroborated pair; never substitute an unverified
             # interval, alter station identities, or relax physical constraints.
@@ -329,7 +371,7 @@ def main():
     p.add_argument('--day',required=True)
     p.add_argument('--search-budget',type=int,default=30)
     p.add_argument('--priority-budget',type=int,default=0)
-    p.add_argument('--priority-mode',choices=('graph','chain'),default='graph')
+    p.add_argument('--priority-mode',choices=('graph','chain','endpoint'),default='graph')
     args=p.parse_args()
     tmp=args.output.with_suffix('.building.sqlite')
     if args.output.resolve()==args.dataset.resolve() or args.output.exists() or tmp.exists():

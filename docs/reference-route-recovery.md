@@ -18,3 +18,5 @@ python railscope-next/pipelines/verify_reference_recovery.py $pack $baseline $ca
 排序按仅缺一组可能受益的车次优先，再按总受影响车次。统计是搜索优先级，不是可播放结果。只有验收脚本核对了整趟停站、转向和播放区间，才计为新增。后续一轮若沿用已有恢复表，验收只检查本轮新增，同时核对既有绑定不变。
 
 第三轮可选 --priority-mode chain --priority-budget 260 --search-budget 0：只在已编轨道区段上搜索中间锚点，不将经过站加入停站，不改变既有车次。默认仍用 graph。
+
+第四轮可选 --priority-mode endpoint --priority-budget 420 --search-budget 0；只能复用物理图确认允许的有向边，检查全程转向和车类轨道适配。反向区段仅提供候选，不能直接逆用。

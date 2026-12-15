@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 import unittest
 from research_graph import RailGraph
-from recover_reference_routes import solve, pick_evidence, clock, chain_paths
+from recover_reference_routes import solve, pick_evidence, clock, chain_paths, physical_endpoint_variants
 
 
 class RecoveryTest(unittest.TestCase):
@@ -51,6 +51,26 @@ class ChainTest(unittest.TestCase):
                          [[('a',True,0.,1.),('b',True,0.,1.)]])
         values['B','C']=[fixture.leg('b',start=.2)]
         self.assertEqual(chain_paths(g,points,opt,neighbors,'fast','A','C'),[])
+
+
+class EndpointTest(unittest.TestCase):
+    def test_reverse_rejects_one_way_and_validates_both_directions(self):
+        fixture=RecoveryTest()
+        graph=fixture.graph()
+        points={'A':(110,38),'B':(110.0001,38)}
+        reverse=fixture.leg('a',f=True)
+        options=lambda p,a,b:[reverse] if (p,a,b)==('mixed','B','A') else []
+        self.assertEqual(physical_endpoint_variants(graph,{},options,points,'mixed','A','B'),[])
+        graph.edges['a']=(1,2,10,'conventional',True,True)
+        self.assertEqual(physical_endpoint_variants(graph,{},options,points,'mixed','A','B'),
+                         [[('a',False,1.,0.)]])
+
+    def test_fast_rejects_conventional_archive_as_substitute(self):
+        fixture=RecoveryTest()
+        graph=fixture.graph()
+        points={'A':(110,38),'B':(110.0001,38)}
+        options=lambda p,a,b:[fixture.leg('a')] if (p,a,b)==('mixed','A','B') else []
+        self.assertEqual(physical_endpoint_variants(graph,{},options,points,'fast','A','B'),[])
 
 
 if __name__=='__main__':
