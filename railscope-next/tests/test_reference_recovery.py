@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 import unittest
 from research_graph import RailGraph
-from recover_reference_routes import solve, pick_evidence, clock
+from recover_reference_routes import solve, pick_evidence, clock, chain_paths
 
 
 class RecoveryTest(unittest.TestCase):
@@ -36,6 +36,21 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(pick_evidence([a,('another','乙',51,53)],[e]),{})
         self.assertEqual(pick_evidence([a,b,a,b],[e]),{})
         self.assertEqual(clock('00:00:01','1'),86401)
+
+
+class ChainTest(unittest.TestCase):
+    def test_pass_through_two_identical_physical_anchors(self):
+        fixture=RecoveryTest()
+        g=fixture.graph()
+        neighbors={('fast','A'):{'B','X'},('fast','B'):{'C'},('fast','X'):{'C'}}
+        points={k:(110+v*0.0001,38) for k,v in {'A':0,'B':1,'C':2,'X':1}.items()}
+        values={('A','B'):[fixture.leg('a')],('B','C'):[fixture.leg('b')],
+                ('A','X'):[fixture.leg('x')],('X','C'):[fixture.leg('c')]}
+        opt=lambda p,a,b:values.get((a,b),[])
+        self.assertEqual(chain_paths(g,points,opt,neighbors,'fast','A','C'),
+                         [[('a',True,0.,1.),('b',True,0.,1.)]])
+        values['B','C']=[fixture.leg('b',start=.2)]
+        self.assertEqual(chain_paths(g,points,opt,neighbors,'fast','A','C'),[])
 
 
 if __name__=='__main__':

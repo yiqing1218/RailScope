@@ -16,7 +16,7 @@ from math import isfinite
 from pathlib import Path
 
 from compile_research import Schedule, coverage, digest, read_only, text_json
-from research_graph import RailGraph
+from research_graph import RailGraph, distance
 
 EPS = 1e-7
 
@@ -97,7 +97,59 @@ def solve(graph, options):
     return (legs, course) if course else None
 
 
-def rebind(db, canonical, day, evidence, budget, priority_budget=0):
+def chain_paths(graph, positions, options, neighbors, profile, origin, dest):
+    """Bridge a direct archive gap with already compiled directed track clips.
+    Intermediate station anchors are geometric and never inserted as train stops.
+    """
+    from heapq import heappop, heappush
+    from itertools import count
+    start, end = positions[origin], positions[dest]
+    if None in (*start,*end):
+        return []
+    straight=distance(start,end)
+    limit=1.7*straight+5000
+    serial=count()
+    queue=[(straight,0.0,next(serial),origin,None,(),frozenset({origin}))]
+    best={}
+    answers=[]
+    for _ in range(1100):
+        if not queue or len(answers)>=5:
+            break
+        _,total,_,here,tail,parts,visited=heappop(queue)
+        if here==dest:
+            path=graph.corridor(parts)
+            if path and path not in answers:
+                answers.append(path)
+            continue
+        if len(parts)>=6:
+            continue
+        for nxt in sorted(neighbors.get((profile,here),())):
+            if nxt in visited or (not parts and nxt==dest):
+                continue
+            pos=positions[nxt]
+            if None in pos:
+                continue
+            remain=distance(pos,end)
+            if distance(start,pos)+remain>limit:
+                continue
+            for option in options(profile,here,nxt):
+                path=option[1]
+                if tail is not None and not joinable(graph,tail,path[0]):
+                    continue
+                d=sum(graph.edges[e][2]*abs(y-x) for e,_,x,y in path)
+                nd=total+d
+                if nd+remain>limit:
+                    continue
+                state=(nxt,path[-1],len(parts)+1,tuple(sorted(visited)) if len(parts)<2 else ())
+                if nd>=best.get(state,float('inf')):
+                    continue
+                best[state]=nd
+                heappush(queue,(nd+remain,nd,next(serial),nxt,path[-1],parts+(path,),visited|{nxt}))
+    return answers
+
+
+
+def rebind(db, canonical, day, evidence, budget, priority_budget=0, priority_mode='graph'):
     graph = RailGraph(canonical)
     schedule = object.__new__(Schedule)
     schedule.out = db
@@ -142,6 +194,9 @@ def rebind(db, canonical, day, evidence, budget, priority_budget=0):
     db.execute("""CREATE TABLE IF NOT EXISTS reference_route_recovery(
         run TEXT PRIMARY KEY REFERENCES run(id), as_of TEXT NOT NULL, strategy TEXT NOT NULL,
         evidence TEXT NOT NULL)""")
+    neighbors = defaultdict(set)
+    for pr,a,b in cache:
+        neighbors[pr,a].add(b)
     priority = {}
     if priority_budget:
         direct, all_gaps = Counter(), Counter()
@@ -161,8 +216,12 @@ def rebind(db, canonical, day, evidence, budget, priority_budget=0):
         ranked=sorted(all_gaps,key=lambda t:(-direct[t],-all_gaps[t],t))
         for idx,(p,a,b) in enumerate(ranked[:priority_budget],1):
             paths=[]
-            for node_mode in (False,True):
-                path=graph.search(positions[a],positions[b],p,extra_budget=True,single=False,nodes=node_mode)
+            if priority_mode=='chain':
+                candidates=chain_paths(graph,positions,options,neighbors,p,a,b)
+            else:
+                candidates=[graph.search(positions[a],positions[b],p,extra_budget=True,single=False,nodes=nodes)
+                            for nodes in (False,True)]
+            for path in candidates:
                 if path and (result:=validate(None,p,path)) and graph.geometry(result[1]) and result not in paths:
                     paths.append(result)
             priority[p,a,b]=paths
@@ -201,7 +260,7 @@ def rebind(db, canonical, day, evidence, budget, priority_budget=0):
         if not result and priority:
             choices=[v+priority.get((p,a,b),[]) for v,(a,b) in zip(choices,pairs)]
             result=solve(graph,choices)
-            strategy='prioritized_gap_search'
+            strategy='existing_directed_leg_chain' if priority_mode=='chain' else 'prioritized_gap_search'
         if not result and ev and budget:
             # Strictly scoped to the corroborated pair; never substitute an unverified
             # interval, alter station identities, or relax physical constraints.
@@ -270,6 +329,7 @@ def main():
     p.add_argument('--day',required=True)
     p.add_argument('--search-budget',type=int,default=30)
     p.add_argument('--priority-budget',type=int,default=0)
+    p.add_argument('--priority-mode',choices=('graph','chain'),default='graph')
     args=p.parse_args()
     tmp=args.output.with_suffix('.building.sqlite')
     if args.output.resolve()==args.dataset.resolve() or args.output.exists() or tmp.exists():
@@ -287,7 +347,7 @@ def main():
         db.execute('PRAGMA foreign_keys=ON')
         before=db.execute("SELECT count(*),count(corridor) FROM run WHERE day=? AND record='dated_plan'",(args.day,)).fetchone()
         with db:
-            result,detail=rebind(db,can,args.day,ev,max(0,args.search_budget),max(0,args.priority_budget))
+            result,detail=rebind(db,can,args.day,ev,max(0,args.search_budget),max(0,args.priority_budget),args.priority_mode)
             after=db.execute("SELECT count(*),count(corridor) FROM run WHERE day=? AND record='dated_plan'",(args.day,)).fetchone()
             assert before[0]==after[0] and before[1]+result.get('added',0)==after[1]
             report=json.loads(db.execute("SELECT value FROM meta WHERE key='report'").fetchone()[0])
