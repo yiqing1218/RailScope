@@ -855,6 +855,28 @@ summary { cursor: pointer; color: #3b575c; }
 .dossier-overview dt,.dossier-timeline small {color:var(--atlas-muted)}
 .dossier-overview dd {margin:0;text-align:right;overflow-wrap:anywhere}
 .dossier-actions {display:flex;flex-wrap:wrap;gap:7px;padding:10px 13px}
+.dossier-direction {margin:0 12px 8px;width:calc(100% - 24px)}
+.dossier-tabs button {white-space:normal;text-wrap:balance}
+.station-dossier .object-head {background:var(--atlas-subtle);border-top:3px solid var(--atlas-accent)}
+.station-dossier .object-head h3 {font-size:23px}
+.station-dossier .property-tabs {display:flex;flex-wrap:wrap;gap:4px;padding:6px 10px}
+.station-dossier .property-tabs button {flex:1 0 max-content}
+.station-facts {display:grid;grid-template-columns:1fr 1fr minmax(0,1.45fr);gap:6px;padding:0 0 10px}
+.station-facts div {display:grid;gap:4px;padding:8px 6px;border:1px solid var(--atlas-stroke);border-radius:6px;background:var(--atlas-subtle)}
+.station-facts span,.station-departures small,.train-coverage small {color:var(--atlas-muted);font-size:11px}
+.station-facts b {font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.station-line-badges {display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.station-departures,.train-coverage {padding:8px 12px}
+.station-departures label {display:flex;align-items:center;gap:7px;margin-bottom:5px}
+.station-departures label select {margin-left:auto;max-width:60%}
+.station-departures table {width:100%;border-collapse:collapse;margin-top:8px;font-size:12px;font-variant-numeric:tabular-nums}
+.station-departures td,.station-departures th {padding:5px 4px;text-align:left;border-bottom:1px solid var(--atlas-stroke)}
+.station-departures td small {display:block}
+.station-departures footer {display:flex;justify-content:space-between;padding-top:8px}
+.train-coverage summary {color:var(--atlas-accent);font-size:11px;cursor:pointer}
+.train-coverage progress {width:100%;accent-color:var(--atlas-accent);height:7px}
+.train-coverage ul {list-style:none;padding:0;margin:4px 0 6px}
+.train-coverage li {display:flex;justify-content:space-between;gap:12px;padding:2px 0;font-size:11px}
 @media(max-width:1280px){.map-panel:has(.national-schedule) .network-history {width:min(300px,46%);max-width:none;z-index:4}}
 @media(max-width:940px){.national-schedule {width:min(342px,calc(100% - 20px));right:8px}.map-panel:has(.national-schedule) .network-history {width:min(290px,58%)}}
 

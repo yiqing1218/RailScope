@@ -23,6 +23,7 @@ import { NetworkHistory, type HistoryExport, type HistoryRequest } from './netwo
 import { YardPicker } from './yard-picker'
 import { LineDossier } from './line-dossier'
 import { NationalSchedule } from './national-schedule'
+import { StationDepartures } from './station-departures'
 
 const visibilityKey = 'railscope-next.layers'
 type Mode = WorkbenchMode
@@ -596,18 +597,11 @@ export function App() {
           title="线路档案" preview={showLineHistory}
           locate={([x,y])=>controller.current?.fit([x,y,x,y],14)} close={()=>setArchiveLine('')}/>}
         <div hidden={mode==='data'||mode==='operations'||(historyHome&&!!archiveLine)}>
-          <div className="panel-title"><FileText size={16} /><h2>{entity?.kind==='line'?t("线路详情"):t("对象属性")}</h2>{details && <button className="icon" aria-label={t("清除选中")} onClick={clear}><X size={17} /></button>}</div>
-          {entity&&(entity.site||entity.kind==='line'||entity.map_line_reference)&&<div className="inspector-links">
+          <div className="panel-title"><FileText size={16} /><h2>{entity?.kind==='line'?t("线路详情"):entity?.kind==='station'?t("车站详情"):t("对象属性")}</h2>{details && <button className="icon" aria-label={t("清除选中")} onClick={clear}><X size={17} /></button>}</div>
+          {entity&&entity.kind!=='station'&&entity.kind!=='line'&&(entity.site||entity.map_line_reference)&&<div className="inspector-links">
             {entity.site&&<button className="secondary compact" onClick={()=>setYard({stationId:entity.id,name:details?.workspace.value.name||entity.name})}>
               <TrainTrack size={14}/>{t("站场平面图")}</button>}
-            {entity.kind==='line'&&<button className="secondary compact" onClick={()=>{
-              if(operations.current?.openLine([entity.id,...(details?.map_service_group??[]).map(line=>line.id)])){
-                setMode('operations')
-                setLayouts(old=>({...old,operations:{...old.operations,hideLeft:false}}))
-              }else setDetailError(t("该线路暂无已编排的通道或运行计划。"))
-            }}>{t("打开运行图")}</button>}
-            {entity.kind==='line'&&<button className="secondary compact" onClick={()=>showLineHistory()}><Clapperboard size={14}/>{t("建设历史")}</button>}
-            {entity.kind!=='line'&&entity.map_line_reference&&<button className="secondary compact" onClick={()=>{
+            {entity.map_line_reference&&<button className="secondary compact" onClick={()=>{
               const line=entity.map_line_reference!.line
               void select(line.id,line)
             }}><RouteIcon size={14}/>{entity.map_line_reference.line.name}</button>}
@@ -619,14 +613,23 @@ export function App() {
                 title={details.workspace.value.name||entity.name} tint={details.workspace.value.color}
                 classification={className(entity.class)} inspection={details} preview={showLineHistory}
                 locateLine={()=>controller.current?.fit(entity.bounds)}
+                openStation={station=>{void select(station.id,station)}}
+                openSchedule={metroLine?()=>{
+                  if(operations.current?.openLine([entity.id,...(details.map_service_group??[]).map(line=>line.id)])){
+                    setMode('operations')
+                    setLayouts(old=>({...old,operations:{...old.operations,hideLeft:false}}))
+                  }else setDetailError(t("该线路暂无已编排的通道或运行计划。"))
+                }:undefined}
                 locate={([x,y])=>controller.current?.fit([x,y,x,y],14)}/>}
-              <details className="atlas-raw-details" open={entity?.kind!=='line'}><summary>对象参数与编辑</summary>
+              <PropertyContainer isLine={entity?.kind==='line'}>
               <Properties key={details.entity.id} inspection={details} pack={active} exact={exact}
+                yard={entity?.site?()=>setYard({stationId:entity.id,name:details.workspace.value.name||entity.name}):undefined}
+                openRun={id=>{setNationalRun(id);enterTrains()}}
                 showMembers={line=>{setGroup(line);setMode('detail')}} update={(state, target) => applyWorkspace(state, target, active)}
                 openLine={item=>{if(details.entity.kind==='station')setBackStation(details.entity);else if(item.kind==='station')setBackStation(undefined);void select(item.id,item)}}
                 openEdge={id=>{void api.entity(active.snapshot,id).then(result=>select(id,result.entity)).catch(error=>setDetailError(String(error)))}}
                 useForCorridor={()=>showOperations(details.entity)} useForAnalysis={()=>{setAnalysisTab('route');setMode('analysis')}}
-                zoomOverride={point => controller.current?.fit([point[0], point[1], point[0], point[1]])} /></details></>
+                zoomOverride={point => controller.current?.fit([point[0], point[1], point[0], point[1]])} /></PropertyContainer></>
             : <div className="blank"><MapPin size={24} /><strong>{t("选择地图对象")}</strong><p>{t("点击地图或打开搜索结果即可查看资料。")}</p></div>}
         </div>
         {mode==='detail'&&active&&details?.entity.kind==='line'&&<BusinessLines key={active.snapshot} snapshot={active.snapshot} selection={details?.entity}
@@ -716,7 +719,11 @@ function MapLegend({views}:{views:TrackViews}) {
   </ul>
 }
 
-function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, update, zoomOverride, useForCorridor, useForAnalysis }: {
+function PropertyContainer({isLine,children}:{isLine:boolean;children:React.ReactNode}){
+  return isLine?<details className="atlas-raw-details"><summary>对象参数与编辑</summary>{children}</details>:children
+}
+
+function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, update, zoomOverride, useForCorridor, useForAnalysis,yard,openRun }: {
   inspection: Inspection; pack: Pack; exact: () => void; showMembers: (line: Summary) => void
   openLine:(line:Summary)=>void
   openEdge:(id:string)=>void
@@ -724,17 +731,22 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
   zoomOverride: (point: [number, number]) => void
   useForCorridor: () => void
   useForAnalysis: () => void
+  yard?:()=>void
+  openRun:(id:string)=>void
 }) {
   const { entity, workspace } = inspection
   const meaning=entity.semantics
   const profile=workspace.value.profile
   const speed=profile?.speed_kmh??meaning.speed_kmh
   const gauge=profile?.gauge_mm??meaning.gauge_mm
-  const [tab, setTab] = useState<'overview' | 'lines' | 'attributes' | 'workspace'>(() => {
+  const station = entity.kind === 'station'
+  const nationalStation=station&&entity.class==='rail_station'
+  const [tab, setTab] = useState<'overview' | 'lines' | 'attributes' | 'workspace' | 'facility' | 'departures'>(() => {
+    if(station)return 'overview'
     const saved=localStorage.getItem('railscope-next.inspector-tab')
     return saved==='lines'||saved==='attributes'||saved==='workspace'?saved:'overview'
   })
-  useEffect(()=>{localStorage.setItem('railscope-next.inspector-tab',tab)},[tab])
+  useEffect(()=>{if(!station)localStorage.setItem('railscope-next.inspector-tab',tab)},[tab,station])
   const [draft, setDraft] = useState<Override>(workspace.value)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -753,7 +765,6 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
   }, [workspace])
   const pointEntity = entity.has_geometry && !entity.has_edge
     && entity.bounds[0] === entity.bounds[2] && entity.bounds[1] === entity.bounds[3]
-  const station = entity.kind === 'station'
   const line = entity.kind === 'line'
   const missing = t("待补充")
   const edited = draft.designation !== workspace.value.designation || draft.operator !== workspace.value.operator
@@ -794,7 +805,7 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
     }
   }
 
-  return <div className="properties">
+  return <div className={station?'properties station-dossier':'properties'}>
     <div className="object-head">
       <span className="object-type">{t(entity.site?siteRoleNames[entity.site.role]:kindNames[entity.kind])}</span>
       <h3>{workspace.value.name || entity.name}</h3>
@@ -803,17 +814,29 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
     <div className="tabs property-tabs" role="group" aria-label={t("对象选项卡")}>
       {([
         ['overview', "概览", "查看常用属性和地图位置。"],
-        ['lines', "关联", "查看所属线路、线路成员或车站关联。"],
+        ['lines', station?'线路与接驳':"关联", "查看所属线路、线路成员或车站关联。"],
+        ...(station?[['facility','站场设施','查看站场图及已收录设施。'] as const]:[]),
+        ...(nationalStation?[['departures','列车到发','查看国铁计划到发。'] as const]:[]),
         ['attributes', "来源", "核对快照、原始 OSM 对象和核验状态。"],
         ['workspace', "编辑", "在工作区保存名称、分类、属性和显示设置。"],
       ] as const).map(([id,label,description])=><button key={id} className={tab===id?'active':''}
         aria-pressed={tab===id} title={t(description)} onClick={()=>setTab(id)}>{t(label)}</button>)}
     </div>
-    <p className="property-tab-help">{t({
+    {!station&&<p className="property-tab-help">{t({
       overview:"查看常用属性和地图位置。",lines:"查看所属线路、线路成员或车站关联。",
       attributes:"核对快照、原始 OSM 对象和核验状态。",workspace:"在工作区保存名称、分类、属性和显示设置。",
-    }[tab])}</p>
+      facility:'查看站场图及已收录设施。',departures:'查看国铁计划到发。',
+    }[tab])}</p>}
     {tab==='overview' ? <div className="property-content site-overview">
+      {station&&<>
+        <div className="station-facts">
+          <div><span>已关联线路</span><b>{new Set(entity.station_links.map(item=>item.line.id)).size}</b></div>
+          <div><span>已关联轮廓</span><b>{entity.site?.areas.length??0}</b></div>
+          <div><span>启用日期</span><b>{profile?.opened_on||entity.tags.start_date||'待补'}</b></div>
+        </div>
+        {!!entity.station_links.length&&<div className="station-line-badges">{[...new Map(entity.station_links.map(item=>[item.line.id,item.line])).values()].slice(0,6)
+          .map(item=><button className="secondary compact" key={item.id} onClick={()=>openLine(item)}>{item.name}</button>)}</div>}
+      </>}
       {entity.semantics.rail_system&&entity.semantics.rail_system!=='not_rail'&&<p className="muted">{t(
         ({national:'国家铁路',urban:'城市轨道交通',local:'地方铁路及专用设施',unclassified:'归属待核验'} as Record<string,string>)[entity.semantics.rail_system]??'归属待核验')}</p>}
       <dl>
@@ -833,18 +856,27 @@ function Properties({ inspection, pack, exact, showMembers, openLine, openEdge, 
         {workspace.value.note&&<><dt>{t("备注")}</dt><dd>{workspace.value.note}</dd></>}
       </dl>
       <ProfileDetails value={workspace.value} openEdge={openEdge}/>
-      {entity.site&&<div className="site-coverage">
+      {!station&&entity.site&&<div className="site-coverage">
         <h4>{t("地图范围")}</h4>
         {entity.site.areas.length?<ul>{entity.site.areas.map(area=><li key={area.object.id}><strong>{t(siteAreaNames[area.kind])}</strong>
           <span>{area.object.name} · {t(area.evidence)}</span></li>)}</ul>:<p className="muted">{t("当前快照未关联面状轮廓。")}</p>}
       </div>}
       <div className="ops-actions">
+        {station&&yard&&<button className="secondary compact" onClick={()=>setTab('facility')}><TrainTrack size={15}/>站场设施</button>}
         {entity.has_geometry&&<button className="secondary compact" onClick={exact}><Crosshair size={15}/>{t("查看精确几何")}</button>}
         {workspace.value.point&&<button className="secondary compact" onClick={()=>zoomOverride(workspace.value.point!)}>{t("定位工作区坐标")}</button>}
         {(station&&!Object.hasOwn(nonRailStationNames,meaning.render_class)||entity.has_edge&&entity.kind!=='road')&&
           <button className="secondary compact" onClick={useForCorridor}>{t("作为通道起点")}</button>}
         {entity.has_edge&&<button className="secondary compact" onClick={useForAnalysis}>{t("用于路径分析")}</button>}
       </div>
+    </div> : tab==='departures' ? <StationDepartures id={entity.id} openRun={openRun}/> :
+    tab==='facility' ? <div className="property-content site-coverage">
+      {yard&&<button className="primary compact" onClick={yard}><TrainTrack size={15}/>打开站场平面图</button>}
+      <h4>已收录设施</h4>
+      {!!entity.site?.areas.length?<ul>{entity.site.areas.map(area=><li key={area.object.id}>
+        <strong>{t(siteAreaNames[area.kind])}</strong><span>{area.object.name} · {t(area.evidence)}</span>
+        <button className="station-link" onClick={()=>openEdge(area.object.id)}>查看对象</button>
+      </li>)}</ul>:<p className="muted">当前快照没有关联的设施轮廓。站场图可查看附近已收录的轨道与站台。</p>}
     </div> : tab==='lines' ? <div className="property-content">
       {entity.map_line_reference&&<button className="station-link" onClick={()=>openLine(entity.map_line_reference!.line)}>
         <strong>{entity.map_line_reference.line.name}</strong>

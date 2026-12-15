@@ -127,6 +127,7 @@ export const api = {
   packJob:(job:string,cancel=false)=>invoke<[number,number]|null>('data_pack_job',{job,cancel}),
   page: (snapshot: string, filter: Filter) => invoke<Page>('catalog_page', { snapshot, filter }),
   entity: (snapshot: string, id: string) => invoke<Inspection>('get_entity', { snapshot, id }),
+  lineStations: (snapshot:string,id:string)=>invoke<Summary[]>('get_line_stations',{snapshot,id}),
   geometry: (snapshot: string, id: string) => invoke<Geometry | null>('get_geometry', { snapshot, id }),
   lineHistory: (snapshot:string,id:string)=>invoke<LineHistory|null>('get_line_history',{snapshot,id}),
   metroHistories: (snapshot:string)=>invoke<HistoryEntry[]>('list_metro_histories',{snapshot}),

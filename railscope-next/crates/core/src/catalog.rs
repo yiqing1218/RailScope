@@ -86,6 +86,106 @@ pub fn by_id(db: &Connection, id: &str) -> Result<Option<Summary>> {
     Ok(db.query_row(&sql, [id], summary).optional()?)
 }
 
+/// Read one relation's published member order. Opposite directions and branch
+/// relations retain their own lists, so their stations are never interleaved.
+pub fn ordered_line_stations(db: &Connection, id: &str) -> Result<Vec<Summary>> {
+    let sql = format!(
+        "SELECT {SUMMARY} FROM {ENTITY} JOIN line_member m ON e.id=m.member_id
+         WHERE m.line_id=? AND e.kind='station' AND e.name<>''
+         ORDER BY m.sequence,m.position"
+    );
+    let mut stmt = db.prepare(&sql)?;
+    let mut result = Vec::<Summary>::new();
+    for item in stmt.query_map([id], summary)? {
+        let item = item?;
+        // A route may reference both the station and its adjacent stop point.
+        if result.last().is_some_and(|previous| {
+            previous.name == item.name
+                && (previous.bounds[0] - item.bounds[0]).abs() < 0.006
+                && (previous.bounds[1] - item.bounds[1]).abs() < 0.006
+        }) {
+            continue;
+        }
+        result.push(item);
+    }
+    if result.len() > 1 {
+        return Ok(result);
+    }
+    let has_source_stops: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='source_relation_member')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_source_stops {
+        return Ok(result);
+    }
+    let mut positions = db.prepare(
+        "SELECT n.longitude,n.latitude,COALESCE(json_extract(n.tags,'$.name:zh'),json_extract(n.tags,'$.name'),'')
+         FROM entity l JOIN source_relation_member m ON m.relation_ref=l.source_ref
+         JOIN source_node n ON n.osm_id=CAST(substr(m.member_ref,10) AS INTEGER)
+         WHERE l.id=? AND l.class IN ('subway','light_rail','tram','monorail')
+           AND m.member_ref GLOB 'osm:node:*' AND m.role IN ('stop','stop_entry_only','stop_exit_only')
+         ORDER BY m.ordinal",
+    )?;
+    let points = positions
+        .query_map([id], |row| {
+            Ok((
+                row.get::<_, f64>(0)?,
+                row.get::<_, f64>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    if points.is_empty() {
+        return Ok(result);
+    }
+    let sql = format!(
+        "SELECT {SUMMARY} FROM spatial r JOIN geometry g ON g.rowid=r.rowid
+         JOIN entity e ON e.id=g.entity_id
+         WHERE r.min_x<=?1+?3 AND r.max_x>=?1-?3 AND r.min_y<=?2+.0013 AND r.max_y>=?2-.0013
+           AND e.kind='station' AND e.class='metro_station' AND e.name<>''
+         ORDER BY e.name,e.id LIMIT 32"
+    );
+    let mut search = db.prepare(&sql)?;
+    let mut matched = Vec::<Summary>::new();
+    for (x, y, name) in points {
+        let scale = y.to_radians().cos().abs().max(0.15);
+        let mut candidates = search
+            .query_map(params![x, y, 0.0013 / scale], summary)?
+            .collect::<rusqlite::Result<Vec<_>>>()?
+            .into_iter()
+            .map(|item| {
+                let [west, south, east, north] = item.bounds;
+                let distance = ((x - x.clamp(west, east)) * scale).hypot(y - y.clamp(south, north))
+                    * 111_195.0;
+                let direct = !name.is_empty()
+                    && item.name.trim_end_matches('站') == name.trim_end_matches('站');
+                (item, distance, direct)
+            })
+            .filter(|(_, distance, _)| *distance <= 140.0)
+            .collect::<Vec<_>>();
+        candidates.sort_by(|a, b| b.2.cmp(&a.2).then(a.1.total_cmp(&b.1)));
+        if let Some((item, distance, direct)) = candidates.first() {
+            if !direct
+                && candidates
+                    .iter()
+                    .skip(1)
+                    .any(|(other, gap, _)| other.name != item.name && *gap < distance + 32.0)
+            {
+                continue;
+            }
+            if !matched.last().is_some_and(|last| last.name == item.name) {
+                matched.push(item.clone());
+            }
+        }
+    }
+    Ok(if matched.len() > result.len() {
+        matched
+    } else {
+        result
+    })
+}
+
 pub fn list(pack: &Pack, filter: Filter) -> Result<Page> {
     ensure!(filter.query.chars().count() <= 128, "查询长度超过限制");
     ensure!(
@@ -132,9 +232,15 @@ pub fn list(pack: &Pack, filter: Filter) -> Result<Page> {
     if filter.bbox.is_some() {
         sql.push_str("JOIN spatial s ON s.rowid = g.rowid ");
     }
-    sql.push_str(
-        "WHERE (:cursor IS NULL OR (e.name,e.id) > (SELECT name,id FROM entity WHERE id=:cursor)) ",
-    );
+    let group_search = search && filter.kind.is_none() && filter.parent.is_none();
+    // Prefer whole lines and stations over identically named track fragments
+    // in unfiltered searches. Use the same keys for ordering and pagination.
+    if group_search {
+        sql.push_str("WHERE (:cursor IS NULL OR (CASE e.kind WHEN 'line' THEN 0 WHEN 'station' THEN 1 ELSE 2 END,e.name,e.id) >
+            (SELECT CASE kind WHEN 'line' THEN 0 WHEN 'station' THEN 1 ELSE 2 END,name,id FROM entity WHERE id=:cursor)) ");
+    } else {
+        sql.push_str("WHERE (:cursor IS NULL OR (e.name,e.id) > (SELECT name,id FROM entity WHERE id=:cursor)) ");
+    }
     if filter.kind.is_some() {
         sql.push_str("AND e.kind = :kind ");
     }
@@ -152,7 +258,11 @@ pub fn list(pack: &Pack, filter: Filter) -> Result<Page> {
     if filter.parent.is_some() {
         sql.push_str("AND e.id IN (SELECT member_id FROM line_member WHERE line_id=:parent) ");
     }
-    sql.push_str("ORDER BY e.name,e.id LIMIT :limit");
+    sql.push_str("ORDER BY ");
+    if group_search {
+        sql.push_str("CASE e.kind WHEN 'line' THEN 0 WHEN 'station' THEN 1 ELSE 2 END,");
+    }
+    sql.push_str("e.name,e.id LIMIT :limit");
     let mut statement = connection.prepare(&sql)?;
     statement.raw_bind_parameter(
         statement.parameter_index(":cursor")?.unwrap(),

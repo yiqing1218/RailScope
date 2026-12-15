@@ -39,7 +39,7 @@ def samples(db):
     return chosen
 
 
-def audit(db, canonical, sample=False, existing_legs_only=False):
+def audit(db, canonical, sample=False, existing_legs_only=False, cache_only=False):
     snapshot = db.execute("SELECT value FROM meta WHERE key='snapshot'").fetchone()[0]
     manifest = json.loads(Path(canonical.execute('PRAGMA database_list').fetchone()[2])
                           .with_name('manifest.json').read_text(encoding='utf-8-sig'))
@@ -72,10 +72,12 @@ def audit(db, canonical, sample=False, existing_legs_only=False):
             stops = db.execute('SELECT station,arrival,departure FROM stop WHERE run=? ORDER BY seq',
                                (key,)).fetchall()
             profile = 'fast' if code.startswith('G') else 'mixed' if code.startswith(('D','C','S')) else 'classic'
-            schedule.search_missing = not existing_legs_only or key in chosen
+            schedule.search_missing = not cache_only and (not existing_legs_only or key in chosen)
             course, parts, failure = schedule.path([row[0] for row in stops], profile)
             if prior and not course:
                 failure = 'unresolved_track_turn'
+            elif cache_only and not course and reason:
+                failure = reason
             db.execute('UPDATE run SET corridor=?,reason=? WHERE id=?', (course, failure, key))
             db.execute('DELETE FROM motion WHERE run=?', (key,))
             if course:
@@ -100,6 +102,8 @@ def main():
     parser.add_argument('--sample', action='store_true')
     parser.add_argument('--existing-legs-only', action='store_true',
                         help='Search for alternatives in the sample, then reuse valid compiled legs for the complete archive audit')
+    parser.add_argument('--cache-only', action='store_true',
+                        help='Reuse compiled legs and validate complete paths without a new graph search')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     if args.sample:
@@ -119,7 +123,8 @@ def main():
             db.execute('PRAGMA foreign_keys=ON')
             with db:
                 report = json.loads(db.execute("SELECT value FROM meta WHERE key='report'").fetchone()[0])
-                report['route_audit'] = audit(db, canonical, existing_legs_only=args.existing_legs_only)
+                report['route_audit'] = audit(db, canonical, existing_legs_only=args.existing_legs_only,
+                                              cache_only=args.cache_only)
                 coverage(db, report)
                 db.execute("UPDATE meta SET value=? WHERE key='report'", (text_json(report),))
                 if db.execute('PRAGMA foreign_key_check').fetchone() or db.execute('PRAGMA quick_check').fetchone() != ('ok',):

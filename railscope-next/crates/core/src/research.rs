@@ -28,6 +28,11 @@ pub enum Request {
     Line {
         id: String,
     },
+    StationDay {
+        id: String,
+        day: String,
+        offset: u32,
+    },
 }
 
 fn read_json(row: &Row<'_>, col: usize) -> rusqlite::Result<Value> {
@@ -57,7 +62,54 @@ fn dates(db: &Connection) -> Result<Value> {
     let cities = stmt
         .query_map([], |r| r.get::<_, String>(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(json!({"days":days,"categories":categories,"cities":cities}))
+    let mut stmt = db.prepare(
+        "SELECT day,reason,count(*) FROM run WHERE record='dated_plan' AND corridor IS NULL
+         GROUP BY day,reason ORDER BY day,count(*) DESC,reason",
+    )?;
+    let gaps = stmt
+        .query_map([], |r| {
+            Ok(json!({"day":column(r,0)?,"reason":column(r,1)?,"count":r.get::<_,u32>(2)?}))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(json!({"days":days,"categories":categories,"cities":cities,"gaps":gaps}))
+}
+
+fn station_day(db: &Connection, id: &str, day: &str, offset: u32) -> Result<Value> {
+    const PAGE: u32 = 24;
+    let has_aliases: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='station_map_alias')",
+        [],
+        |row| row.get(0),
+    )?;
+    let aliases = if has_aliases {
+        " OR EXISTS(SELECT 1 FROM station_map_alias a WHERE a.entity=?1 AND a.station=st.id)"
+    } else {
+        ""
+    };
+    let mut stmt = db.prepare(&format!(
+        "WITH calls AS (
+          SELECT r.id,r.day,r.code,r.origin,r.destination,s.arrival,s.departure,
+                 CAST(julianday(?2)-julianday(r.day) AS INTEGER)*86400 AS shift
+          FROM run r JOIN stop s ON s.run=r.id JOIN station st ON st.id=s.station
+          WHERE r.day BETWEEN date(?2,'-2 day') AND ?2 AND r.record='dated_plan'
+            AND (st.rail_id=?1 {aliases}) AND r.reason<>'source_time_conflict'
+        )
+        SELECT id,day,code,origin,destination,arrival-shift,departure-shift
+        FROM calls WHERE (arrival-shift) BETWEEN 0 AND 86399 OR (departure-shift) BETWEEN 0 AND 86399
+        ORDER BY MAX(0,COALESCE(arrival-shift,departure-shift)),id LIMIT ?3 OFFSET ?4",
+    ))?;
+    let mut items = stmt
+        .query_map(params![id, day, PAGE + 1, offset], |r| {
+            Ok(
+                json!({"id":column(r,0)?,"day":column(r,1)?,"code":column(r,2)?,
+                "origin":column(r,3)?,"destination":column(r,4)?,
+                "arrival":r.get::<_,Option<i64>>(5)?,"departure":r.get::<_,Option<i64>>(6)?}),
+            )
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let next = (items.len() > PAGE as usize).then(|| offset.saturating_add(PAGE));
+    items.truncate(PAGE as usize);
+    Ok(json!({"items":items,"next":next}))
 }
 
 const RUN_COLUMNS: &str = "id,day,code,aliases,category,record,origin,destination,departure,arrival,corridor,reason,stop_count";
@@ -134,8 +186,15 @@ fn run(db: &Connection, id: &str) -> Result<Value> {
         "SELECT parts,meters,json_array_length(edges),source,verification,
                 (SELECT value FROM meta WHERE key='snapshot') FROM corridor WHERE id=?",
         [corridor],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, json!({"source":column(r,3)?,
-                "verification":column(r,4)?,"snapshot":column(r,5)?}))),
+        |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                json!({"source":column(r,3)?,
+                "verification":column(r,4)?,"snapshot":column(r,5)?}),
+            ))
+        },
     )?;
     let mut stmt=db.prepare(
         "SELECT l.points FROM json_each(?1) p JOIN leg l ON l.id=p.value ORDER BY CAST(p.key AS INT)")?;
@@ -314,10 +373,16 @@ fn line(db: &Connection, id: &str) -> Result<Value> {
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let timeline = milestones(db, key, false)?;
+    let mut stmt =
+        db.prepare("SELECT entity FROM line_entity WHERE line=? ORDER BY entity LIMIT 16")?;
+    let catalog_ids = stmt
+        .query_map([key], |r| r.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
     value["events"] = json!(timeline);
     value["sections"] = json!(sections);
     value["stations"] = json!(stations);
     value["profile"] = json!(profile);
+    value["catalog_ids"] = json!(catalog_ids);
     Ok(value)
 }
 
@@ -345,6 +410,7 @@ pub fn read(path: &Path, request: Request) -> Result<Value> {
         Request::Frame { day, seconds } => frame(&db, &day, seconds),
         Request::History { city } => history(&db, city),
         Request::Line { id } => line(&db, &id),
+        Request::StationDay { id, day, offset } => station_day(&db, &id, &day, offset),
     }
 }
 
@@ -356,6 +422,28 @@ mod tests {
         let curve = [[120., 30., 0.], [120., 31., 100.], [121., 31., 200.]];
         assert_eq!(point_at(&curve, 0.75), Some([120.5, 31.]));
         assert_eq!(point_at(&curve, 1.0), Some([121., 31.]));
+    }
+
+    #[test]
+    fn station_board_uses_the_calendar_day_and_the_station_id() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch(
+            "CREATE TABLE run(id TEXT, day TEXT, code TEXT, origin TEXT, destination TEXT,
+                 record TEXT, reason TEXT);
+             CREATE TABLE stop(run TEXT,station TEXT,arrival INT,departure INT);
+             CREATE TABLE station(id TEXT,rail_id TEXT);
+             INSERT INTO station VALUES('import-a','catalog-a'),('import-b','catalog-b');
+             INSERT INTO run VALUES
+                 ('night','2026-12-02','K1','甲','乙','dated_plan',''),
+                 ('other','2026-12-03','G1','丙','丁','dated_plan','');
+             INSERT INTO stop VALUES('night','import-a',87000,87100),('other','import-b',3200,3300);",
+        )?;
+        let page = station_day(&db, "catalog-a", "2026-12-03", 0)?;
+        assert_eq!(page["items"].as_array().unwrap().len(), 1);
+        assert_eq!(page["items"][0]["arrival"], 600);
+        assert_eq!(page["items"][0]["departure"], 700);
+        assert_eq!(page["items"][0]["code"], "K1");
+        Ok(())
     }
 
     #[test]

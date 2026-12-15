@@ -13,10 +13,10 @@ export type HistoryRequest={lineId?:string;lineName?:string;lineBounds?:Bounds;a
 type Props={snapshot:string;national:boolean;map:MapController|undefined;initial:HistoryRequest;
   bottomDock:HTMLElement|null;close:()=>void;exportVideo:(value:HistoryExport)=>void;importData:()=>void;openLine?:(id:string)=>void}
 
-const national='全国 · 已有分期'
+const national='全国路网'
 const area='当前地图范围'
 const local='上海'
-const collections={operating:'运营线路',construction:'在建项目',planned:'规划项目',other:'其他档案'}
+const collections={playable:'可回放分期',dated:'有日期 · 无分期线路',alignment:'仅现状走向',missing:'待补轨迹与日期'}
 type Collection=keyof typeof collections
 const shanghaiBounds:Bounds=[120.6,30.5,122.3,31.9]
 const empty:HistoryLine[]=[]
@@ -46,7 +46,7 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,initial={},bo
   const [line,setLine]=useState('')
   const [lineKey,setLineKey]=useState('')
   const [search,setSearch]=useState('')
-  const [collection,setCollection]=useState<Collection|'all'>(()=>initial.archiveId||initial.lineName?'all':'operating')
+  const [collection,setCollection]=useState<Collection|'all'>('all')
   const [atlas,setAtlas]=useState<MetroAtlas>()
   const [records,setRecords]=useState<HistoryLine[]>(empty)
   const [imported,setImported]=useState<ArchiveLine[]>([])
@@ -150,18 +150,21 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,initial={},bo
   const catalog=useMemo(()=>groups.map(group=>{
     const phases=group.lines.flatMap(line=>line.history.events).filter(e=>e.edge_ids.length)
     const dates=phases.map(e=>(e as {display_date?:string}).display_date??e.date).sort()
-    const states=[...group.tracks.map(track=>track.status),...imported.filter(line=>
-      projectName(shanghai?line.name:`${line.city} · ${line.name}`,shanghai)===group.name||line.name===group.name).map(line=>line.status)]
-    const published=shanghai&&Object.hasOwn(shanghaiOpenings,group.name)
-    const kind:Collection=published||states.includes('operating')?'operating':states.includes('construction')||
-      shanghai&&Object.hasOwn(shanghaiProjects,group.name)?'construction':states.includes('planned')?'planned':'other'
-    return {name:group.name,kind,hasContext:!!group.tracks.length||group.lines.some(l=>l.context),color:group.color,count:dates.length,first:dates[0],last:dates.at(-1)}
-  }),[groups,imported,shanghai])
+    const hasContext=!!group.tracks.length||group.lines.some(line=>line.context)
+    const hasDate=group.lines.some(line=>line.history.events.length>0)||shanghai&&
+      (shanghaiOpenings[group.name]?.some(Boolean)||shanghaiConstructionDates.some(item=>item.line===group.name))
+    const kind:Collection=dates.length?'playable':hasDate?'dated':hasContext?'alignment':'missing'
+    return {name:group.name,kind,hasContext,color:group.color,count:dates.length,first:dates[0],last:dates.at(-1)}
+  }),[groups,shanghai])
   const visibleNames=useMemo(()=>new Set(catalog.filter(group=>collection==='all'||group.kind===collection).map(group=>group.name)),[catalog,collection])
   const selected=useMemo(()=>groups.filter(group=>active?group.name===active:visibleNames.has(group.name)),[active,groups,visibleNames])
   const dated=useMemo(()=>selected.flatMap(group=>group.lines),[selected])
-  const filtered=useMemo(()=>catalog.filter(g=>(collection==='all'||collection===g.kind)&&
-    g.name.toLowerCase().includes(search.trim().toLowerCase())),[catalog,collection,search])
+  const filtered=useMemo(()=>{
+    const query=search.trim().toLowerCase()
+    const number=query.match(/^(\d+)号线$/)?.[1]
+    return catalog.filter(g=>(collection==='all'||collection===g.kind)&&
+      (number?g.name.match(/(\d+)号线/)?.[1]===number:g.name.toLowerCase().includes(query)))
+  },[catalog,collection,search])
   const ready=filtered.filter(g=>g.count).length
   const archiveSelected=active?dated.find(item=>archiveId(item.id))?.id:undefined
   const milestones=useMemo(()=>shanghai?selected.flatMap(group=>{
@@ -188,7 +191,7 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,initial={},bo
   const origin: [number,number]=bounds?[(bounds[0]+bounds[2])/2,(bounds[1]+bounds[3])/2]:[110,33]
   const prepare=useMemo(()=>prepareHistoryMap(dated,origin),[dated,origin[0],origin[1]])
   const contextOnly=!!active&&!animated.length&&!!selected.some(g=>g.tracks.length||g.lines.some(l=>l.context))
-  const statusFeatures=useMemo(()=>snapshotFeatures(selected,view==='history'?'all':view),[selected,view])
+  const statusFeatures=useMemo(()=>snapshotFeatures(selected,view==='history'?'all':view,true),[selected,view])
   const rows=stages.filter(item=>item.date===frame.stage)
   const dateLabels=useMemo(()=>{
     const labels=new Map<string,string>()
@@ -296,7 +299,7 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,initial={},bo
       setActivity('请先把主图放大到一个城市，再读取当前范围。')
       return
     }
-    setLimit(60);setScope(name);setBounds(target);chooseLine('');setSearch('');setCollection(name===local?'operating':'all');setFollow(false);setView(name===national||name===local||city?'history':'all')
+    setLimit(60);setScope(name);setBounds(target);chooseLine('');setSearch('');setCollection('all');setFollow(false);setView(name===national||name===local||city?'history':'all')
     setFromYear('');setToYear('')
 
   }
@@ -314,22 +317,22 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,initial={},bo
       </select>
       <button className="secondary compact" disabled={pending} onClick={()=>locate()}><Crosshair size={13}/>定位</button>
       {scope===area&&<button className="secondary compact" onClick={()=>chooseScope(area)}>读取当前范围</button>}
-      <select aria-label="查看线路状态" value={view} onChange={event=>setView(event.target.value)}>
-        <option value="history">历史演变</option><option value="all">现状全部</option>
-        <option value="operating">已开通</option><option value="construction">在建</option><option value="planned">规划</option>
+      <select aria-label="地图显示" value={view} onChange={event=>setView(event.target.value)}>
+        <option value="history">历史回放</option><option value="all">现状 · 全部状态</option>
+        <option value="operating">现状 · 已开通</option><option value="construction">现状 · 在建</option><option value="planned">现状 · 规划</option>
       </select>
     </div>
     <div className="network-history-filters">
       <input aria-label="筛选线路" placeholder="筛选线路" value={search} onChange={event=>{setSearch(event.target.value);setLimit(60)}}/>
-      <select aria-label="目录分类" value={collection} onChange={event=>{
+      <select aria-label="分期资料覆盖" value={collection} onChange={event=>{
         setCollection(event.target.value as typeof collection);setLimit(60);chooseLine('')
       }}>
-        <option value="all">全部线路</option>
+        <option value="all">全部资料</option>
         {Object.entries(collections).map(([key,label])=><option key={key} value={key}>{label} · {catalog.filter(item=>item.kind===key).length}</option>)}
       </select>
-      <select aria-label="历史制式" value={networkType} onChange={event=>{
+      <select aria-label="路网类型" value={networkType} onChange={event=>{
         setNetworkType(event.target.value as typeof networkType);chooseLine('')
-      }}><option value="all">全部制式</option><option value="rail">国铁</option><option value="metro">城轨</option></select>
+      }}><option value="all">国铁与城轨</option><option value="rail">国家铁路</option><option value="metro">城市轨道</option></select>
     </div>
     <div className="history-summary"><b>{filtered.length} 条线路 · {ready} 条可回放</b>
       <button className="secondary compact" onClick={()=>{chooseLine('');setSearch('');setCollection('all')}}>清除筛选</button>
@@ -337,8 +340,8 @@ export function NetworkHistory({snapshot,national:wholeCountry,map,initial={},bo
     <div className="history-list">
       {filtered.slice(0,limit).map(g=><button key={g.name} aria-pressed={g.name===active}
         onClick={()=>chooseLine(g.name)}>
-        <i style={{background:g.color}}/><span><b>{g.name}</b><small>{g.count?g.first+(g.last===g.first?'':' 至 '+g.last):g.hasContext?'现状走向 · 无分期边界':'文字资料'}</small></span>
-        <small>{g.count?g.count+' 节点':'档案'}</small>
+        <i style={{background:g.color}}/><span><b>{g.name}</b><small>{g.count?g.first+(g.last===g.first?'':' 至 '+g.last):collections[g.kind]}</small></span>
+        <small>{g.count?g.count+' 节点':''}</small>
       </button>)}
       {!filtered.length&&!busy&&<p>没有符合条件的线路</p>}
       {filtered.length>limit&&<button onClick={()=>setLimit(limit+60)}>继续显示 · 共 {filtered.length} 条</button>}

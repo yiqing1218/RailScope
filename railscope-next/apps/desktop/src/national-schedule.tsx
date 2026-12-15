@@ -82,6 +82,8 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
   const [follow,setFollow]=useState(false)
   const [showTrains,setShowTrains]=useState(true)
   const current=useRef(time)
+  const frameTime=useRef(time)
+  frameTime.current=time
   current.current=time
   useEffect(()=>{
     let active=true
@@ -124,11 +126,22 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
   },[map,detail])
   useEffect(()=>{
     if(!day||!showTrains){setMarkers([]);return}
-    let active=true
-    void research.frame(day,time).then(points=>{if(active)setMarkers(points??[])})
-      .catch(cause=>{if(active){setMarkers([]);setError(String(cause))}})
-    return ()=>{active=false}
-  },[day,time,showTrains])
+    let active=true,working=false,requested=-1
+    async function update(){
+      if(!active||working||requested===frameTime.current)return
+      working=true
+      requested=frameTime.current
+      try{
+        const points=await research.frame(day,requested)
+        if(active)setMarkers(points??[])
+      }catch(cause){
+        if(active){setMarkers([]);setError(String(cause))}
+      }finally{working=false}
+    }
+    void update()
+    const timer=window.setInterval(()=>void update(),160)
+    return ()=>{active=false;window.clearInterval(timer)}
+  },[day,showTrains])
   useEffect(()=>()=>map?.setNationalTrains([]),[map])
   useEffect(()=>{map?.setNationalTrains(markers,selection)},[map,markers,selection])
   const train=markers.find(m=>m.id===selection)
@@ -213,6 +226,14 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
         </form>
         <div className="atlas-metrics"><span><b>{date?.runs.toLocaleString()}</b> 计划车次</span>
           <span><b>{date?.bound.toLocaleString()}</b> 参考径路</span><span><b>{markers.length.toLocaleString()}</b> 在图列车</span></div>
+        {!!date?.runs&&<details className="train-coverage">
+          <summary>径路覆盖 · {Math.round(date.bound/date.runs*100)}%</summary>
+          <progress aria-label="完整参考径路覆盖率" max={date.runs} value={date.bound}/>
+          <ul>{index?.gaps?.filter(item=>item.day===date.day).map(item=><li key={item.reason}>
+            <span>{reason[item.reason]||'径路未绑定'}</span><b>{item.count.toLocaleString()}</b>
+          </li>)}</ul>
+          <small>只有匹配到完整参考径路的车次参加轨道回放。其余车次可查看时刻。</small>
+        </details>}
       </div>
       <div className="train-key">{Object.entries(families).map(([key,hue])=>
         <span key={key}><i style={{background:`hsl(${hue},78%,42%)`}}/>{key}</span>)}<span><i style={{background:trainColor('0')}}/>其他</span></div>

@@ -3,6 +3,7 @@ import type {LineHistory, MetroAtlas} from './api'
 import type {HistoryLine, PlaybackFrame} from './history-model.ts'
 import {drawingEndpoints, lifecycle, planHistoryMotion, type MotionLayer} from './history-motion.ts'
 import {pointAlong, type DrawingPoint} from './rail-drawing.ts'
+import {lineDisplayColor,singleTrack} from './history-appearance.ts'
 
 type Track=MetroAtlas['tracks'][number]
 export type HistoryGroup={name:string;tracks:Track[];color:string;lines:HistoryLine[]}
@@ -47,10 +48,10 @@ export function historyGroups(atlas:MetroAtlas|undefined,records:HistoryLine[],s
   }
   const namesByTrack=new Map<string,string>()
   for(const track of atlas?.tracks??[]){
+    if(shanghai&&/^(苏州|嘉兴|昆山|太仓|南通|湖州|无锡|宁波|杭州)/.test(track.name))continue
     const name=projectName(track.name,shanghai)
     if(!name)continue
     const value=group(name)
-    if(!value.tracks.length)value.color=color(track.color)??value.color
     value.tracks.push(track)
     namesByTrack.set(track.id,name)
   }
@@ -65,28 +66,49 @@ export function historyGroups(atlas:MetroAtlas|undefined,records:HistoryLine[],s
     }
     const matched=[...votes].sort((a,b)=>b[1]-a[1])[0]?.[0]
     const value=group(matched??projectName(line.history.name,shanghai))
-    value.color=color(line.history.color)??color(line.color)??value.color
-    value.lines.push({...line,color:value.color})
+    value.lines.push(line)
   }
   for(const name of names)group(name)
   for(const value of groups.values()){
+    const metro=shanghai||!!value.tracks.length||value.lines.some(line=>line.mode==='metro')
+    const recorded=value.lines.map(line=>color(line.history.color)??color(line.color)).find(Boolean)
+      ??value.tracks.map(track=>color(track.color)).find(Boolean)
+    value.color=lineDisplayColor(value.name,shanghai?'上海':undefined)??recorded??(metro?'#708089':value.color)
     const history=taggedHistory(value.name,value.tracks,atlas?.snapshot??'',covered)
     if(history)value.lines.push({id:'source-dates:'+value.name,color:value.color,history})
+    value.lines=value.lines.map(line=>{
+      const color=value.color
+      if(!metro||line.mode==='rail')return {...line,color}
+      // One representative per set of tracks introduced by the same event.
+      // This preserves branches and the dates of distinct phases.
+      const events=line.history.events.map(event=>{
+        const candidates=event.edge_ids.filter(id=>line.history.edges[id]?.type==='LineString')
+        const chosen=new Set(singleTrack(candidates,id=>line.history.edges[id]))
+        return {...event,edge_ids:event.edge_ids.filter(id=>line.history.edges[id]?.type!=='LineString'||chosen.has(id))}
+      })
+      const used=new Set(events.flatMap(event=>event.edge_ids))
+      const edges=Object.fromEntries(Object.entries(line.history.edges).filter(([id])=>used.has(id)))
+      return {...line,color,mode:'metro',history:{...line.history,color,events,edges}}
+    })
   }
   return [...groups.values()].sort((a,b)=>a.name.localeCompare(b.name,'zh',{numeric:true}))
 }
 
 function properties(group:HistoryGroup,status:string){
-  return {status,color:status==='operating'?group.color:undefined}
+  return {status,color:group.color}
 }
 
-export function snapshotFeatures(groups:HistoryGroup[],status:string):FeatureCollection {
+export function snapshotFeatures(groups:HistoryGroup[],status:string,oneTrack=false):FeatureCollection {
   const features:FeatureCollection['features']=[]
   for(const group of groups){
     const hasCurrent=group.tracks.some(track=>track.status==='operating')
     if(group.tracks.length){
-      for(const track of group.tracks){
-        if(status==='all'||track.status===status)features.push({
+      const scoped=group.tracks.filter(track=>status==='all'||track.status===status)
+      const statuses=new Set(scoped.map(track=>track.status))
+      const tracks=oneTrack?[...statuses].flatMap(state=>singleTrack(
+        scoped.filter(track=>track.status===state),track=>track.geometry)):scoped
+      for(const track of tracks){
+        features.push({
           type:'Feature',geometry:track.geometry,properties:properties(group,track.status),
         })
       }
@@ -147,7 +169,7 @@ export function prepareHistoryMap(lines:HistoryLine[],origin:DrawingPoint){
     const changes:{index:number;id:string;event:Event}[]=[]
     function feature(index:number,event:Event,geometry:Geometry):FeatureCollection['features'][number]{
       return {type:'Feature',geometry,properties:{status:lifecycle(event),
-        color:event.status==='operating'?layers[index].color:undefined}}
+        color:layers[index].color}}
     }
     motion.states.forEach(({now,before},index)=>{
       for(const [id,event] of now){

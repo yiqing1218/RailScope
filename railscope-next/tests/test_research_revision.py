@@ -8,12 +8,23 @@ from unittest import TestCase
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'pipelines'))
 
-from compile_research import SCHEMA, match_station
+from compile_research import SCHEMA, Schedule, match_station
 from history_evidence import coverage_rows, import_evidence
 from research_graph import RailGraph, distance
 
 
 class ReferenceRoutes(TestCase):
+    def test_audit_reuses_current_version_legs_without_graph_search(self):
+        with sqlite3.connect(':memory:') as db:
+            db.executescript(SCHEMA)
+            db.execute("INSERT INTO leg VALUES(1,'turns-v1:fast','a','b','[[\"edge\",true,0,1]]','[]')")
+            schedule = object.__new__(Schedule)
+            schedule.out, schedule.reuse, schedule.search_missing = db, True, False
+            schedule.pairs = {}
+            schedule.stations = {'a': (None,121.,31.,'match'), 'b': (None,121.1,31.,'match')}
+            schedule.graph = type('Graph', (), {'corridor': lambda self, paths: paths[0]})()
+            self.assertEqual(schedule.pair('a','b','fast'), (1,[('edge',True,0,1)]))
+
     def test_switch_uses_incoming_bearing_and_finds_a_continuous_alternative(self):
         graph = object.__new__(RailGraph)
         graph.nodes = {'A': (0., 0.), 'J': (.01, 0.), 'B': (.001, .001), 'K': (.012, .006),

@@ -5,7 +5,7 @@ export type Lifecycle=typeof lifecycleKeys[number]
 export const lifecycleNames:Record<Lifecycle,string>={
   operating:'已开通',construction:'建设中',planned:'规划',disused:'停用',unknown:'未知',
 }
-export type HistoryLine={id:string;history:LineHistory;color?:string;stations?:FocusStation[];context?:import('geojson').Geometry}
+export type HistoryLine={id:string;history:LineHistory;color?:string;mode?:'rail'|'metro';stations?:FocusStation[];context?:import('geojson').Geometry}
 export type Timing='phases'|'calendar'
 export type CountScope='open'|'visible'|'none'
 export type PlaybackFrame={date:string;stage:string;growth:number}

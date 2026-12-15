@@ -384,6 +384,19 @@ async fn get_entity(snapshot: String, id: String, engine: Core<'_>) -> AppResult
 }
 
 #[tauri::command]
+async fn get_line_stations(
+    snapshot: String,
+    id: String,
+    engine: Core<'_>,
+) -> AppResult<Vec<catalog::Summary>> {
+    let engine = Arc::clone(engine.inner());
+    background(move || {
+        catalog::ordered_line_stations(&engine.for_snapshot(&snapshot)?.connection()?, &id)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn get_geometry(snapshot: String, id: String, engine: Core<'_>) -> AppResult<Option<Value>> {
     let engine = Arc::clone(engine.inner());
     background(move || line_display::geometry(&engine.for_snapshot(&snapshot)?.connection()?, &id))
@@ -893,6 +906,7 @@ fn main() {
             exchange_job,
             catalog_page,
             get_entity,
+            get_line_stations,
             get_geometry,
             get_line_history,
             research_data,

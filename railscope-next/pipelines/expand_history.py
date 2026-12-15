@@ -23,7 +23,7 @@ from compile_history import (
     endpoint_names,
     evidence_date,
 )
-from compile_research import coverage, digest, read_only, station_name, text_json
+from compile_research import coverage, digest, link_schedule_stations, read_only, station_name, text_json
 from history_evidence import import_evidence, write_gaps
 from research_graph import distance
 
@@ -223,6 +223,36 @@ def add_context(db, canonical, snapshot):
             "SELECT l.mode,count(*) FROM line_context c JOIN line l ON l.id=c.line GROUP BY l.mode"
         )
     )
+
+
+def fill_line_metadata(db, canonical):
+    """Fill missing archive metadata from consistent, linked map relations."""
+    for (line,) in db.execute("SELECT DISTINCT line FROM line_entity ORDER BY line"):
+        tag_sets = []
+        for (entity,) in db.execute("SELECT entity FROM line_entity WHERE line=?", (line,)):
+            row = canonical.execute(
+                "SELECT o.tags FROM entity e JOIN source_object o ON o.ref=e.source_ref WHERE e.id=?",
+                (entity,),
+            ).fetchone()
+            if row:
+                tag_sets.append(json.loads(row[0]))
+        colors, operators, termini = set(), set(), set()
+        for tags in tag_sets:
+            if re.fullmatch(r"#[\da-fA-F]{6}", tags.get("colour") or ""):
+                colors.add(tags["colour"].lower())
+            if isinstance(tags.get("operator"), str) and tags["operator"].strip():
+                operators.add(tags["operator"].strip())
+            a, b = tags.get("from"), tags.get("to")
+            if isinstance(a, str) and isinstance(b, str) and a and b:
+                termini.add(tuple(sorted((a, b))))
+        color = next(iter(colors)) if len(colors) == 1 else None
+        operator = next(iter(operators)) if len(operators) == 1 else None
+        a, b = next(iter(termini)) if len(termini) == 1 else (None, None)
+        db.execute("""UPDATE line
+            SET color=coalesce(nullif(color,''),?),operator=coalesce(nullif(operator,''),?),
+                origin=CASE WHEN coalesce(origin,'')='' AND coalesce(destination,'')='' THEN ? ELSE origin END,
+                destination=CASE WHEN coalesce(origin,'')='' AND coalesce(destination,'')='' THEN ? ELSE destination END
+            WHERE id=?""", (color, operator, a, b, line))
 
 
 def bind_sections(db, canonical):
@@ -461,6 +491,7 @@ def expand(db, canonical, manifest, sample=None):
         (CUT_SOURCE, SERVICE_SOURCE),
     )
     evidence = import_evidence(db, Path(__file__).with_name('history_evidence.json'), sample)
+    fill_line_metadata(db, canonical)
     bind_sections(db, canonical)
     print("Section endpoints matched", flush=True)
     if sample is None:
@@ -468,6 +499,7 @@ def expand(db, canonical, manifest, sample=None):
     report = json.loads(
         db.execute("SELECT value FROM meta WHERE key='report'").fetchone()[0]
     )
+    report["schedule_station_links"] = link_schedule_stations(db, canonical)
     report["context_only"] = add_context(db, canonical, snapshot)
     report['public_evidence'] = evidence
     report["history"] = History(db, canonical, None, {}, False).summary()

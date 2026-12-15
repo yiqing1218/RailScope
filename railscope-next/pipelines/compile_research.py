@@ -114,7 +114,7 @@ def canonical_stations(canonical):
     for key, name, x, y in canonical.execute("""
         SELECT e.id,e.name,(g.min_x+g.max_x)/2,(g.min_y+g.max_y)/2
         FROM entity e JOIN geometry g ON g.entity_id=e.id
-        WHERE e.kind='station' AND e.class='rail_station' AND e.status='operating'
+        WHERE e.kind='station' AND e.class='rail_station' AND e.status IN ('operating','unknown')
     """):
         if name:
             index[station_name(name)].append((key, x, y))
@@ -134,6 +134,30 @@ def match_station(index, name, xy):
     if xy:
         return None,*xy,'source_position'
     return None,None,None,'unresolved'
+
+
+def link_schedule_stations(db, canonical):
+    """Match dated timetable station codes to nearby same-name map records."""
+    index = canonical_stations(canonical)
+    db.execute("""CREATE TABLE IF NOT EXISTS station_map_alias(
+        station TEXT NOT NULL REFERENCES station(id), entity TEXT NOT NULL,
+        PRIMARY KEY(entity,station)) WITHOUT ROWID""")
+    db.execute("DELETE FROM station_map_alias")
+    stations = db.execute("SELECT id,name,x,y FROM station WHERE x IS NOT NULL AND y IS NOT NULL").fetchall()
+    linked = 0
+    for key, name, x, y in stations:
+        nearest = sorted((distance((x,y),(a,b)), entity,a,b)
+                         for entity,a,b in index.get(station_name(name), ()))
+        if not nearest or nearest[0][0] > 800:
+            continue
+        error, entity, a, b = nearest[0]
+        if any(gap < error + 150 and distance((a,b),(u,v)) > 350 for gap,_,u,v in nearest[1:]):
+            continue
+        db.execute("UPDATE station SET rail_id=?,match='name_and_position' WHERE id=?", (entity,key))
+        db.executemany("INSERT INTO station_map_alias VALUES(?,?)",
+                       [(key, candidate) for _,candidate,u,v in nearest if distance((a,b),(u,v)) <= 300])
+        linked += 1
+    return linked
 
 
 def source_id(prefix, ids):
@@ -186,12 +210,14 @@ class Schedule:
         if None in (*origin,*destination) or a==b:
             return None
         profile_key = profile if direction is None else profile+('+' if direction[1] else '-')+direction[0]
+        key_profile = 'turns-v1:' + profile_key
         if self.reuse:
             # A valid archived leg already attaches to these exact station
             # references. Reuse it before performing another graph search.
-            row = self.out.execute('SELECT id,edges FROM leg WHERE profile=? AND origin=? AND destination=?',
-                                   (profile_key, a, b)).fetchone()
-            if row:
+            rows = self.out.execute("""SELECT id,edges FROM leg WHERE profile IN (?,?)
+                AND origin=? AND destination=? ORDER BY (profile=?) DESC""",
+                (key_profile, profile_key, a, b, key_profile))
+            for row in rows:
                 leg, edges = row
                 course = [tuple(edge) for edge in json.loads(edges)]
                 if course and (not direction or course[0][:2] == direction) and self.graph.corridor([course]):
@@ -208,7 +234,6 @@ class Schedule:
         geometry = self.graph.geometry(path)
         if len(geometry)<2:
             return None
-        key_profile = 'turns-v1:' + profile_key
         leg = self.out.execute("""
             INSERT INTO leg(profile,origin,destination,edges,points) VALUES(?,?,?,?,?)
             ON CONFLICT(profile,origin,destination) DO UPDATE SET edges=excluded.edges,points=excluded.points

@@ -1,9 +1,12 @@
 import {invoke} from '@tauri-apps/api/core'
 import type { Geometry } from 'geojson'
 import type { HistoryLine } from './history-model'
+import {singleTrack} from './history-appearance'
 
 export type PlanDate={day:string;runs:number;bound:number}
-export type PlanIndex={days:PlanDate[];categories:string[];cities:string[]}
+export type PlanIndex={days:PlanDate[];categories:string[];cities:string[];gaps:{day:string;reason:string;count:number}[]}
+export type StationCall=Pick<PlanRun,'id'|'day'|'code'|'origin'|'destination'|'arrival'|'departure'>
+export type StationDay={items:StationCall[];next:number|null}
 export type PlanRun={
   id:string;day:string;code:string;aliases:string;category:string;record:string;origin:string;destination:string;
   departure:number|null;arrival:number|null;corridor:string|null;reason:string;stop_count:number
@@ -25,6 +28,7 @@ export type ArchiveEvent={
 export type ArchiveLine={
   id:string;mode:'rail'|'metro';city:string;name:string;class:string;status:string;origin:string;destination:string;
   operator:string;color:string;events:ArchiveEvent[];context?:Geometry;
+  catalog_ids?:string[];
   stations?:{seq:number;name:string;section:string;x:number|null;y:number|null;current:boolean}[];
   sections?:{name:string;origin:string;destination:string;status:string}[];
   profile?:{label:string;value:string;date:string;url:string}[];
@@ -40,6 +44,7 @@ export const research={
   frame:(day:string,seconds:number)=>read<PlanMarker[]|null>('frame',{day,seconds}),
   history:(city?:string)=>read<ArchiveLine[]>('history',{city:city??null}),
   line:(id:string)=>read<ArchiveLine|null>('line',{id}),
+  stationDay:(id:string,day:string,offset:number)=>read<StationDay|null>('station_day',{id,day,offset}),
 }
 
 export const externalUrl=(value?:string|null)=>value&&/^https?:\/\//i.test(value)?value:undefined
@@ -84,7 +89,11 @@ export function archiveHistory(lines:ArchiveLine[]):HistoryLine[]{
           verification_status:'automatic_reference',confidence:null},
       }]
     }).sort((a,b)=>a.date.localeCompare(b.date))
-    return {id:line.id,context:line.context,color:archiveColor(line.color),history:{
+    const context=line.context
+    const display=line.mode==='metro'&&context?.type==='MultiLineString'?{
+      ...context,coordinates:singleTrack(context.coordinates,coordinates=>({type:'LineString',coordinates})),
+    }:context
+    return {id:line.id,context:display,mode:line.mode,color:archiveColor(line.color),history:{
       name:lineTitle(line),snapshot:'移交资料',events,edges,drawing_edges,missing_edges:[],
     }}
   })
