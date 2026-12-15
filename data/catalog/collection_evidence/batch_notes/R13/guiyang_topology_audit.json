@@ -1,0 +1,134 @@
+[
+  {
+    "a": "花溪大学城",
+    "b": "党武",
+    "profile": "mixed",
+    "anchors": [
+      0,
+      0
+    ],
+    "within_screen": false,
+    "km": null
+  },
+  {
+    "a": "花溪大学城",
+    "b": "党武",
+    "profile": "classic",
+    "anchors": [
+      0,
+      0
+    ],
+    "within_screen": false,
+    "km": null
+  },
+  {
+    "a": "花溪大学城",
+    "b": "党武",
+    "profile": "fast",
+    "anchors": [
+      0,
+      0
+    ],
+    "within_screen": false,
+    "km": null
+  },
+  {
+    "a": "党武",
+    "b": "天河潭",
+    "profile": "mixed",
+    "anchors": [
+      0,
+      4
+    ],
+    "within_screen": false,
+    "km": null
+  },
+  {
+    "a": "党武",
+    "b": "天河潭",
+    "profile": "classic",
+    "anchors": [
+      0,
+      4
+    ],
+    "within_screen": false,
+    "km": null
+  },
+  {
+    "a": "党武",
+    "b": "天河潭",
+    "profile": "fast",
+    "anchors": [
+      0,
+      4
+    ],
+    "within_screen": false,
+    "km": null
+  },
+  {
+    "a": "天河潭",
+    "b": "贵安",
+    "profile": "mixed",
+    "anchors": [
+      4,
+      36
+    ],
+    "within_screen": false,
+    "km": null
+  },
+  {
+    "a": "天河潭",
+    "b": "贵安",
+    "profile": "classic",
+    "anchors": [
+      4,
+      36
+    ],
+    "within_screen": false,
+    "km": null
+  },
+  {
+    "a": "天河潭",
+    "b": "贵安",
+    "profile": "fast",
+    "anchors": [
+      4,
+      36
+    ],
+    "within_screen": false,
+    "km": null
+  },
+  {
+    "a": "贵安",
+    "b": "贵阳北",
+    "profile": "mixed",
+    "anchors": [
+      36,
+      36
+    ],
+    "within_screen": true,
+    "km": 28.973966596943924
+  },
+  {
+    "a": "贵安",
+    "b": "贵阳北",
+    "profile": "classic",
+    "anchors": [
+      36,
+      36
+    ],
+    "within_screen": true,
+    "km": 28.479884752380404
+  },
+  {
+    "a": "贵安",
+    "b": "贵阳北",
+    "profile": "fast",
+    "anchors": [
+      36,
+      36
+    ],
+    "within_screen": true,
+    "km": 28.973966596943924
+  }
+]
