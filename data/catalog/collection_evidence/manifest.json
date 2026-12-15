@@ -8,10 +8,10 @@
   "counts": {
     "train_calls": 372,
     "rail_route_evidence": 202,
-    "lines": 67,
-    "line_stations": 1551,
-    "stations": 15,
-    "construction_events": 93
+    "lines": 71,
+    "line_stations": 1612,
+    "stations": 21,
+    "construction_events": 100
   },
   "candidate_via": 140,
   "unknown_via": 62,
@@ -460,6 +460,31 @@
         "readback.md": {
           "rows": 1,
           "sha256": "6e37268828e428a6fa7bbdf4deab9c219a97c5755481b4ba7133020ed4f3b275"
+        }
+      }
+    },
+    {
+      "batch": "R21",
+      "tables": {
+        "lines.csv": {
+          "rows": 4,
+          "sha256": "a6ec7d5beba4fd474f43eec40e3bdb162112e82cb2f8a0fc6ee6ccc6a4cd07a0"
+        },
+        "line_stations.csv": {
+          "rows": 61,
+          "sha256": "e8f9c19cf3f7897505a4635a70111e6d52e30ce4adf60a51813371fe91861165"
+        },
+        "stations.csv": {
+          "rows": 6,
+          "sha256": "30257225f354bcd1cc937ff49ee2b123689e5807b49fc3051d085703158347ad"
+        },
+        "construction_events.csv": {
+          "rows": 7,
+          "sha256": "4b70795bcc3feb7b77074993eef2e78dbf30daa28424eacbb245d8b6e5a112c0"
+        },
+        "readback.md": {
+          "rows": 0,
+          "sha256": "df57271bd73e6b02e67b3046caefbb8a56009acec3e1fdfb4e8c503a5197318d"
         }
       }
     }
