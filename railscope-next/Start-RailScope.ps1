@@ -5,7 +5,7 @@ $guidePath = Join-Path $PSScriptRoot 'README.md'
 
 try {
     $config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    $detected = foreach ($build in 'release', 'debug') {
+    $detected = foreach ($build in 'release-next', 'release', 'debug') {
         $path = Join-Path $PSScriptRoot "target/$build/railscope-next.exe"
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
 

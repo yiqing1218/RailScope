@@ -291,9 +291,9 @@ export function App() {
     return ()=>{cancelled=true;map.setFocusLine();map.setOperationFocus(undefined,null,[])}
   },[mode,details,active])
   useEffect(() => {
-    controller.current?.setLayers(visibility)
+    controller.current?.setLayers(mode==='operations'?{...visibility,railTrains:false}:visibility)
     localStorage.setItem(visibilityKey, JSON.stringify(visibility))
-  }, [visibility])
+  }, [visibility,mode])
   useEffect(() => {
     const dismiss = (event: KeyboardEvent) => {
       if(event.key==='Escape') document.querySelectorAll<HTMLDetailsElement>('.map-tools details[open]').forEach(item=>{item.open=false})
@@ -471,15 +471,20 @@ export function App() {
     operationsMap.revealLayer('railTrains')
     operationsMap.revealLayer('route')
   }
+  function enterUrban(){
+    setHistory(undefined)
+    setMode('operations')
+    setLayouts(old=>({...old,operations:{...old.operations,hideLeft:false,hideRight:false,hideBottom:false}}))
+    operationsMap.revealLayer('metroTrains')
+    operationsMap.revealLayer('route')
+  }
   function openTimetableRun(id:string,network:TimetableMode){
     if(network==='rail'){
       setNationalRun(id)
       enterTrains()
       return
     }
-    setMode('operations')
-    setLayouts(old=>({...old,operations:{...old.operations,hideLeft:false,hideRight:false,hideBottom:false}}))
-    operationsMap.revealLayer('metroTrains')
+    enterUrban()
     operations.current?.selectRun(id)
   }
   function showLineHistory(id?:string,city?:string,name?:string,date?:string){
@@ -499,6 +504,7 @@ export function App() {
         {modes.map(({id,title,description,icon:Icon})=><button key={id} className={mode===id?'selected':''} aria-current={mode===id?'page':undefined}
           disabled={!active&&(id==='history'||id==='national')} aria-label={t(title)} title={t(description)} onClick={()=>{
             if(id==='national'){enterTrains();return}
+            if(id==='operations'){enterUrban();return}
             if(id==='history'&&!historyHome){setHistory({});setArchiveLine('')}
             setMode(id)
           }}><Icon size={17}/><span>{t(title)}</span></button>)}
@@ -524,7 +530,7 @@ export function App() {
       level={level} setLevel={setLevel} pack={active} onData={()=>{setSettingsOpen(false);openData()}}/>
     <Welcome open={welcomeOpen&&!changing} pack={active} onClose={closeWelcome}
       onMap={()=>{closeWelcome();setMode('detail')}}
-      onOperations={()=>{closeWelcome();setMode('operations')}}
+      onOperations={()=>{closeWelcome();enterUrban()}}
       onExternal={()=>{closeWelcome();openExternal()}}
       onData={()=>{closeWelcome();openData()}}/>
     {active&&yard&&<StationLayoutDialog key={`${active.snapshot}:${yard.stationId}`} snapshot={active.snapshot} context={yard}

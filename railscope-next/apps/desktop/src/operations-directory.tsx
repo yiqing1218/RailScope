@@ -26,7 +26,7 @@ export function operationLines(corridors:Corridor[]):LineGroup[] {
 export type DirectorySelection={line?:string; corridor?:string}
 type Props={
   groups:LineGroup[]; runs:Run[]; services:Map<string,Service>; date:string; dates:string[];
-  datesByMode?: Partial<Record<NetworkMode,string[]>>;
+  datesByMode?: Partial<Record<NetworkMode,string[]>>; modes?:readonly NetworkMode[];
   selected:string; scope:DirectorySelection; onDate:(date:string)=>void; onScope:(scope:DirectorySelection)=>void; onRun:(run:Run)=>void;
 }
 
@@ -42,7 +42,7 @@ function Branch({open,toggle,icon,name,count,current=false,runList=false,childre
   </li>
 }
 
-export function OperationsDirectory({groups,runs,services,date,dates,datesByMode,selected,scope,onDate,onScope,onRun}:Props){
+export function OperationsDirectory({groups,runs,services,date,dates,datesByMode,modes=['rail','metro'],selected,scope,onDate,onScope,onRun}:Props){
   const [expanded,setExpanded]=useState<Record<string,boolean>>({})
   const [search,setSearch]=useState('')
   const query=search.trim().toLocaleLowerCase()
@@ -85,7 +85,7 @@ export function OperationsDirectory({groups,runs,services,date,dates,datesByMode
       <input aria-label={t('搜索运行目录')} value={search} placeholder={t('搜索线路、通道或车次')} onChange={e=>setSearch(e.target.value)}/>
     </div>
     <nav ref={tree} className="ops-tree" aria-label={t('运行目录')}>
-      <ul>{(['rail','metro'] as const).map(mode=>{
+      <ul>{modes.map(mode=>{
         const branches=groups.filter(group=>group.mode===mode)
         const modeRuns=runs.filter(run=>services.get(run.service_id)?.mode===mode)
         const unbound=assigned.get(`unbound-${mode}`)??[]

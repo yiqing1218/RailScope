@@ -1,4 +1,5 @@
 import { t } from './i18n'
+import { metroOperations, preferredMetroLine, SHANGHAI_LINE7 } from './urban-operations'
 import { forwardRef,useEffect,useId,useImperativeHandle,useMemo,useRef,useState,type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowRight, Crosshair, Download, GitBranch, Pause, Play, Plus, RotateCcw, TrainFront, Upload, X } from 'lucide-react'
@@ -42,7 +43,7 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
 ){
   const [scope,setScope]=useState<DirectorySelection>({})
   const [popup,setPopup]=useState<'plans'|'scenario'|'new-run'|'run'|'corridor'|'vehicle'>()
-  const [editMode,setEditMode]=useState<NetworkMode>('rail')
+  const editMode:NetworkMode='metro'
   const [data,setData]=useState<OperationList>(blank)
   const [selected,setSelected]=useState('')
   const [editor,setEditor]=useState<Run>()
@@ -71,12 +72,13 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
   const [physicalFocus,setPhysicalFocus]=useState(false)
   const [focusShape,setFocusShape]=useState<Geometry|null>(null)
   const [initialDate,setInitialDate]=useState(true)
-  const [bottomTab,setBottomTab]=useState<'table'|'chart'|'metro'|'conflicts'>('chart')
+  const [bottomTab,setBottomTab]=useState<'table'|'chart'|'metro'|'conflicts'>('metro')
   const [past,setPast]=useState<Run[]>([])
   const [future,setFuture]=useState<Run[]>([])
   const propsMap=useRef(map)
   propsMap.current=map
   const requestEpoch=useRef(0)
+  const autoLineOpened=useRef(false)
   const dateRef=useRef(date)
   dateRef.current=date
   const snapshotRef=useRef(snapshot)
@@ -96,8 +98,7 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
       return true
     },
     startCorridor:(start,end)=>{if(!corridorDirty||window.confirm(t("以所选对象替换通道草稿？"))){
-      const target=start?.kind==='metro'||start?.class==='metro_station'?'metro':'rail'
-      setEditMode(target);setCorridor(undefined);setPrefill({start,end});setPopup('corridor')
+      setCorridor(undefined);setPrefill({start,end});setPopup('corridor')
     }},
     openScenario:()=>setPopup('scenario'),
     pause:()=>void control('pause'),
@@ -121,7 +122,7 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
     propsMap.current.setCorridorInventory(null)
     if(!snapshot||!corridorsVisible||currentCorridorRevision==='[]')return
     let active=true
-    void opsApi.mapCorridors(snapshot).then(inventory=>{if(active)propsMap.current.setCorridorInventory(inventory)})
+    void opsApi.mapCorridors(snapshot).then(inventory=>{if(active)propsMap.current.setCorridorInventory({...inventory,features:inventory.features.filter(feature=>feature.properties.mode==='metro')})})
       .catch(error=>{if(active)setError(describeError(error))})
     return ()=>{active=false}
   },[snapshot,corridorsVisible,currentCorridorRevision])
@@ -159,7 +160,7 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
 
   async function reload() {
     if(!snapshot) return
-    const next=await opsApi.list(snapshot,date)
+    const next=metroOperations(await opsApi.list(snapshot,date))
     if (snapshotRef.current===snapshot&&dateRef.current===date) setData(next)
     return next
   }
@@ -185,15 +186,15 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
     void reload().catch(e=>setError(describeError(e)))
   },[snapshot,date])
   useEffect(()=>{
-    if(!snapshot || !selected){setDetail(undefined);propsMap.current.showPath(null);return}
+    if(!visible||!snapshot||!selected){setDetail(undefined);propsMap.current.showPath(null);return}
     const epoch=++requestEpoch.current
     setDetail(undefined)
     void opsApi.getRun(snapshot,selected).then(result=>{
       if(epoch!==requestEpoch.current)return
-      setDetail(result)
+      if(result.service?.mode==='metro')setDetail(result)
     }).catch(e=>setError(describeError(e)))
     return ()=>{requestEpoch.current++}
-  },[snapshot,selected,data])
+  },[visible,snapshot,selected,data])
   useEffect(()=>{
     setFocusShape(null)
     if(!visible||!snapshot||!(focusLevel==='line'||focusLevel==='corridor'))return
@@ -268,7 +269,7 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
   }
 
   useEffect(()=>{
-    if(!snapshot || (!runIds.length&&!editor)){setSimulation(undefined);propsMap.current.setTrains([]);return}
+    if(!visible || !snapshot || (!runIds.length&&!editor)){setSimulation(undefined);propsMap.current.setTrains([]);return}
     let closed=false
     let timer:number|null=null
     const step=async()=>{
@@ -306,7 +307,7 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
     }
     void step()
     return ()=>{closed=true;if(timer!=null)window.clearTimeout(timer)}
-  },[snapshot,runIds,selected,level,scenario,byRun,byService,onlySelected,editor,live,simulationClock.playing,simulationClock.playing?null:simulationClock.time_s,simulationClock.rate])
+  },[visible,snapshot,runIds,selected,level,scenario,byRun,byService,onlySelected,editor,live,simulationClock.playing,simulationClock.playing?null:simulationClock.time_s,simulationClock.rate])
 
   useEffect(()=>{
     if(follow&&visible&&selectedState?.run_id===selected&&selectedState.lon!=null&&selectedState.lat!=null)
@@ -315,6 +316,14 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
   useEffect(()=>{
     if(!visible||!follow)propsMap.current.stopFollowing()
   },[visible,follow])
+
+  useEffect(()=>{
+    if(!visible||autoLineOpened.current||!groups.length)return
+    autoLineOpened.current=true
+    if(scope.line||scope.corridor||selected)return
+    const target=preferredMetroLine(groups,data.latest_run_dates??{})
+    if(target)chooseScope({line:target})
+  },[visible,groups,data.latest_run_dates,scope.line,scope.corridor,selected])
 
   function chooseScope(value:DirectorySelection){
     propsMap.current.showCorridor(null)
@@ -333,22 +342,21 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
       const result=fromList?undefined:await opsApi.getRun(snapshot,id)
       if(snapshotRef.current!==snapshot)return
       const run=result?.run??fromList
-      if(!run)return
+      if(!run||(result?result.service?.mode:byService.get(run.service_id)?.mode)!=='metro')return
       if(run.service_date!==date)chooseDate(run.service_date)
       changeRun(run.id,run,result?.service?.mode)
       setPhysicalFocus(true)
     }catch(error){setError(describeError(error))}
   }
   const changeRun=(id:string,run=byRun.get(id),knownMode?:NetworkMode,keepChart=false)=>{
-    propsMap.current.showCorridor(null)
     const mode=knownMode??(run&&byService.get(run.service_id)?.mode)
+    if(mode!=='metro')return
+    propsMap.current.showCorridor(null)
     const key=run?runCorridorKey(run):''
     setScope(key?{corridor:key}:{});setSelected(id);setPhysicalFocus(false);setFocusChoice('auto');openBottom()
     if(!editor&&!keepChart)setBottomTab(mode==='metro'?'metro':'chart')
   }
   const beginEdit=(run:Run)=>{if(!editor||window.confirm(t("以所选车次替换时刻草稿？"))){
-    const mode=byService.get(run.service_id)?.mode
-    if(mode)setEditMode(mode)
     setEditor(run);setPast([]);setFuture([]);setPopup('run');setBottomTab('chart');openBottom()
   }}
   const updateDraft=(run:Run)=>{if(editor){setPast(old=>[...old.slice(-59),editor]);setFuture([])}setEditor(run)}
@@ -376,7 +384,7 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
     if(!run&&line&&recentLineDate&&recentLineDate!==date){
       const keys=new Set(activeCorridor?[corridorKey(activeCorridor)]:line.corridors.map(corridorKey))
       try{
-        const latest=await opsApi.list(snapshot,recentLineDate)
+        const latest=metroOperations(await opsApi.list(snapshot,recentLineDate))
         if(snapshotRef.current!==snapshot||dateRef.current!==date)return
         run=latest.runs.filter(item=>item.service_date===recentLineDate&&keys.has(runCorridorKey(item))&&playableRun(item))
           .sort((a,b)=>departure(a)-departure(b))[0]
@@ -400,7 +408,7 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
     openBottom()
     await control('play',undefined,line?.mode??byService.get(run.service_id)?.mode)
   }
-  const contextMode=detail?.service?.mode??line?.mode??'rail'
+  const contextMode=detail?.service?.mode??line?.mode??'metro'
   const vehicle=detail?.trainset
   const relatedRuns=vehicle?available.filter(run=>data.assignments.some(item=>item.run_id===run.id&&item.trainset_id===vehicle.id)):[]
   const playable=scopedRuns.some(run=>run.corridor_id&&run.status==='scheduled')
@@ -412,7 +420,7 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
     },undefined,false)
   }
   function openCorridor(value?:Corridor){
-    setPrefill(undefined);setCorridor(value);setEditMode(value?.mode??contextMode);setPopup('corridor')
+    setPrefill(undefined);setCorridor(value);setPopup('corridor')
   }
   function closePopup(){
     if(popup==='corridor'){
@@ -424,16 +432,16 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
   const modalTitle=popup==='new-run'?t("定义新车次"):popup==='run'?t("编辑时刻"):popup==='corridor'?t("通道编排"):
     popup==='plans'?t("计划与车辆"):popup==='vehicle'?t('担当车组'):t("仿真场景")
   return <div className="ops-workbench" hidden={!visible}>
-    <div className="panel-title"><TrainFront size={17}/><h2>{t("运行目录")}</h2></div>
+    <header className="atlas-panel-heading"><span className="atlas-panel-icon"><TrainFront size={20}/></span><div><h2>{t("城轨运行")}</h2><small>{t("北京时间 · 按计划回放 · 非实时位置")}</small></div></header>
     {!snapshot?<p className="ops-message">{t("请先加载交通数据包。")}</p>:<>
-      <OperationsDirectory groups={groups} runs={available} services={byService} date={date} dates={data.dates} datesByMode={data.dates_by_mode}
+      <OperationsDirectory groups={groups} runs={available} services={byService} date={date} dates={data.dates} datesByMode={data.dates_by_mode} modes={['metro']}
         selected={selected} scope={{line:line?.id,corridor:scope.corridor}} onDate={chooseDate} onScope={chooseScope} onRun={run=>changeRun(run.id,run)}/>
       {rightDock&&createPortal(<div hidden={!visible} className="ops-pane ops-inspection">
         {!popup&&error&&<p role="alert" className="error-text ops-message">{error}</p>}
         {!popup&&notice&&<p role="status" className="success ops-message">{notice}</p>}
         <div className="ops-summary">
           <h3>{line?.name??t("运行详情")}</h3>
-          <p className="muted">{line?t(networkName[line.mode]):t('国铁与城市轨道')} · {date}</p>
+          <p className="muted">{line?t(networkName[line.mode]):t('城市轨道')} · {date}</p>
           <p>{t("{0} 趟车次 · {1} 条通道",scopedRuns.length,activeCorridor?1:line?.corridors.length??data.corridors.length)}</p>
           <div className="ops-actions">
             {!detail&&<button className="primary" disabled={!playable&&(!recentLineDate||recentLineDate===date)} onClick={()=>void startPlayback()}>
@@ -455,7 +463,7 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
           <div className="ops-actions">
             <button className="secondary" onClick={()=>void showCorridor(activeCorridor)}>{t('高亮通道')}</button>
             <button className="secondary" onClick={()=>openCorridor(activeCorridor)}>{t('编辑通道')}</button>
-            <button className="secondary" disabled={activeCorridor.current_version===false} onClick={()=>{setEditMode(contextMode);setPopup('new-run')}}>{t("在此通道新建车次")}</button>
+            <button className="secondary" disabled={activeCorridor.current_version===false} onClick={()=>{setPopup('new-run')}}>{t("在此通道新建车次")}</button>
           </div>
         </>}
         {detail&&<>
@@ -502,7 +510,7 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
         </>}
         <div className="ops-side-tools">
           <button className="secondary" onClick={()=>openCorridor()}>{t("通道编排")}</button>
-          <button className="secondary" onClick={()=>{setEditMode(contextMode);setPopup('new-run')}}>{t("定义新车次")}</button>
+          <button className="secondary" onClick={()=>{setPopup('new-run')}}>{t("定义新车次")}</button>
           <button className="secondary" onClick={()=>setPopup('plans')}>{t("计划与车辆")}</button>
           <button className="secondary" onClick={()=>setPopup('scenario')}>{t("仿真场景")}</button>
           {editor&&<button className="secondary" onClick={()=>setPopup('run')}>{t("继续编辑草稿")}</button>}
@@ -540,19 +548,14 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
             const path=activeCorridor?.mode===editMode&&activeCorridor.current_version!==false?activeCorridor:undefined
             beginEdit({...newRun(service,date),corridor_id:path?.id??null,corridor_version:path?.version??null})
           },t("车次服务已创建"))
-        }}><NetworkField mode={editMode} onChange={setEditMode}/>
-          <label>{t("车次号")}<input required maxLength={30} name="trainCode" placeholder={editMode==='rail'?'G1':'7-M-001'}/></label>
+        }}>
+          <label>{t("车次号")}<input required maxLength={30} name="trainCode" placeholder="7-M-001"/></label>
           <div className="ops-actions">
             <button className="primary" disabled={busy}>{t("创建并编排时刻")}</button>
             <button className="secondary" type="button" disabled={!services.length} onClick={()=>beginEdit(newRun(services[0],date))}>{t("从已有车次创建运行实例")}</button>
           </div>
         </form>}
         {popup==='corridor'&&<>
-          <div className="ops-pane"><NetworkField mode={editMode} onChange={mode=>{
-            if(corridorDirty&&!window.confirm(t('放弃未保存的通道草稿？')))return
-            setCorridorDirty(false);setCorridor(undefined);setPrefill(undefined);setEditMode(mode)
-            propsMap.current.showCorridor(null)
-          }}/></div>
           <ControlCorridorEditor key={editMode} mode={editMode} snapshot={snapshot} corridors={data.corridors.filter(item=>!item.mode||item.mode===editMode)}
             selection={selection} prefill={prefill} current={corridor} setCurrent={setCorridor} execute={execute} busy={busy} dirty={setCorridorDirty}
             show={shape=>{if(shape)propsMap.current.revealLayer('corridor');propsMap.current.showCorridor(shape)}}
@@ -678,7 +681,7 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
         distance={(editor?draftPosition:selectedState)?.distance_m??null} seek={time=>void control('seek',time)}
         select={id=>changeRun(id,byRun.get(id),undefined,true)} edit={updateDraft}
         openYard={stop=>openYard(stop,editor?undefined:detail)} focus={()=>openBottom(true)}/>}
-      {bottomTab==='metro'&&<MetroDiagram key={line?.id} lineName={line?.name} line7={line?.id==='metro:reference:shanghai-metro:7'}
+      {bottomTab==='metro'&&<MetroDiagram key={line?.id} lineName={line?.name} line7={line?.id===SHANGHAI_LINE7}
         detail={detail} axis={metroAxis} runs={lineRuns} date={date} dates={data.dates_by_mode?.metro??[]} onDate={chooseDate}
         time={clock.time_s} select={changeRun} seek={time=>void control('seek',time)} locate={inspectStop} openTimetable={()=>setBottomTab('table')}/>}
       </div>,bottomDock)}
@@ -686,11 +689,7 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
   </div>
 })
 
-function NetworkField({mode,onChange}:{mode:NetworkMode;onChange:(mode:NetworkMode)=>void}){
-  return <label>{t('运行制式')}<select value={mode} onChange={event=>onChange(event.target.value as NetworkMode)}>
-    <option value="rail">{t(networkName.rail)}</option><option value="metro">{t(networkName.metro)}</option>
-  </select></label>
-}
+
 
 function OperationsDialog({title,floating,close,children}:{title:string;floating:boolean;close:()=>void;children:ReactNode}){
   const ref=useRef<HTMLDialogElement>(null)
@@ -962,7 +961,7 @@ function OperationsData({snapshot,data,selected,date,execute,busy,onImported}:{
   }
 
   async function download(){
-    const result=await opsApi.export(snapshot,format,selected?[selected]:undefined)
+    const result=await opsApi.export(snapshot,format,selected?[selected]:data.runs.map(run=>run.id))
     const text=result.format==='gtfs'?Uint8Array.from(atob(result.content),c=>c.charCodeAt(0)):result.content
     const url=URL.createObjectURL(new Blob([text],{type:result.format==='gtfs'?'application/zip':'text/plain;charset=utf-8'}))
     const a=document.createElement('a');a.href=url;a.download='railscope-timetable.'+(result.format==='gtfs'?'zip':result.format)
