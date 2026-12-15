@@ -1,0 +1,7 @@
+milestone_id,line_id,line,phase,date,from_station,to_station,source_url,geometry_matches
+700,urban:郑州:ZZ-3,3号线,二期,2023-09-08,营岗,滨河新城南,https://zzjt.zhengzhou.gov.cn/mtjj/7884775.jhtml,0
+703,urban:郑州:ZZ-6,6号线,一期西段,2022-09-30,贾峪,常庄,https://zzjt.zhengzhou.gov.cn/mtjj/6730607.jhtml,0
+704,urban:郑州:ZZ-6,6号线,一期东北段,2024-11-30,冯湾,清华附中,https://zzjt.zhengzhou.gov.cn/jtyw/8859237.jhtml,0
+706,urban:郑州:ZZ-8,8号线,一期,2024-12-29,天健湖,鲁庙,https://public.zhengzhou.gov.cn/D1101X/9828238.jhtml,0
+707,urban:郑州:ZZ-10,10号线,一期,2023-09-28,郑州西站,郑州火车站,https://www.zhengzhou.gov.cn/12345/mtjj/7861686.jhtml,0
+708,urban:郑州:ZZ-12,12号线,一期,2023-12-20,梁湖,龙子湖东,https://swj.zhengzhou.gov.cn/zcfg/8090378.jhtml,0

@@ -1,0 +1,14 @@
+system,city,line_name,phase,branch,from_station,to_station,station_names_in_order,event_type,date,date_precision,forecast,source_url,source_date,source_locator
+metro,郑州,6号线,一期西段,,贾峪,常庄,,开工,2018-01,month,0,https://zzjt.zhengzhou.gov.cn/mtjj/6730607.jhtml,2022-09-30,月精度，非载客
+metro,郑州,6号线,一期西段,,贾峪,常庄,,洞通,2020-12-31,day,0,https://zzjt.zhengzhou.gov.cn/mtjj/6730607.jhtml,2022-09-30,全线隧道贯通，非轨道启用
+metro,郑州,6号线,一期西段,,贾峪,常庄,,轨通,2021-03-31,day,0,https://zzjt.zhengzhou.gov.cn/mtjj/6730607.jhtml,2022-09-30,正线轨通，非载客
+metro,郑州,6号线,一期西段,,贾峪,常庄,,电通,2021-05-09,day,0,https://zzjt.zhengzhou.gov.cn/mtjj/6730607.jhtml,2022-09-30,全线电通，非载客
+metro,郑州,6号线,一期西段,,贾峪,常庄,,非载客试运行,2021-10-28,day,0,https://zzjt.zhengzhou.gov.cn/mtjj/6730607.jhtml,2022-09-30,不等于2022-09-30开通
+metro,郑州,8号线,一期工程,,天健湖,鲁庙,,消防验收,2024-12-09,day,0,https://zzjsj.zhengzhou.gov.cn/gzdt/8887438.jhtml,2024-12,建设局确认12月9日验收；现运营端点依据市政答复9828238，非载客
+metro,厦门,3号线,机场延伸段,,蔡厝,翔安机场,,非载客试运行,2025-11-15,day,0,https://www.crecg.com/crecig/xwzx/gsyw/2025120109302234822/index.html,2025-11-17,承建方确认试运行及临时三权移交；蔡厝不含；机场西预留，不据此认定正式开通
+metro,厦门,3号线,南延段,,厦门火车站,沙坡尾,,安全评估服务采购结果公告,2026-08-21,day,0,https://www.ccgp.gov.cn/cggg/dfgg/zbgg/202608/t20260821_27184189.htm,2026-08-21,采购结果是中标公告，不是通过运营安全评估
+metro,厦门,4号线,公众试乘交路,,集美软件园北,前浯,,公众试乘（非正式开通）,2026-09-16,day,0,https://news.xmnn.cn/xmxw/202609/t20260916_451146.html,2026-09-16,实际试乘交路；西岩跳停，翔安机场不开放，不视为正式载客运营
+metro,厦门,6号线,漳州角美延伸全工程,,龙江明珠,林埭西,,初步设计批复,2019-12-19,day,0,https://fgw.fujian.gov.cn/zfxxgkzl/zfxxgkml/yzdgkdqtxx/201912/t20191220_5165595.htm,2019-12-20,工程边界；林埭西不含；不是开通
+metro,厦门,6号线,漳州角美延伸全工程,,龙江明珠,林埭西,,非载客试运行,2026-03-23,day,0,https://jtyst.fujian.gov.cn/zwgk/jtyw/mtsy/202603/t20260324_7115242.htm,2026-03-24,当日在角美东启动；双端点为工程范围，并不推定每班所走区间
+metro,厦门,6号线,林华段,,林埭西,华侨大学,,通过初期运营前安全评估,2026-07,month,0,https://jtyst.fujian.gov.cn/zwgk/jtyw/mtsy/202609/t20260916_7214318.htm,2026-09-16,省交通运输厅记录通过评估月份，不等于开通
+metro,厦门,6号线,林华及角美贯通试乘交路,,角江路,华侨大学,,公众试乘（非正式开通）,2026-09-16,day,0,https://www.fj.gov.cn/xwdt/fjyw/202609/t20260917_7214541.htm,2026-09-17,实际交路；陈井跳停、石美与龙江明珠未开，不视为正式载客运营
