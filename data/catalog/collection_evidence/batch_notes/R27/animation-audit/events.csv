@@ -1,0 +1,11 @@
+﻿city,line_id,line,id,date,precision,kind,status,forecast,label,section_id,origin,destination,geometry_source,source_url,parts,km,origin_gap_km,destination_gap_km,check
+台州,urban:台州:TZ-S1,S1线,211,2022-12-28,day,载客开通,operating,0,首通段,urban:台州:TZ-S1-SEC01,台州火车站,城南,移交包 · 现状轨道参考,https://tzapp.taizhou.com.cn/webDetails/news?id=2349685&tenantId=64,1,49.723,,,missing_station_coordinates
+淮安,urban:淮安:HA-1,有轨电车1号线,563,2014-02-19,day,开工,construction,0,开工建设,,,,,https://zh.wikipedia.org/wiki/%E6%B7%AE%E5%AE%89%E6%9C%89%E8%BD%A8%E7%94%B5%E8%BD%A61%E5%8F%B7%E7%BA%BF,0,,,,no_geometry
+淮安,urban:淮安:HA-1,有轨电车1号线,562,2015-12-28,day,载客开通,operating,0,首通段,urban:淮安:HA-1-SEC01,体育馆,南门,,https://zh.wikipedia.org/wiki/%E6%B7%AE%E5%AE%89%E6%9C%89%E8%BD%A8%E7%94%B5%E8%BD%A61%E5%8F%B7%E7%BA%BF,0,,,,no_geometry
+盐城,urban:盐城:YC-SRT1,SRT一号线,611,2021-04-16,day,载客开通,operating,0,首通段,urban:盐城:YC-SRT1-SEC01,青年路跃进路口,青年路宝兴路口,,https://www.zgjssw.gov.cn/shixianchuanzhen/yancheng/202104/t20210417_7051242.shtml,0,,,,no_geometry
+红河州,urban:红河州:HONGHE-1,红河现代有轨电车,640,2023-01-01,day,载客开通,operating,0,初期运营（专业百科口径）,urban:红河州:HONGHE-1-SEC01,红河综保区,汽车客运站,,https://zhrail.huijiwiki.com/wiki/Nav%3A%E7%BA%A2%E6%B2%B3%E5%9F%8E%E5%B8%82%E8%BD%A8%E9%81%93%E4%BA%A4%E9%80%9A,0,,,,no_geometry
+红河州,urban:红河州:HONGHE-1,红河现代有轨电车,641,2024-07-25,day,停运,disused,0,设备检修暂停运营,urban:红河州:HONGHE-1-SEC01,红河综保区,汽车客运站,,https://www.nbd.com.cn/articles/2024-08-21/3514636.html,0,,,,no_geometry
+芜湖,urban:芜湖:WHU-1,1号线,652,2021-11-03,day,载客开通,operating,0,按来源所述开通区段记录,urban:芜湖:WHU-1-01,保顺路,白马山,移交包 · 现状轨道参考,https://www.wuhu.gov.cn/openness/public/6596211/36639061.html,1,29.967,,,missing_station_coordinates
+芜湖,urban:芜湖:WHU-2,2号线,653,2021-12-28,day,载客开通,operating,0,按来源所述开通区段记录,urban:芜湖:WHU-2-01,鸠兹广场,万春湖路,,https://bkso.baidu.com/item/芜湖轨道交通/8955018,0,,,,no_geometry
+金义东市域,osmdate:ae89922d63e88a735e05d8a911676430,金义东市域轨道交通金义线,1782,2021-06-28,day,轨段启用,operating,0,现状轨道参考,trackdate:73aa827a9bcb96d7f5a168b07d1aa683,,,OSM · 轨段日期参考,https://wiki.openstreetmap.org/wiki/Key:start_date,3,19.582,,,missing_station_coordinates
+黄石,urban:黄石:HS-1,有轨电车1号线,797,2022-12-28,day,载客开通,operating,0,一期,urban:黄石:HS-1-SEC01,黄石大道,市民之家,,https://zjj.huangshi.gov.cn/xxgk_7967/fdzdgknr/qtzdgknr/hygq2021/202212/t20221228_977336.html,0,,,,no_geometry
