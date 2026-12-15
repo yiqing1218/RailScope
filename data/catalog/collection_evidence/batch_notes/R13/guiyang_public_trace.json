@@ -1,0 +1,67 @@
+{
+  "opened_reference": "https://travel.cnr.cn/dj/20220330/t20220330_525780622.shtml",
+  "data_timestamp": "2026-12-15T08:47:50Z",
+  "attribution": "Data © OpenStreetMap contributors, ODbL 1.0",
+  "query": "[maxsize:268435456][out:json][timeout:25];way[\"railway\"=\"rail\"][\"name\"~\"环城|环线|小碧|白云|市域\"](26.37,106.44,26.51,106.66);out geom;",
+  "truncated": false,
+  "way_count": 128,
+  "node_count": 396,
+  "method": "Current OSM named open main track ways, shared-node undirected graph. Station candidates within 250m of the timetable station position, not exact platform boundaries, not directed operational validation. OSM IDs are source references only.",
+  "station_candidate_counts": [
+    [
+      "花溪大学城",
+      2
+    ],
+    [
+      "党武",
+      6
+    ],
+    [
+      "天河潭",
+      0
+    ],
+    [
+      "贵安",
+      0
+    ]
+  ],
+  "borders": [
+    {
+      "from": "花溪大学城",
+      "to": "党武",
+      "pairs_connected": 6,
+      "best": {
+        "start": 5775015041,
+        "end": 3740822582,
+        "station_offsets_m": [
+          177.23441968012713,
+          50.910007841554744
+        ],
+        "length_m": 2199.575320096252,
+        "ways": [
+          609725253,
+          609725252,
+          609725243,
+          609725242,
+          609725245,
+          609725244,
+          667873241,
+          667873243,
+          667873247
+        ]
+      }
+    },
+    {
+      "from": "党武",
+      "to": "天河潭",
+      "pairs_connected": 0,
+      "best": null
+    },
+    {
+      "from": "天河潭",
+      "to": "贵安",
+      "pairs_connected": 0,
+      "best": null
+    }
+  ]
+}
