@@ -1,0 +1,851 @@
+system,city,line_name,branch,direction,seq,station_name,station_code,former_name,interchange_lines,longitude,latitude,coordinate_system,source_url,source_date,source_locator
+metro,上海,10号线,航中路支路,基隆路→航中路,1,基隆路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,2,港城路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,3,高桥,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,4,高桥西,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,5,双江路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,6,国帆路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,7,新江湾城,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,8,殷高东路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,9,三门路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,10,江湾体育场,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,11,五角场,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,12,国权路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,13,同济大学,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,14,四平路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,15,邮电新村,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,16,海伦路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,17,四川北路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,18,天潼路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,19,南京东路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,20,豫园,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,21,老西门,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,22,一大会址·新天地,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,23,陕西南路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,24,上海图书馆,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,25,交通大学,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,26,虹桥路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,27,宋园路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,28,伊犁路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,29,水城路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,30,龙溪路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,31,龙柏新村,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,32,紫藤路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,航中路支路,基隆路→航中路,33,航中路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,1,基隆路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,2,港城路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,3,高桥,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,4,高桥西,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,5,双江路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,6,国帆路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,7,新江湾城,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,8,殷高东路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,9,三门路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,10,江湾体育场,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,11,五角场,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,12,国权路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,13,同济大学,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,14,四平路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,15,邮电新村,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,16,海伦路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,17,四川北路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,18,天潼路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,19,南京东路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,20,豫园,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,21,老西门,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,22,一大会址·新天地,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,23,陕西南路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,24,上海图书馆,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,25,交通大学,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,26,虹桥路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,27,宋园路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,28,伊犁路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,29,水城路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,30,龙溪路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,31,上海动物园,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,32,虹桥1号航站楼,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,33,虹桥2号航站楼,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,虹桥火车站交路,基隆路→虹桥火车站,34,虹桥火车站,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,1,嘉定北,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,2,嘉定西,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,3,白银路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,4,嘉定新城,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,5,马陆,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,6,陈翔公路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,7,南翔,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,8,桃浦新村,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,9,武威路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,10,祁连山路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,11,李子园,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,12,上海西站,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,13,真如,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,14,枫桥路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,15,曹杨路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,16,隆德路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,17,江苏路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,18,交通大学,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,19,徐家汇,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,20,上海游泳馆,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,21,龙华,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,22,云锦路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,23,龙耀路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,24,东方体育中心,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,25,三林,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,26,三林东,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,27,浦三路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,28,康恒路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,29,御桥,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,30,罗山路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,31,秀沿路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,32,康新公路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,嘉定北交路,嘉定北→迪士尼,33,迪士尼,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,1,迪士尼,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,2,康新公路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,3,秀沿路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,4,罗山路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,5,御桥,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,6,康恒路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,7,浦三路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,8,三林东,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,9,三林,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,10,东方体育中心,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,11,龙耀路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,12,云锦路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,13,龙华,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,14,上海游泳馆,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,15,徐家汇,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,16,交通大学,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,17,江苏路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,18,隆德路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,19,曹杨路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,20,枫桥路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,21,真如,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,22,上海西站,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,23,李子园,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,24,祁连山路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,25,武威路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,26,桃浦新村,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,27,南翔,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,28,陈翔公路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,29,马陆,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,30,嘉定新城,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,31,上海赛车场,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,32,昌吉东路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,33,上海汽车城,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,34,安亭,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,35,兆丰路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,36,光明路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,花桥支线交路,迪士尼→花桥,37,花桥,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,1,七莘路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,2,虹莘路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,3,顾戴路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,4,东兰路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,5,虹梅路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,6,虹漕路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,7,桂林公园,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,8,漕宝路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,9,龙漕路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,10,龙华,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,11,龙华中路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,12,大木桥路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,13,嘉善路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,14,陕西南路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,15,南京西路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,16,汉中路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,17,曲阜路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,18,天潼路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,19,国际客运中心,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,20,提篮桥,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,21,大连路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,22,江浦公园,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,23,宁国路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,24,隆昌路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,25,爱国路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,26,复兴岛,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,27,东陆路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,28,巨峰路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,29,杨高北路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,30,金京路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,31,申江路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,,七莘路→金海路,32,金海路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,1,金运路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,2,金沙江西路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,3,丰庄,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,4,祁连山南路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,5,真北路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,6,大渡河路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,7,金沙江路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,8,隆德路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,9,武宁路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,10,长寿路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,11,江宁路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,12,汉中路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,13,自然博物馆,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,14,南京西路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,15,淮海中路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,16,一大会址·新天地,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,17,马当路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,18,世博会博物馆,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,19,世博大道,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,20,长清路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,21,成山路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,22,东明路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,23,华鹏路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,24,下南路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,25,北蔡,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,26,陈春路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,27,莲溪路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,28,华夏中路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,29,中科路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,30,学林路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,,金运路→张江路,31,张江路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,1,封浜,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,2,乐秀路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,3,临洮路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,4,嘉怡路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,5,定边路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,6,真新新村,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,7,真光路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,8,铜川路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,9,真如,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,10,中宁路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,11,曹杨路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,12,武宁路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,13,武定路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,14,静安寺,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,15,一大会址·黄陂南路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,16,大世界,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,17,豫园,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,18,陆家嘴,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,19,浦东南路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,20,浦东大道,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,21,源深路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,22,昌邑路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,23,歇浦路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,24,云山路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,25,蓝天路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,26,黄杨路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,27,云顺路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,28,浦东足球场,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,29,金粤路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,,封浜→桂桥路,30,桂桥路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,1,顾村公园,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,2,锦秋路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,3,丰翔路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,4,南大路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,5,祁安路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,6,古浪路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,7,武威东路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,8,上海西站,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,9,铜川路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,10,梅岭北路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,11,大渡河路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,12,长风公园,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,13,娄山关路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,14,红宝石路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,15,姚虹路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,16,吴中路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,17,桂林路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,18,桂林公园,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,19,上海南站,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,20,华东理工大学,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,21,罗秀路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,22,朱梅路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,23,景洪路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,24,虹梅南路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,25,景西路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,26,曙建路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,27,双柏路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,28,元江路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,29,永德路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,,顾村公园→紫竹高新区,30,紫竹高新区,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,16号线,,龙阳路→滴水湖,1,龙阳路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=16号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,16号线,,龙阳路→滴水湖,2,华夏中路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=16号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,16号线,,龙阳路→滴水湖,3,罗山路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=16号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,16号线,,龙阳路→滴水湖,4,周浦东,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=16号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,16号线,,龙阳路→滴水湖,5,鹤沙航城,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=16号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,16号线,,龙阳路→滴水湖,6,航头东,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=16号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,16号线,,龙阳路→滴水湖,7,新场,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=16号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,16号线,,龙阳路→滴水湖,8,野生动物园,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=16号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,16号线,,龙阳路→滴水湖,9,惠南,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=16号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,16号线,,龙阳路→滴水湖,10,惠南东,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=16号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,16号线,,龙阳路→滴水湖,11,书院,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=16号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,16号线,,龙阳路→滴水湖,12,临港大道,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=16号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,16号线,,龙阳路→滴水湖,13,滴水湖,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=16号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,17号线,,虹桥火车站→西岑,1,虹桥火车站,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=17号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,17号线,,虹桥火车站→西岑,2,国家会展中心,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=17号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,17号线,,虹桥火车站→西岑,3,蟠龙路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=17号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,17号线,,虹桥火车站→西岑,4,徐盈路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=17号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,17号线,,虹桥火车站→西岑,5,徐泾北城,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=17号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,17号线,,虹桥火车站→西岑,6,嘉松中路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=17号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,17号线,,虹桥火车站→西岑,7,赵巷,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=17号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,17号线,,虹桥火车站→西岑,8,汇金路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=17号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,17号线,,虹桥火车站→西岑,9,青浦新城,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=17号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,17号线,,虹桥火车站→西岑,10,漕盈路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=17号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,17号线,,虹桥火车站→西岑,11,淀山湖大道,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=17号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,17号线,,虹桥火车站→西岑,12,朱家角,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=17号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,17号线,,虹桥火车站→西岑,13,东方绿舟,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=17号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,17号线,,虹桥火车站→西岑,14,西岑,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=17号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,1,康文路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,2,呼兰路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,3,爱辉路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,4,长江西路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,5,通南路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,6,长江南路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,7,殷高路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,8,上海财经大学,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,9,复旦大学,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,10,国权路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,11,抚顺路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,12,江浦路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,13,江浦公园,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,14,平凉路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,15,丹阳路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,16,昌邑路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,17,民生路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,18,杨高中路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,19,迎春路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,20,龙阳路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,21,芳芯路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,22,北中路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,23,莲溪路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,24,御桥,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,25,康桥,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,26,周浦,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,27,繁荣路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,28,沈梅路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,29,鹤涛路,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,30,下沙,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,,康文路→航头,31,航头,,,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,北京,1号线,,苹果园→四惠东,1,苹果园,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,2,古城,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,3,八角游乐园,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,4,八宝山,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,5,玉泉路,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,6,五棵松,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,7,万寿路,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,8,公主坟,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,9,军事博物馆,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,10,木樨地,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,11,南礼士路,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,12,复兴门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,13,西单,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,14,天安门西,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,15,天安门东,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,16,王府井,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,17,东单,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,18,建国门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,19,永安里,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,20,国贸,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,21,大望路,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,22,四惠,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,1号线,,苹果园→四惠东,23,四惠东,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,2号线,,官方首表环向,1,西直门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,2号线,,官方首表环向,2,车公庄,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,2号线,,官方首表环向,3,阜成门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,2号线,,官方首表环向,4,复兴门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,2号线,,官方首表环向,5,长椿街,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,2号线,,官方首表环向,6,宣武门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,2号线,,官方首表环向,7,和平门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,2号线,,官方首表环向,8,前门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,2号线,,官方首表环向,9,崇文门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,2号线,,官方首表环向,10,北京站,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,2号线,,官方首表环向,11,建国门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,2号线,,官方首表环向,12,朝阳门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,2号线,,官方首表环向,13,东四十条,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,2号线,,官方首表环向,14,东直门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,2号线,,官方首表环向,15,雍和宫,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,2号线,,官方首表环向,16,安定门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,2号线,,官方首表环向,17,鼓楼大街,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,2号线,,官方首表环向,18,积水潭,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,7号线,,北京西站→环球度假区,1,北京西站,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,2,湾子,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,3,达官营,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,4,广安门内,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,5,菜市口,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,6,虎坊桥,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,7,珠市口,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,8,桥湾,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,9,磁器口,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,10,广渠门内,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,11,广渠门外,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,12,双井,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,13,九龙山,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,14,大郊亭,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,15,百子湾,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,16,化工,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,17,南楼梓庄,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,18,欢乐谷景区,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,19,垡头,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,20,双合,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,21,焦化厂,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,22,黄厂,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,23,郎辛庄,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,24,黑庄户,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,25,万盛西,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,26,万盛东,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,27,群芳,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,28,高楼金,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,29,花庄,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,7号线,,北京西站→环球度假区,30,环球度假区,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,1,朱辛庄,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,2,育知路,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,3,平西府,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,4,回龙观东大街,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,5,霍营,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,6,育新,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,7,西小口,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,8,永泰庄,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,9,林萃桥,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,10,森林公园南门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,11,奥林匹克公园,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,12,奥体中心,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,13,北土城,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,14,安华桥,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,15,安德里北街,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,16,鼓楼大街,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,17,什刹海,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,18,南锣鼓巷,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,19,中国美术馆,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,20,金鱼胡同,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,21,王府井,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,22,前门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,23,珠市口,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,24,天桥,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,25,永定门外,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,26,木樨园,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,27,海户屯,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,28,大红门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,29,大红门南,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,30,和义,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,31,东高地,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,32,火箭万源,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,33,五福堂,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,34,德茂,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,,朱辛庄→瀛海,35,瀛海,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,9号线,,国家图书馆→郭公庄,1,国家图书馆,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=8,,9号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,9号线,,国家图书馆→郭公庄,2,白石桥南,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=8,,9号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,9号线,,国家图书馆→郭公庄,3,白堆子,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=8,,9号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,9号线,,国家图书馆→郭公庄,4,军事博物馆,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=8,,9号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,9号线,,国家图书馆→郭公庄,5,北京西站,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=8,,9号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,9号线,,国家图书馆→郭公庄,6,六里桥东,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=8,,9号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,9号线,,国家图书馆→郭公庄,7,六里桥,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=8,,9号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,9号线,,国家图书馆→郭公庄,8,七里庄,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=8,,9号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,9号线,,国家图书馆→郭公庄,9,丰台东大街,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=8,,9号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,9号线,,国家图书馆→郭公庄,10,丰台南路,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=8,,9号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,9号线,,国家图书馆→郭公庄,11,科怡路,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=8,,9号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,9号线,,国家图书馆→郭公庄,12,丰台科技园,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=8,,9号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,9号线,,国家图书馆→郭公庄,13,郭公庄,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=8,,9号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,10号线,,官方首表环向,1,巴沟,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,2,苏州街,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,3,海淀黄庄,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,4,知春里,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,5,知春路,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,6,西土城,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,7,牡丹园,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,8,健德门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,9,北土城,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,10,安贞门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,11,惠新西街南口,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,12,芍药居,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,13,太阳宫,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,14,三元桥,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,15,亮马桥,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,16,农业展览馆,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,17,团结湖,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,18,呼家楼,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,19,金台夕照,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,20,国贸,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,21,双井,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,22,劲松,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,23,潘家园,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,24,十里河,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,25,分钟寺,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,26,成寿寺,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,27,宋家庄,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,28,石榴庄,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,29,大红门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,30,角门东,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,31,角门西,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,32,草桥,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,33,纪家庙,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,34,首经贸,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,35,丰台站,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,36,泥洼,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,37,西局,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,38,六里桥,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,39,莲花桥,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,40,公主坟,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,41,西钓鱼台,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,42,慈寿寺,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,43,车道沟,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,44,长春桥,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,10号线,,官方首表环向,45,火器营,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,11号线,,模式口→新首钢,1,模式口,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=10,,11号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,11号线,,模式口→新首钢,2,金安桥,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=10,,11号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,11号线,,模式口→新首钢,3,北辛安,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=10,,11号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,11号线,,模式口→新首钢,4,新首钢,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=10,,11号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,1,清华东路西口,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,2,六道口,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,3,北沙滩,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,4,奥林匹克公园,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,5,安立路,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,6,大屯路东,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,7,关庄,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,8,望京西,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,9,望京,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,10,望京东,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,11,崔各庄,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,12,马泉营,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,13,孙河,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,14,国展,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,15,花梨坎,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,16,后沙峪,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,17,南法信,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,18,石门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,19,顺义,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,,清华东路西口→俸伯,20,俸伯,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,19号线,,新宫→牡丹园,1,新宫,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=16,,19号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,19号线,,新宫→牡丹园,2,新发地,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=16,,19号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,19号线,,新宫→牡丹园,3,草桥,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=16,,19号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,19号线,,新宫→牡丹园,4,景风门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=16,,19号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,19号线,,新宫→牡丹园,5,牛街,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=16,,19号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,19号线,,新宫→牡丹园,6,太平桥,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=16,,19号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,19号线,,新宫→牡丹园,7,平安里,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=16,,19号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,19号线,,新宫→牡丹园,8,积水潭,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=16,,19号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,19号线,,新宫→牡丹园,9,北太平庄,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=16,,19号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,19号线,,新宫→牡丹园,10,牡丹园,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=16,,19号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,八通线,,四惠→环球度假区,1,四惠,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=17,,八通线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,八通线,,四惠→环球度假区,2,四惠东,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=17,,八通线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,八通线,,四惠→环球度假区,3,高碑店,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=17,,八通线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,八通线,,四惠→环球度假区,4,传媒大学,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=17,,八通线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,八通线,,四惠→环球度假区,5,双桥,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=17,,八通线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,八通线,,四惠→环球度假区,6,管庄,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=17,,八通线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,八通线,,四惠→环球度假区,7,八里桥,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=17,,八通线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,八通线,,四惠→环球度假区,8,通州北苑,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=17,,八通线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,八通线,,四惠→环球度假区,9,果园,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=17,,八通线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,八通线,,四惠→环球度假区,10,九棵树,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=17,,八通线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,八通线,,四惠→环球度假区,11,梨园,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=17,,八通线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,八通线,,四惠→环球度假区,12,临河里,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=17,,八通线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,八通线,,四惠→环球度假区,13,土桥,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=17,,八通线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,八通线,,四惠→环球度假区,14,花庄,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=17,,八通线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,八通线,,四惠→环球度假区,15,环球度假区,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=17,,八通线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,大兴线,,公益西桥→天宫院,1,公益西桥,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=19,,大兴线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,大兴线,,公益西桥→天宫院,2,新宫,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=19,,大兴线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,大兴线,,公益西桥→天宫院,3,西红门,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=19,,大兴线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,大兴线,,公益西桥→天宫院,4,高米店北,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=19,,大兴线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,大兴线,,公益西桥→天宫院,5,高米店南,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=19,,大兴线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,大兴线,,公益西桥→天宫院,6,枣园,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=19,,大兴线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,大兴线,,公益西桥→天宫院,7,清源路,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=19,,大兴线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,大兴线,,公益西桥→天宫院,8,黄村西大街,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=19,,大兴线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,大兴线,,公益西桥→天宫院,9,黄村火车站,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=19,,大兴线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,大兴线,,公益西桥→天宫院,10,义和庄,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=19,,大兴线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,大兴线,,公益西桥→天宫院,11,生物医药基地,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=19,,大兴线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,大兴线,,公益西桥→天宫院,12,天宫院,,,,,,,https://www.bjmoa.cn/metroLineList.html?sline=19,,大兴线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,4号线,,安河桥北→公益西桥,1,安河桥北,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,2,北宫门,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,3,西苑,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,4,圆明园,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,5,北京大学东门,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,6,中关村,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,7,海淀黄庄,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,8,人民大学,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,9,魏公村,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,10,国家图书馆,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,11,动物园,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,12,西直门,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,13,新街口,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,14,平安里,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,15,西四,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,16,灵境胡同,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,17,西单,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,18,宣武门,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,19,菜市口,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,20,陶然亭,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,21,北京南站,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,22,马家堡,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,23,角门西,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,北京,4号线,,安河桥北→公益西桥,24,公益西桥,,,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,广州,3号线,主线端点组合,海傍→天河客运站,1,海傍,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,2,海涌路,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,3,石碁南,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,4,傍江,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,5,番禺广场,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,6,市桥,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,7,汉溪长隆,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,8,大石,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,9,厦滘,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,10,沥滘,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,11,大塘,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,12,客村,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,13,广州塔,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,14,珠江新城,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,15,体育西路,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,16,石牌桥,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,17,岗顶,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,18,华师,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,19,五山,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,主线端点组合,海傍→天河客运站,20,天河客运站,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,1,机场北(T2),,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,2,机场南(1号航站楼),,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,3,高增,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,4,人和,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,5,龙归,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,6,嘉禾望岗,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,7,白云大道北,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,8,永泰,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,9,同和,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,10,京溪南方医院,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,11,梅花园,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,12,燕塘,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,13,广州东站,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,14,林和西,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,15,体育西路,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,16,珠江新城,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,17,广州塔,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,18,客村,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,19,大塘,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,20,沥滘,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,21,厦滘,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,22,大石,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,23,汉溪长隆,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,24,市桥,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,25,番禺广场,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,26,傍江,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,27,石碁南,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,28,海涌路,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,北延贯通端点组合,机场北(T2)→海傍,29,海傍,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,西段,浔峰岗→广州体育馆,1,浔峰岗,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=浔峰岗/广州体育馆; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,西段,浔峰岗→广州体育馆,2,浔峰岗北,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=浔峰岗/广州体育馆; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,西段,浔峰岗→广州体育馆,3,西洲,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=浔峰岗/广州体育馆; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,西段,浔峰岗→广州体育馆,4,聚龙,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=浔峰岗/广州体育馆; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,西段,浔峰岗→广州体育馆,5,广州白云站,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=浔峰岗/广州体育馆; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,西段,浔峰岗→广州体育馆,6,棠涌,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=浔峰岗/广州体育馆; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,西段,浔峰岗→广州体育馆,7,新市墟,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=浔峰岗/广州体育馆; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,西段,浔峰岗→广州体育馆,8,白云文化广场,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=浔峰岗/广州体育馆; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,西段,浔峰岗→广州体育馆,9,广州体育馆,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=浔峰岗/广州体育馆; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,东段,二沙岛→大学城南,1,二沙岛,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=二沙岛/大学城南; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,东段,二沙岛→大学城南,2,赤岗塔,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=二沙岛/大学城南; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,东段,二沙岛→大学城南,3,赤岗,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=二沙岛/大学城南; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,东段,二沙岛→大学城南,4,赤沙北,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=二沙岛/大学城南; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,东段,二沙岛→大学城南,5,赤沙,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=二沙岛/大学城南; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,东段,二沙岛→大学城南,6,北山,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=二沙岛/大学城南; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,东段,二沙岛→大学城南,7,官洲,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=二沙岛/大学城南; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,东段,二沙岛→大学城南,8,大学城北,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=二沙岛/大学城南; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,东段,二沙岛→大学城南,9,大学城南,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=二沙岛/大学城南; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,1,乐嘉路,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,2,云霄路,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,3,新市墟,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,4,马务,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,5,鹤边,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,6,鹤龙,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,7,彭边,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,8,嘉禾望岗,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,9,白云东平,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,10,夏良,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,11,太和,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,12,竹料,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,13,钟落潭,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,14,马沥,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,15,新和,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,16,太平,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,17,神岗,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,18,赤草,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,19,从化客运站,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,主线,乐嘉路→东风,20,东风,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,知识城支线,新和→镇龙,1,新和,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线支线(知识城线); 首末站=新和/镇龙; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,知识城支线,新和→镇龙,2,红卫,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线支线(知识城线); 首末站=新和/镇龙; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,知识城支线,新和→镇龙,3,新南,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线支线(知识城线); 首末站=新和/镇龙; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,知识城支线,新和→镇龙,4,枫下,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线支线(知识城线); 首末站=新和/镇龙; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,知识城支线,新和→镇龙,5,知识城,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线支线(知识城线); 首末站=新和/镇龙; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,知识城支线,新和→镇龙,6,何棠下,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线支线(知识城线); 首末站=新和/镇龙; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,知识城支线,新和→镇龙,7,旺村,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线支线(知识城线); 首末站=新和/镇龙; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,知识城支线,新和→镇龙,8,汤村,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线支线(知识城线); 首末站=新和/镇龙; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,知识城支线,新和→镇龙,9,镇龙北,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线支线(知识城线); 首末站=新和/镇龙; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,知识城支线,新和→镇龙,10,镇龙,,,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线支线(知识城线); 首末站=新和/镇龙; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,深圳,12号线,,左炮台东→松岗,1,左炮台东,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,2,太子湾,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,3,海上世界,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,4,花果山,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,5,四海,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,6,南油,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,7,南光,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,8,南山,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,9,桃园,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,10,南头古城,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,11,中山公园,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,12,同乐南,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,13,新安公园,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,14,灵芝,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,15,上川,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,16,流塘,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,17,宝安客运站,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,18,宝田一路,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,19,平峦山,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,20,西乡桃源,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,21,钟屋南,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,22,黄田,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,23,兴围,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,24,机场东,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,25,福围,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,26,怀德,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,27,福永,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,28,桥头西,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,29,福海西,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,30,国展,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,31,国展北,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,32,海上田园南,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,33,海上田园东,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,34,蚝乡,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,35,沙蚝,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,36,沙井古墟,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,37,步涌,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,38,朗下,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,12号线,,左炮台东→松岗,39,松岗,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,14号线,,沙田→岗厦北,1,沙田,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,14号线,,沙田→岗厦北,2,坑梓,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,14号线,,沙田→岗厦北,3,坪山中心,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,14号线,,沙田→岗厦北,4,坪山广场,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,14号线,,沙田→岗厦北,5,坪山围,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,14号线,,沙田→岗厦北,6,锦龙,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,14号线,,沙田→岗厦北,7,宝龙,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,14号线,,沙田→岗厦北,8,南约,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,14号线,,沙田→岗厦北,9,嶂背,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,14号线,,沙田→岗厦北,10,大运,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,14号线,,沙田→岗厦北,11,坳背,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,14号线,,沙田→岗厦北,12,四联,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,14号线,,沙田→岗厦北,13,六约北,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,14号线,,沙田→岗厦北,14,石芽岭,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,14号线,,沙田→岗厦北,15,布吉,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,14号线,,沙田→岗厦北,16,罗湖北,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,14号线,,沙田→岗厦北,17,黄木岗,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,14号线,,沙田→岗厦北,18,岗厦北,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,1,田心,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,2,技术大学,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,3,石井,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,4,燕子湖,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,5,沙壆,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,6,东纵纪念馆,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,7,坪环,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,8,坪山围,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,9,六和,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,10,新和,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,11,坪山,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,12,宝龙同乐,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,13,龙东,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,14,新塘围,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,15,双龙,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,16,龙园,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,17,盛平,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,18,尚景,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,19,回龙埔,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,20,愉园,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,21,黄阁坑,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,22,龙城公园,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,23,大运中心,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,24,大运,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,25,金源,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,26,吉溪,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,27,大安,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,28,园山,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,29,大康,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,30,福坑,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,31,安良,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,深圳,16号线,,田心→园山西坑,32,园山西坑,,,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）
+metro,成都,8号线,,桂龙路→龙港,1,桂龙路,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,2,桂林,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,3,同乐,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,4,龙潭寺,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,5,龙潭立交,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,6,圣灯公园,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,7,十里店,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,8,理工大学,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,9,东郊记忆,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,10,杉板桥,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,11,万年路,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,12,双桥路,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,13,东大路,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,14,净居寺,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,15,东光,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,16,东湖公园,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,17,川大望江校区,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,18,倪家桥,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,19,芳草街,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,20,永丰,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,21,九兴大道,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,22,高朋大道,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,23,殷家林,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,24,庆安,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,25,石羊,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,26,三元,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,27,顺风,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,28,珠江路,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,29,川大江安校区,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,30,文星,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,31,莲花,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,8号线,,桂龙路→龙港,32,龙港,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,1,瓦窑滩,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,2,万家湾,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,3,培风,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,4,万寿桥,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,5,东坡路,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,6,光华村,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,7,杜甫草堂,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,8,青羊宫,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,9,小南街,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,10,文翁石室,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,11,华西坝,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,12,新南门,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,13,九眼桥,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,14,三官堂,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,15,净居寺,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,16,四川师大,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,17,娇子立交,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,18,幸福梅林,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,19,三圣花乡,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,20,龙华寺,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,,瓦窑滩→龙安,21,龙安,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,1,蜀鑫路,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,2,金沙滨河公园,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,3,黄忠,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,4,羊犀立交,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,5,金牛公园,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,6,花照壁北,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,7,金府,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,8,新桥,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,9,沙河源,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,10,洞子口,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,11,王贾桥,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,12,双水碾,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,13,韦家碾,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,14,赖家店,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,15,鲤鱼湾,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,16,范家巷,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,17,三圣寺,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,18,石门坎,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,19,旃檀寺,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,20,兴城大道,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,21,慈义,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,,蜀鑫路→石佛,22,石佛,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,1,双流机场2航站楼东,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,2,寺圣,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,3,星月,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,4,光明,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,5,谢家渡,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,6,珠江路,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,7,大同,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,8,石羊东,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,9,新园大道,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,10,市一医院,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,11,益州大道,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,12,金融城北,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,13,府城桥,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,14,金石路,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,15,棬子树,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,16,锦逸,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,17,娇子立交,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,18,海桐街,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,19,航天立交,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,20,惠王陵,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,21,玉石,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,,双流机场2航站楼东→龙泉驿火车站南,22,龙泉驿火车站南,,,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。

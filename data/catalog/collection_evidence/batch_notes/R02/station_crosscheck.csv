@@ -1,0 +1,13 @@
+line_name,official_edges,also_in_amap,official_edges_not_matched_verbatim,reference_url
+1号线,22,22,,https://map.amap.com/service/subway?srhdata=1100_drw_beijing.json
+2号线,18,18,,https://map.amap.com/service/subway?srhdata=1100_drw_beijing.json
+7号线,29,29,,https://map.amap.com/service/subway?srhdata=1100_drw_beijing.json
+8号线,34,34,,https://map.amap.com/service/subway?srhdata=1100_drw_beijing.json
+9号线,12,12,,https://map.amap.com/service/subway?srhdata=1100_drw_beijing.json
+10号线,45,45,,https://map.amap.com/service/subway?srhdata=1100_drw_beijing.json
+11号线,3,3,,https://map.amap.com/service/subway?srhdata=1100_drw_beijing.json
+15号线,19,19,,https://map.amap.com/service/subway?srhdata=1100_drw_beijing.json
+19号线,9,9,,https://map.amap.com/service/subway?srhdata=1100_drw_beijing.json
+八通线,14,14,,https://map.amap.com/service/subway?srhdata=1100_drw_beijing.json
+大兴线,11,11,,https://map.amap.com/service/subway?srhdata=1100_drw_beijing.json
+4号线,23,23,,https://map.amap.com/service/subway?srhdata=1100_drw_beijing.json
