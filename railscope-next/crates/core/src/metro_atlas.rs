@@ -178,6 +178,8 @@ pub fn read_area(pack: &Pack, bounds: Bounds, shanghai: bool, include_base: bool
         base: vec![],
         truncated: false,
     };
+    // The Shanghai overlay admits specific suburban projects tagged as rail,
+    // not national main lines crossing the same map bounds.
     let mut query=db.prepare(
         "SELECT e.id,e.name,e.status,e.source_ref,src.source_version,e.verification,e.confidence,g.wgs84_wkb,
                 ed.from_node,ed.to_node,CAST(json_extract(src.tags,'$.start_date') AS TEXT),CAST(json_extract(src.tags,'$.colour') AS TEXT)
@@ -185,9 +187,9 @@ pub fn read_area(pack: &Pack, bounds: Bounds, shanghai: bool, include_base: bool
          JOIN entity e ON e.id=g.entity_id JOIN edge ed ON ed.id=e.id
          JOIN source_object src ON e.source_ref=src.ref
          WHERE s.max_x>=?1 AND s.max_y>=?2 AND s.min_x<=?3 AND s.min_y<=?4
-           AND (e.kind='metro' OR (?5 AND e.kind='rail' AND
+           AND (e.kind='metro' OR (?5 AND e.kind='rail' AND e.class<>'high_speed' AND
              (e.name IN ('嘉闵线','南枫线','上海轨道交通南枫线','上海示范区线','崇明线','金山铁路','沪苏嘉城际铁路',
-                '沪杭高速线','沪苏通线','沪渝蓉高速线','南汇线','南汇线东站支线')
+                '南汇线','南汇线东站支线')
               OR e.name LIKE '%机场联络线%' OR e.name LIKE '%南汇支线%' OR e.name LIKE '%两港快线%')))
            AND coalesce(json_extract(src.tags,'$.service'),'')=''
          ORDER BY e.status NOT IN ('construction','planned'),e.name,e.id LIMIT 16001")?;
