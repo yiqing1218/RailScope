@@ -77,6 +77,14 @@ fn dates(db: &Connection) -> Result<Value> {
     Ok(json!({"days":days,"categories":categories,"cities":cities,"gaps":gaps}))
 }
 
+fn has_motion_reuse(db: &Connection) -> Result<bool> {
+    Ok(db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='train_motion_reuse')",
+        [],
+        |row| row.get(0),
+    )?)
+}
+
 fn station_day(db: &Connection, id: &str, day: &str, offset: u32, line_tracks: Option<&str>) -> Result<Value> {
     const PAGE: u32 = 24;
     let has_aliases: bool = db.query_row(
@@ -89,14 +97,21 @@ fn station_day(db: &Connection, id: &str, day: &str, offset: u32, line_tracks: O
     } else {
         ""
     };
+    let (reuse_join, motion_day, motion_run) = if line_tracks.is_some() && has_motion_reuse(db)? {
+        ("LEFT JOIN train_motion_reuse x ON x.target_run=r.id AND x.target_day=r.day
+          AND NOT EXISTS(SELECT 1 FROM motion actual WHERE actual.run=r.id AND actual.day=r.day)",
+         "coalesce(x.source_day,r.day)", "coalesce(x.source_run,r.id)")
+    } else {
+        ("", "r.day", "r.id")
+    };
     let route_filter = if line_tracks.is_some() {
         // Inspect the assigned corridor at this stop. Trains joining the line later
         // in their journey do not belong on this station's line board.
-        "AND EXISTS (
+        format!("AND EXISTS (
             SELECT 1 FROM motion m
             JOIN leg l ON l.id=m.leg
             JOIN json_each(l.edges) edge
-            WHERE r.corridor IS NOT NULL AND m.day=r.day AND m.run=r.id AND m.stationary=0
+            WHERE r.corridor IS NOT NULL AND m.day={motion_day} AND m.run={motion_run} AND m.stationary=0
             AND m.bucket IN (s.departure/600, (s.arrival-1)/600)
             AND ((l.origin=s.station AND m.start=s.departure AND m.bucket=s.departure/600 AND edge.key<18) OR
                  (l.destination=s.station AND m.end=s.arrival AND m.bucket=(s.arrival-1)/600
@@ -104,13 +119,14 @@ fn station_day(db: &Connection, id: &str, day: &str, offset: u32, line_tracks: O
             AND json_extract(edge.value,'$[0]') IN (SELECT value FROM json_each(?5))
             GROUP BY l.id
             HAVING count(DISTINCT json_extract(edge.value,'$[0]')) >= min(3,json_array_length(l.edges))
-        )"
-    } else { "AND ?5 IS NULL" };
+        )")
+    } else { "AND ?5 IS NULL".to_owned() };
     let mut stmt = db.prepare(&format!(
         "WITH calls AS (
           SELECT r.id,r.day,r.code,r.origin,r.destination,s.arrival,s.departure,
                  CAST(julianday(?2)-julianday(r.day) AS INTEGER)*86400 AS shift
           FROM run r JOIN stop s ON s.run=r.id JOIN station st ON st.id=s.station
+          {reuse_join}
           WHERE r.day BETWEEN date(?2,'-2 day') AND ?2 AND r.record='dated_plan'
             AND (st.rail_id=?1 {aliases}) AND r.reason<>'source_time_conflict' {route_filter}
         )
@@ -325,6 +341,20 @@ fn frame(db: &Connection, day: &str, seconds: i64) -> Result<Value> {
           WHERE i.representative_run=r.id AND n.evidence_id IS NOT NULL AND s.departure<=c.t
           ORDER BY n.from_seq DESC LIMIT 1),r.code)"
     } else { "r.code" };
+    // Reuse only source motion; identity, date and label belong to the target run.
+    let reuse = if has_motion_reuse(db)? {
+        format!("UNION ALL
+         SELECT r.id,{code},m.start,m.end,m.stationary,l.points,c.t
+         FROM clocks c
+         CROSS JOIN train_motion_reuse x ON x.target_day=c.day
+         CROSS JOIN run r ON r.id=x.target_run AND r.day=x.target_day
+         CROSS JOIN motion m ON m.run=x.source_run AND m.day=x.source_day
+         CROSS JOIN leg l ON l.id=m.leg
+         WHERE c.t>=0 AND m.bucket=c.t/600 AND m.start<=c.t AND m.end>c.t
+           AND NOT EXISTS(SELECT 1 FROM motion actual WHERE actual.run=r.id AND actual.day=r.day)")
+    } else {
+        String::new()
+    };
     let mut stmt = db.prepare(&format!(
         "WITH offsets(n) AS (VALUES(-2),(-1),(0),(1),(2),(3)),
          clocks(day,t) AS (SELECT date(?1,printf('%+d days',n)),?2-n*86400 FROM offsets)
@@ -332,7 +362,8 @@ fn frame(db: &Connection, day: &str, seconds: i64) -> Result<Value> {
          FROM clocks c CROSS JOIN motion m CROSS JOIN run r ON r.id=m.run
          CROSS JOIN leg l ON l.id=m.leg
          WHERE c.t>=0 AND m.day=c.day AND m.bucket=c.t/600 AND m.start<=c.t AND m.end>c.t
-         ORDER BY r.id LIMIT 6501",
+         {reuse}
+         ORDER BY 1 LIMIT 6501",
     ))?;
     let rows = stmt.query_map(params![day, seconds], |r| {
         Ok((
@@ -654,6 +685,50 @@ mod tests {
         let page = station_day(&db, "catalog-a", "2026-12-03", 0, Some(r#"["line-track"]"#))?;
         assert_eq!(page["items"].as_array().unwrap().len(), 1);
         assert_eq!(page["items"][0]["code"], "G2");
+        Ok(())
+    }
+
+    #[test]
+    fn verified_motion_reuse_preserves_target_identity_and_calendar() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch(
+            r#"CREATE TABLE run(id TEXT PRIMARY KEY,day TEXT,code TEXT,origin TEXT,destination TEXT,
+                 record TEXT,reason TEXT,corridor TEXT);
+               CREATE TABLE stop(run TEXT,station TEXT,arrival INT,departure INT);
+               CREATE TABLE station(id TEXT,rail_id TEXT);
+               CREATE TABLE leg(id INT,origin TEXT,destination TEXT,points TEXT,edges TEXT);
+               CREATE TABLE motion(day TEXT,bucket INT,start INT,end INT,run TEXT,leg INT,stationary INT);
+               CREATE TABLE train_motion_reuse(target_run TEXT PRIMARY KEY REFERENCES run(id),
+                   target_day TEXT,source_run TEXT REFERENCES run(id),source_day TEXT,proof_sha256 TEXT);
+               INSERT INTO run VALUES
+                 ('source','2026-12-03','K1','A','B','dated_plan','','route'),
+                 ('target','2026-12-28','K2','A','B','dated_plan','','route');
+               INSERT INTO station VALUES('a','catalog-a');
+               INSERT INTO stop VALUES('source','a',86400,86400),('target','a',86400,86400);
+               INSERT INTO leg VALUES
+                 (1,'a','b','[[120,30,0],[121,30,600]]','[["line-track",true,0,1]]'),
+                 (2,'a','b','[[120,30,0],[122,30,600]]','[["other-track",true,0,1]]');
+               INSERT INTO motion VALUES('2026-12-03',144,86400,87000,'source',1,0);
+               INSERT INTO train_motion_reuse VALUES('target','2026-12-28','source','2026-12-03','proof');"#,
+        )?;
+        let src = frame(&db, "2026-12-04", 300)?;
+        let dst = frame(&db, "2026-12-29", 300)?;
+        assert_eq!(src.as_array().unwrap().len(), 1);
+        assert_eq!(src[0]["id"], "source");
+        assert_eq!(dst.as_array().unwrap().len(), 1);
+        assert_eq!(dst[0]["id"], "target");
+        assert_eq!(dst[0]["label"], "K2");
+        assert_eq!(dst[0]["point"], src[0]["point"]);
+        assert_eq!(frame(&db, "2026-12-28", 86700)?, dst);
+        assert_eq!(frame(&db, "2026-12-28", 300)?, json!([]));
+        assert_eq!(db.query_row("SELECT count(*) FROM motion", [], |r| r.get::<_,u32>(0))?, 1);
+        let tracks = Some(r#"["line-track"]"#);
+        assert_eq!(station_day(&db, "catalog-a", "2026-12-29", 0, tracks)?["items"][0]["id"], "target");
+        db.execute("INSERT INTO motion VALUES('2026-12-28',144,86400,87000,'target',2,0)", [])?;
+        let actual = frame(&db, "2026-12-29", 300)?;
+        assert_eq!(actual.as_array().unwrap().len(), 1);
+        assert_eq!(actual[0]["point"], json!([121.,30.]));
+        assert_eq!(station_day(&db, "catalog-a", "2026-12-29", 0, tracks)?["items"], json!([]));
         Ok(())
     }
 

@@ -90,7 +90,8 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
     void research.status().then(value=>{
       if(!active)return
       setIndex(value)
-      setDay(value?.days[Math.floor(value.days.length/2)]?.day??'')
+      const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+      setDay(today)
     }).catch(cause=>{if(active){setIndex(null);setError(String(cause))}})
     return ()=>{active=false}
   },[])
@@ -230,7 +231,7 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
           <input aria-label="跳转时刻" type="time" step={1} value={jumpTime} required onChange={e=>setJumpTime(e.target.value)}/>
           <button className="secondary compact" type="submit">跳转</button>
         </form>
-        {day&&<small>{day<'2026-12-28'?'12 月 28 日调图前日期':'12 月 28 日调图后日期'} · 以该日资料为准</small>}
+        {day&&<small>{day<'2026-12-28'?'12 月 28 日调图前日期':'12 月 28 日调图后日期（部分公开计划）'} · 以该日资料为准</small>}
         {day&&!date&&<p className="atlas-empty">暂无该日计划，不会借用相邻日期。</p>}
         {date&&<small>下列数字仅反映已收录资料，不代表该日所有列车。</small>}
         <div className="atlas-metrics"><span><b>{date?.runs.toLocaleString()}</b> 计划车次</span>
