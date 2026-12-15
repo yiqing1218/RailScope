@@ -97,7 +97,7 @@ def solve(graph, options):
     return (legs, course) if course else None
 
 
-def rebind(db, canonical, day, evidence, budget):
+def rebind(db, canonical, day, evidence, budget, priority_budget=0):
     graph = RailGraph(canonical)
     schedule = object.__new__(Schedule)
     schedule.out = db
@@ -112,7 +112,7 @@ def rebind(db, canonical, day, evidence, budget):
 
     cache = defaultdict(list)
     for key, profile, a, b in db.execute('SELECT id,profile,origin,destination FROM leg ORDER BY id'):
-        p = profile.removeprefix('turns-v1:').split(':')[0].split('+')[0].split('-')[0]
+        p = profile.removeprefix('turns-v1:').removeprefix('evidence-v1:').split(':')[0].split('+')[0].split('-')[0]
         if p in ('fast','mixed','classic'):
             cache[p,a,b].append(key)
     valid = {}
@@ -142,6 +142,37 @@ def rebind(db, canonical, day, evidence, budget):
     db.execute("""CREATE TABLE IF NOT EXISTS reference_route_recovery(
         run TEXT PRIMARY KEY REFERENCES run(id), as_of TEXT NOT NULL, strategy TEXT NOT NULL,
         evidence TEXT NOT NULL)""")
+    priority = {}
+    if priority_budget:
+        direct, all_gaps = Counter(), Counter()
+        for key,code,prior,reason,expected in run_rows:
+            rows=stop_rows[key]
+            times=[t for row in rows for t in row[2:]]
+            if prior or len(rows)!=expected or len(rows)<2 or None in times or any(x>y for x,y in zip(times,times[1:])):
+                continue
+            if any({a[1],b[1]} == {'湛江西','海口'} for a,b in zip(rows,rows[1:])):
+                continue
+            p=profile_of(code)
+            missing={(p,a[0],b[0]) for a,b in zip(rows,rows[1:]) if not options(p,a[0],b[0])
+                     and a[0]!=b[0] and None not in (*positions[a[0]],*positions[b[0]])}
+            all_gaps.update(missing)
+            if len(missing)==1:
+                direct.update(missing)
+        ranked=sorted(all_gaps,key=lambda t:(-direct[t],-all_gaps[t],t))
+        for idx,(p,a,b) in enumerate(ranked[:priority_budget],1):
+            paths=[]
+            for node_mode in (False,True):
+                path=graph.search(positions[a],positions[b],p,extra_budget=True,single=False,nodes=node_mode)
+                if path and (result:=validate(None,p,path)) and graph.geometry(result[1]) and result not in paths:
+                    paths.append(result)
+            priority[p,a,b]=paths
+            count['priority_searches']+=1
+            count['priority_pairs_found']+=bool(paths)
+            if idx%20==0:
+                print(f'priority {idx}/{min(len(ranked),priority_budget)}, physical routes: {count["priority_pairs_found"]}',flush=True)
+        detail.extend({'status':'gap_priority','profile':p,'from_id':a,'to_id':b,'one_gap_trains':direct[p,a,b],
+                       'affected_trains':all_gaps[p,a,b],'physical_variants':len(priority.get((p,a,b),[])),
+                       'searched':(p,a,b) in priority} for p,a,b in ranked[:max(priority_budget,75)])
     for idx,(key,code,prior,reason,expected) in enumerate(run_rows,1):
         rs=stop_rows[key]
         ev=pick_evidence(rs,evidence.get(code,()))
@@ -167,6 +198,10 @@ def rebind(db, canonical, day, evidence, budget):
         choices=[options(p,a,b) for a,b in pairs]
         result=solve(graph,choices)
         strategy='continuous_cached_legs'
+        if not result and priority:
+            choices=[v+priority.get((p,a,b),[]) for v,(a,b) in zip(choices,pairs)]
+            result=solve(graph,choices)
+            strategy='prioritized_gap_search'
         if not result and ev and budget:
             # Strictly scoped to the corroborated pair; never substitute an unverified
             # interval, alter station identities, or relax physical constraints.
@@ -234,6 +269,7 @@ def main():
         p.add_argument(name,type=Path)
     p.add_argument('--day',required=True)
     p.add_argument('--search-budget',type=int,default=30)
+    p.add_argument('--priority-budget',type=int,default=0)
     args=p.parse_args()
     tmp=args.output.with_suffix('.building.sqlite')
     if args.output.resolve()==args.dataset.resolve() or args.output.exists() or tmp.exists():
@@ -251,7 +287,7 @@ def main():
         db.execute('PRAGMA foreign_keys=ON')
         before=db.execute("SELECT count(*),count(corridor) FROM run WHERE day=? AND record='dated_plan'",(args.day,)).fetchone()
         with db:
-            result,detail=rebind(db,can,args.day,ev,max(0,args.search_budget))
+            result,detail=rebind(db,can,args.day,ev,max(0,args.search_budget),max(0,args.priority_budget))
             after=db.execute("SELECT count(*),count(corridor) FROM run WHERE day=? AND record='dated_plan'",(args.day,)).fetchone()
             assert before[0]==after[0] and before[1]+result.get('added',0)==after[1]
             report=json.loads(db.execute("SELECT value FROM meta WHERE key='report'").fetchone()[0])

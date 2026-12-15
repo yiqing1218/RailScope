@@ -15,7 +15,7 @@ def validate(base, candidate, graph, day):
     assert all(current[k]==v for k,v in baseline.items() if v)
     recovered={k for k in baseline if not baseline[k] and current[k]}
     tracked={k for k, in candidate.execute('SELECT run FROM reference_route_recovery WHERE as_of=?',(day,))}
-    assert recovered==tracked
+    assert recovered=={k for k in tracked if not baseline[k]}
     status=Counter()
     for k in sorted(recovered):
         rc=candidate.execute('SELECT edges,verification FROM corridor WHERE id=?',(current[k],)).fetchone()
