@@ -51,3 +51,7 @@ metro,杭州,5号线,5,,杭州市地铁集团,operating,#008FA5,南湖东,姑娘
 metro,杭州,10号线,10,,杭州市地铁集团,operating,#D0970A,逸盛路,黄龙体育中心,,,,,https://map.amap.com/service/subway?srhdata=3301_drw_hangzhou.json,,高德2026-12-15读取的运营站序，l[].ln=10号线；端点、工程范围与补开边界见本批附注。
 metro,杭州,16号线,16,,杭州市地铁集团,operating,#FCD600,九州街,绿汀路,,,,,https://zjjcmspublic.oss-cn-hangzhou-zwynet-d01-a.internet.cloud.zj.gov.cn/jcms_files/jcms1/web2242/site/attach/0/27abc91494494335b8e9276f7147e743.pdf#page=13,,地方志PDF第13页表1，12站名单；与高德运营快照交叉核对。
 metro,杭州,19号线,19,,杭州市地铁集团,operating,#019AC3,永盛路,火车西站,,,,,https://map.amap.com/service/subway?srhdata=3301_drw_hangzhou.json,,高德2026-12-15读取的运营站序，l[].ln=19号线；端点、工程范围与补开边界见本批附注。
+metro,苏州,5号线,5,,苏州轨道交通集团,operating,#D10195,阳澄湖南,太湖香山,,,,,https://map.amap.com/service/subway?srhdata=3205_drw_suzhou.json,,高德2026-12-15读取的运营站序 l[].ln=5号线；历史开通区段另见事件表。
+metro,苏州,6号线,6,,苏州轨道交通集团,operating,#02B6E3,苏州新区火车站,桑田岛,,,,,https://map.amap.com/service/subway?srhdata=3205_drw_suzhou.json,,高德2026-12-15读取的运营站序 l[].ln=6号线；历史开通区段另见事件表。华云站未纳入。
+metro,苏州,7号线,7,,苏州轨道交通集团,operating,#B97CAF,常楼,木里,,,,,https://map.amap.com/service/subway?srhdata=3205_drw_suzhou.json,,高德2026-12-15读取的运营站序 l[].ln=7号线；历史开通区段另见事件表。28座实际停靠站，不把白荡南补入。
+metro,苏州,8号线,8,,苏州轨道交通集团,operating,#818530,西津桥,车坊,,,,,https://map.amap.com/service/subway?srhdata=3205_drw_suzhou.json,,高德2026-12-15读取的运营站序 l[].ln=8号线；历史开通区段另见事件表。与3号线换乘形成组合环，本线并不闭合。
