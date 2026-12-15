@@ -47,3 +47,7 @@ metro,武汉,5号线,5,,武汉地铁集团,operating,#B85A4E,红霞,武汉站东
 metro,武汉,11号线,11,,武汉地铁集团,operating,#FCD600,江安路,葛店南站,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
 metro,武汉,12号线,12,,武汉地铁集团,operating,#01A2E2,楚祥大道,楚祥大道,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
 metro,武汉,19号线,19,,武汉地铁集团,operating,#00AD8E,新月溪公园,武汉站西广场,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=19号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,杭州,5号线,5,,杭州市地铁集团,operating,#008FA5,南湖东,姑娘桥,,,,,https://map.amap.com/service/subway?srhdata=3301_drw_hangzhou.json,,高德2026-12-15读取的运营站序，l[].ln=5号线；端点、工程范围与补开边界见本批附注。
+metro,杭州,10号线,10,,杭州市地铁集团,operating,#D0970A,逸盛路,黄龙体育中心,,,,,https://map.amap.com/service/subway?srhdata=3301_drw_hangzhou.json,,高德2026-12-15读取的运营站序，l[].ln=10号线；端点、工程范围与补开边界见本批附注。
+metro,杭州,16号线,16,,杭州市地铁集团,operating,#FCD600,九州街,绿汀路,,,,,https://zjjcmspublic.oss-cn-hangzhou-zwynet-d01-a.internet.cloud.zj.gov.cn/jcms_files/jcms1/web2242/site/attach/0/27abc91494494335b8e9276f7147e743.pdf#page=13,,地方志PDF第13页表1，12站名单；与高德运营快照交叉核对。
+metro,杭州,19号线,19,,杭州市地铁集团,operating,#019AC3,永盛路,火车西站,,,,,https://map.amap.com/service/subway?srhdata=3301_drw_hangzhou.json,,高德2026-12-15读取的运营站序，l[].ln=19号线；端点、工程范围与补开边界见本批附注。
