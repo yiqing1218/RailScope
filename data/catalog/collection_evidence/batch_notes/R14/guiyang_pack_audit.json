@@ -1,0 +1,205 @@
+{
+  "snapshot": "china-osm-202609-v3",
+  "scope": "Matches R13 public trace source IDs, not operational or historical direction or coverage.",
+  "source": "https://www.openstreetmap.org/way/609725253",
+  "rows": [
+    {
+      "osm_way": 609725253,
+      "source_way_present": true,
+      "source_object": [
+        [
+          "osm:way:609725253",
+          9
+        ]
+      ],
+      "canonical_entities": [
+        [
+          "019f4292-68f9-50c3-a0d7-a4d80608d41a",
+          "rail",
+          "unknown",
+          "operating",
+          "osm:way:609725253"
+        ]
+      ],
+      "physical_edge_ids": [
+        "019f4292-68f9-50c3-a0d7-a4d80608d41a"
+      ]
+    },
+    {
+      "osm_way": 609725252,
+      "source_way_present": true,
+      "source_object": [
+        [
+          "osm:way:609725252",
+          8
+        ]
+      ],
+      "canonical_entities": [
+        [
+          "ec37344a-1f06-5a16-bb53-d08163211ead",
+          "rail",
+          "unknown",
+          "operating",
+          "osm:way:609725252"
+        ]
+      ],
+      "physical_edge_ids": [
+        "ec37344a-1f06-5a16-bb53-d08163211ead"
+      ]
+    },
+    {
+      "osm_way": 609725243,
+      "source_way_present": true,
+      "source_object": [
+        [
+          "osm:way:609725243",
+          9
+        ]
+      ],
+      "canonical_entities": [
+        [
+          "81338b00-8e8a-51fe-a54c-b5cf8b6e4781",
+          "rail",
+          "unknown",
+          "operating",
+          "osm:way:609725243"
+        ]
+      ],
+      "physical_edge_ids": [
+        "81338b00-8e8a-51fe-a54c-b5cf8b6e4781"
+      ]
+    },
+    {
+      "osm_way": 609725242,
+      "source_way_present": true,
+      "source_object": [
+        [
+          "osm:way:609725242",
+          8
+        ]
+      ],
+      "canonical_entities": [
+        [
+          "7f3ca65a-128e-5c20-b0aa-61b42801560b",
+          "rail",
+          "unknown",
+          "operating",
+          "osm:way:609725242"
+        ]
+      ],
+      "physical_edge_ids": [
+        "7f3ca65a-128e-5c20-b0aa-61b42801560b"
+      ]
+    },
+    {
+      "osm_way": 609725245,
+      "source_way_present": true,
+      "source_object": [
+        [
+          "osm:way:609725245",
+          8
+        ]
+      ],
+      "canonical_entities": [
+        [
+          "b07e2d58-74a6-5ce9-8f8f-bed7e4d58831",
+          "rail",
+          "unknown",
+          "operating",
+          "osm:way:609725245"
+        ]
+      ],
+      "physical_edge_ids": [
+        "b07e2d58-74a6-5ce9-8f8f-bed7e4d58831"
+      ]
+    },
+    {
+      "osm_way": 609725244,
+      "source_way_present": true,
+      "source_object": [
+        [
+          "osm:way:609725244",
+          8
+        ]
+      ],
+      "canonical_entities": [
+        [
+          "3002e19f-a870-59f8-b5cf-824411df26ee",
+          "rail",
+          "unknown",
+          "operating",
+          "osm:way:609725244"
+        ]
+      ],
+      "physical_edge_ids": [
+        "3002e19f-a870-59f8-b5cf-824411df26ee"
+      ]
+    },
+    {
+      "osm_way": 667873241,
+      "source_way_present": true,
+      "source_object": [
+        [
+          "osm:way:667873241",
+          8
+        ]
+      ],
+      "canonical_entities": [
+        [
+          "49cbd216-83b8-5b15-b0c4-73bde4ad88cc",
+          "rail",
+          "unknown",
+          "operating",
+          "osm:way:667873241"
+        ]
+      ],
+      "physical_edge_ids": [
+        "49cbd216-83b8-5b15-b0c4-73bde4ad88cc"
+      ]
+    },
+    {
+      "osm_way": 667873243,
+      "source_way_present": true,
+      "source_object": [
+        [
+          "osm:way:667873243",
+          8
+        ]
+      ],
+      "canonical_entities": [
+        [
+          "8885e059-030b-52b1-a75c-49f155c4aa4d",
+          "rail",
+          "unknown",
+          "operating",
+          "osm:way:667873243"
+        ]
+      ],
+      "physical_edge_ids": [
+        "8885e059-030b-52b1-a75c-49f155c4aa4d"
+      ]
+    },
+    {
+      "osm_way": 667873247,
+      "source_way_present": true,
+      "source_object": [
+        [
+          "osm:way:667873247",
+          9
+        ]
+      ],
+      "canonical_entities": [
+        [
+          "d633e776-8656-5b30-aa20-41054eed8e6c",
+          "rail",
+          "unknown",
+          "operating",
+          "osm:way:667873247"
+        ]
+      ],
+      "physical_edge_ids": [
+        "d633e776-8656-5b30-aa20-41054eed8e6c"
+      ]
+    }
+  ]
+}
