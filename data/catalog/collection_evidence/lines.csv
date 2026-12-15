@@ -35,3 +35,7 @@ metro,成都,8号线,8,,成都轨道交通集团,operating,#86B81C,桂龙路,龙
 metro,成都,13号线,13,,成都轨道交通集团,operating,#DAC17D,瓦窑滩,龙安,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
 metro,成都,27号线,27,,成都轨道交通集团,operating,#01A2E2,蜀鑫路,石佛,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
 metro,成都,30号线,30,,成都轨道交通集团,operating,#EB81B9,双流机场2航站楼东,龙泉驿火车站南,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,南京,S2号线,S2,宁马市域（郊）铁路,南京地铁,operating,#B85A4E,西善桥,太白,,,,,https://map.amap.com/service/subway?srhdata=3201_drw_nanjing.json,,高德结构化运营快照 l[].ln=S2号线(宁马线); st[]; 采集2026-12-15；端点以开通资料核对。西善桥—铜井为南京8站；慈湖高新区—太白为马鞍山8站。行政分段同属一条线。
+metro,南京,3号线,3,,南京地铁,operating,#018237,秣陵,林场,,,,,https://map.amap.com/service/subway?srhdata=3201_drw_nanjing.json,,高德结构化运营快照 l[].ln=3号线; st[]; 采集2026-12-15；端点以开通资料核对。
+metro,南京,6号线,6,,南京地铁,operating,#00AD8E,南京南站,栖霞山,,,,,https://map.amap.com/service/subway?srhdata=3201_drw_nanjing.json,,高德结构化运营快照 l[].ln=6号线; st[]; 采集2026-12-15；端点以开通资料核对。本表只列6号线物理站序，不把贯通运营的S1号线合并进来。
+metro,南京,10号线,10,,南京地铁,operating,#DAC17D,东麒路,雨山路,,,,,https://map.amap.com/service/subway?srhdata=3201_drw_nanjing.json,,高德结构化运营快照 l[].ln=10号线; st[]; 采集2026-12-15；端点以开通资料核对。
