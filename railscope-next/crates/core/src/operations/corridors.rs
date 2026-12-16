@@ -126,10 +126,28 @@ fn destinations(
     identifier(line)?;
     let (_, visited) = graph::from_node(db, node, None, mode, line, "", cancel)?;
     let ids = serde_json::to_string(&visited.keys().collect::<Vec<_>>())?;
-    let mut stmt=db.prepare("SELECT n.id,n.longitude,n.latitude,COALESCE(NULLIF(json_extract(s.tags,'$.name:zh'),''),json_extract(s.tags,'$.name'),json_extract(s.tags,'$.ref'))
-      FROM json_each(?) j JOIN node n ON n.id=j.value JOIN source_object s ON s.ref=n.source_ref
-      WHERE COALESCE(json_extract(s.tags,'$.railway'),'')!='railway_crossing'")?;
-    let rows = stmt.query_map([ids], |row| {
+    let mut stmt=db.prepare("WITH candidates AS (
+      SELECT n.id,n.longitude,n.latitude,
+             coalesce(nullif(json_extract(s.tags,'$.name:zh'),''),nullif(json_extract(s.tags,'$.name'),''),
+                      CASE WHEN ?4='metro' THEN nullif(json_extract(s.tags,'$.ref'),'') END) AS name,
+             coalesce(json_extract(s.tags,'$.railway'),'') AS kind,
+             coalesce(json_extract(s.tags,'$.public_transport'),'') AS transport
+      FROM json_each(?1) j JOIN node n ON n.id=j.value JOIN source_object s ON s.ref=n.source_ref
+      WHERE n.id<>?2 AND coalesce(json_extract(s.tags,'$.railway'),'')!='railway_crossing'
+    )
+    SELECT c.id,c.longitude,c.latitude,c.name FROM candidates c
+    WHERE ?4='metro'
+       OR (c.name IS NOT NULL AND (c.kind IN ('station','halt') OR c.transport='stop_position'))
+       OR EXISTS (
+         SELECT 1 FROM (
+            SELECT id FROM edge WHERE from_node=c.id AND forward=1
+            UNION ALL SELECT id FROM edge WHERE to_node=c.id AND reverse=1
+         ) x JOIN entity e ON e.id=x.id JOIN line_member m ON m.member_id=x.id JOIN entity l ON l.id=m.line_id
+         WHERE e.kind=?4 AND e.status='operating' AND e.class NOT IN ('unknown','yard','siding','spur')
+           AND m.line_id<>?3 AND l.status='operating'
+           AND NOT EXISTS(SELECT 1 FROM line_member own WHERE own.line_id=?3 AND own.member_id=x.id)
+       )")?;
+    let rows = stmt.query_map(params![ids,node,line,mode], |row| {
         Ok((
             row.get::<_, String>(0)?,
             row.get::<_, f64>(1)?,
@@ -138,14 +156,84 @@ fn destinations(
         ))
     })?;
     let mut found = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-    found.retain(|v| v.0 != node);
     found.sort_by(|a, b| {
-        b.3.is_some()
-            .cmp(&a.3.is_some())
-            .then_with(|| visited[&a.0].total_cmp(&visited[&b.0]))
+        let named_first = if mode == "metro" { b.3.is_some().cmp(&a.3.is_some()) } else { std::cmp::Ordering::Equal };
+        named_first.then_with(|| visited[&a.0].total_cmp(&visited[&b.0]))
             .then_with(|| a.0.cmp(&b.0))
     });
-    Ok(json!(found.into_iter().take(1600).map(|(id,x,y,name)|json!({"id":id,"name":label(&id,name),"point":[x,y],"meters":visited[&id]})).collect::<Vec<_>>()))
+    Ok(json!(found.into_iter().take(1600).map(|(id,x,y,name)|json!({"id":id,"name":name.unwrap_or_else(|| if mode=="rail" {
+        format!("换线点 {}", id.get(..8).unwrap_or(&id))
+    } else { label(&id,None) }),"point":[x,y],"meters":visited[&id]})).collect::<Vec<_>>()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rail_destinations_use_station_or_other_operating_line_in_distance_order() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch(
+            r#"CREATE TABLE node(id TEXT,longitude REAL,latitude REAL,network TEXT,source_ref TEXT);
+               CREATE TABLE source_object(ref TEXT,tags TEXT);
+               CREATE TABLE edge(id TEXT,from_node TEXT,to_node TEXT,forward INT,reverse INT,meters REAL);
+               CREATE TABLE entity(id TEXT,kind TEXT,status TEXT,class TEXT);
+               CREATE TABLE line_member(member_id TEXT,line_id TEXT);
+               INSERT INTO node VALUES
+               ('a',0,0,'rail','a'),('b',1,0,'rail','b'),('c',2,0,'rail','c'),
+               ('d',3,0,'rail','d'),('e',4,0,'rail','e'),('f',2,1,'rail','f');
+               INSERT INTO source_object VALUES
+               ('a','{}'),('b','{"ref":"4"}'),('c','{}'),
+               ('d','{"railway":"station","name":"沿线站"}'),('e','{}'),('f','{}');
+               INSERT INTO edge VALUES
+               ('ab','a','b',1,0,100),('bc','b','c',1,0,100),('cd','c','d',1,0,100),
+               ('de','d','e',1,0,100),('cf','c','f',1,0,100);
+               INSERT INTO entity VALUES
+               ('main','line','operating','high_speed'),('other','line','operating','high_speed'),
+               ('ab','rail','operating','high_speed'),('bc','rail','operating','high_speed'),
+               ('cd','rail','operating','high_speed'),('de','rail','operating','high_speed'),
+               ('cf','rail','operating','high_speed');
+               INSERT INTO line_member VALUES ('ab','main'),('bc','main'),('cd','main'),('de','main'),('cf','other');
+               UPDATE node SET id=printf('00000000-0000-4000-8000-%012d',unicode(id));
+               UPDATE edge SET from_node=printf('00000000-0000-4000-8000-%012d',unicode(from_node)),
+                   to_node=printf('00000000-0000-4000-8000-%012d',unicode(to_node));
+               UPDATE entity SET id='00000000-0000-4000-8000-000000000001' WHERE id='main';
+               UPDATE line_member SET line_id='00000000-0000-4000-8000-000000000001' WHERE line_id='main';"#,
+        )?;
+        let value = destinations(&db, "00000000-0000-4000-8000-000000000097",
+            "00000000-0000-4000-8000-000000000001", "rail", &AtomicBool::new(false))?;
+        let ids: Vec<_> = value.as_array().unwrap().iter().map(|row| &row["id"]).collect();
+        assert_eq!(ids, vec![&json!("00000000-0000-4000-8000-000000000099"),
+                             &json!("00000000-0000-4000-8000-000000000100")]);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires the national canonical snapshot and a station entity ID"]
+    fn station_line_choices_and_rail_destinations_use_formal_snapshot() -> Result<()> {
+        let path=std::env::var_os("RAILSCOPE_AUDIT_CANONICAL").unwrap();
+        let station=std::env::var("RAILSCOPE_AUDIT_STATION").unwrap();
+        let db=Connection::open_with_flags(std::path::PathBuf::from(path), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let anchors=controls(&db,&station)?;
+        for anchor in anchors.as_array().unwrap() {
+            let node=anchor["id"].as_str().unwrap();
+            let choices=lines(&db,node,"rail")?;
+            for choice in choices.as_array().unwrap().iter().filter(|x|x["name"].as_str().is_some_and(|n|n.contains("京广"))) {
+                let line=choice["id"].as_str().unwrap();
+                let values=destinations(&db,node,line,"rail",&AtomicBool::new(false))?;
+                let candidates=values.as_array().unwrap();
+                if candidates.is_empty() {
+                    continue;
+                }
+                assert!(candidates.iter().all(|x|x["id"]!=node
+                    && !x["name"].as_str().unwrap_or("").starts_with("物理端点")));
+                assert!(candidates.windows(2).all(|x|x[0]["meters"].as_f64().unwrap()<=x[1]["meters"].as_f64().unwrap()));
+                eprintln!("formal endpoint shortlist {} candidates, {}",candidates.len(),choice["name"]);
+                return Ok(());
+            }
+        }
+        anyhow::bail!("广州南没有找到带可达站点或换线点的京广接轨线路")
+    }
 }
 
 pub(super) fn resolve(

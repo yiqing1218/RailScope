@@ -466,6 +466,13 @@ summary { cursor: pointer; color: #3b575c; }
 .control-table-row > div { min-width:0; display:grid; gap:6px; align-content:start; }
 .control-table-row .ops-inline { flex-wrap:wrap; }
 .control-table-row input,.control-table-row select { width:100%; min-width:0; }
+.corridor-form .corridor-compact {display:grid;grid-template-columns:1.05fr 1fr 1.2fr;gap:5px}
+.corridor-form .control-table-row.corridor-compact {align-items:start}
+.corridor-compact :is(select,output,.corridor-start-picker>summary) {min-width:0;width:100%;min-height:29px;padding:4px 5px;
+  border:1px solid var(--atlas-stroke);border-radius:4px;background:var(--atlas-raised);color:var(--atlas-ink);font-size:11px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.corridor-start-options {position:absolute;z-index:3;width:min(300px,85%);padding:8px;
+  background:var(--atlas-raised);border:1px solid var(--atlas-stroke);border-radius:5px;box-shadow:0 5px 15px #10252c30}
 .metro-diagram { background:#f9fcfb; border:1px solid #c5d6d7; border-radius:7px; padding:10px 12px; color:#173841; }
 .metro-diagram-head { border-bottom:1px solid #d5e1e3; padding-bottom:8px; }
 .metro-diagram-head strong span { margin-left:8px; font-size:11px; font-weight:550; }
