@@ -419,6 +419,12 @@ async fn research_data(
 }
 
 #[tauri::command]
+async fn national_repair(snapshot: String, request: railscope_next_core::repair::Request, engine: Core<'_>) -> AppResult<Value> {
+    let engine=Arc::clone(engine.inner());
+    background(move ||engine.national_repair(&snapshot,request)).await
+}
+
+#[tauri::command]
 async fn national_corridor_override(
     snapshot:String,
     request:railscope_next_core::research::OverrideRequest,
@@ -950,6 +956,7 @@ fn main() {
             get_line_history,
             research_data,
             national_corridor_override,
+            national_repair,
             list_metro_histories,
             get_metro_atlas,
             get_urban_palette,

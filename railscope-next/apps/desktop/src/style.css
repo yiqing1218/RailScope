@@ -1040,3 +1040,33 @@ summary { cursor: pointer; color: #3b575c; }
 .corridor-flow-next {padding:8px;border:1px solid var(--atlas-stroke);border-radius:8px;margin:9px 0}
 .corridor-flow-card .ops-actions {display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .corridor-flow-card li {margin:4px 0;overflow-wrap:anywhere}
+
+.dossier-connectivity {margin:8px 12px}
+.national-work-tabs button {font-size:11px;padding-inline:4px}
+.repair-workbench {display:grid;gap:9px;padding:12px;--repair-line:var(--atlas-stroke)}
+.repair-head,.repair-tools,.repair-counts {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.repair-head strong,.repair-head small {display:block}
+.repair-head small,.repair-note,.repair-list small,.repair-detail small {color:var(--atlas-muted);font-size:11px}
+.repair-counts {display:grid;grid-template-columns:repeat(4,1fr);padding:8px;background:var(--atlas-subtle);border-radius:6px;font-size:10px}
+.repair-counts b {display:block;font-size:13px}
+.repair-nav {border-radius:6px}
+.repair-tools .national-search {flex:1 1 155px}
+.repair-tools select,.repair-detail :is(select,input) {min-width:0;padding:5px;color:var(--atlas-ink);background:var(--atlas-raised);border:1px solid var(--repair-line);border-radius:4px}
+.repair-list {max-height:30vh;overflow:auto;border:1px solid var(--repair-line);border-radius:7px}
+.repair-list details,.repair-line details {border-bottom:1px solid var(--repair-line);padding:6px 8px}
+.repair-list summary {display:flex;justify-content:space-between;align-items:center;cursor:pointer;gap:7px}
+.repair-list :is(b,small) {display:block}
+.repair-instance {display:flex;width:100%;gap:8px;text-align:left;padding:7px;color:var(--atlas-ink);background:var(--atlas-raised);border:0;border-top:1px solid var(--repair-line);cursor:pointer}
+.repair-instance:hover {background:var(--atlas-subtle)}
+.repair-instance time {margin-left:auto;font-size:10px}
+.repair-detail {border:1px solid var(--repair-line);border-radius:7px;padding:9px;display:grid;gap:7px}
+.repair-detail h3,.repair-line h3,.repair-line h4 {margin:2px 0 4px}
+.repair-detail label {display:grid;gap:4px;font-size:11px}
+.repair-detail pre {overflow:auto;max-height:210px;font-size:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.repair-values {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.repair-values>div {padding:6px;background:var(--atlas-subtle);border-radius:4px;overflow-wrap:anywhere}
+.repair-values :is(span,b,code,small) {display:block;font-size:11px}
+.repair-train table {width:100%;border-collapse:collapse;font-size:11px}
+.repair-train td,.repair-train th {padding:5px;border-bottom:1px solid var(--repair-line);text-align:left}
+.repair-train tr[data-issue=true] {background:var(--atlas-subtle);font-weight:bold}
+.repair-line code,.repair-line small {overflow-wrap:anywhere}

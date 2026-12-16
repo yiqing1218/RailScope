@@ -9,6 +9,7 @@ import {NationalCorridorApply} from './national-corridor-apply'
 import {parseStopRange} from './corridor-draft'
 import {downloadFile} from './presentation'
 import {emptySection,formatPlanTime as fmt,NationalSectionChart,type SectionEndpoints} from './national-section-chart'
+import {NationalRepair,type RepairLine} from './national-repair'
 import type {ScheduleStation} from './research-data'
 
 const reason:Record<string,string>={
@@ -61,7 +62,7 @@ function RunningChart({run,time,seek}:{run:PlanDetail;time:number;seek:(value:nu
   </svg></div>
 }
 
-export function NationalSchedule({map,selection,select,locateStation,close,editCorridor,snapshot,initialCorridor,rightDock,revealRight}:{rightDock:HTMLDivElement|null;revealRight:()=>void;snapshot:string;initialCorridor:string;map:MapController|undefined;
+export function NationalSchedule({map,selection,select,locateStation,close,editCorridor,snapshot,initialCorridor,rightDock,revealRight,repairEntry,selectedRepairTrack}:{rightDock:HTMLDivElement|null;revealRight:()=>void;repairEntry?:{line?:RepairLine;seq:number};selectedRepairTrack?:string;snapshot:string;initialCorridor:string;map:MapController|undefined;
   selection:string;select:(id:string)=>void;locateStation:(point:[number,number])=>void;close:()=>void;editCorridor:(a:Summary,b:Summary,whole:boolean)=>void}){
   const [index,setIndex]=useState<PlanIndex|null>()
   const [day,setDay]=useState('')
@@ -77,7 +78,7 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
   },[map])
   const [routeFrom,setRouteFrom]=useState('0')
   const [routeTo,setRouteTo]=useState('')
-  const [view,setView]=useState<'stops'|'chart'|'corridor'>(initialCorridor?'corridor':'stops')
+  const [view,setView]=useState<'stops'|'chart'|'corridor'|'repair'>(initialCorridor?'corridor':'stops')
   const [chartView,setChartView]=useState<'train'|'section'>('section')
   const [section,setSection]=useState<SectionEndpoints>(emptySection)
   const [error,setError]=useState('')
@@ -219,6 +220,19 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
     setChartView('section')
     setView('chart')
     revealRight()
+  }
+  useEffect(()=>{if(repairEntry)setView('repair')},[repairEntry])
+  useEffect(()=>{if(initialCorridor)setView('corridor')},[initialCorridor])
+  useEffect(()=>{if(view==='repair')return ()=>map?.setExact(null)},[view,map])
+  function repairCorridor(item:PlanDetail,from?:string,to?:string){
+    const anchor=(stop:PlanStop|undefined):Summary|undefined=>{
+      if(!stop?.rail_id||stop.x==null||stop.y==null)return
+      return {id:stop.rail_id,name:stop.name,kind:'station',class:'rail_station',status:'operating',
+        render_id:0,bounds:[stop.x,stop.y,stop.x,stop.y]}
+    }
+    const start=anchor(from?item.stops.find(s=>s.station_id===from):item.stops[0])
+    const end=anchor(to?item.stops.find(s=>s.station_id===to):item.stops.at(-1))
+    if(start&&end){setPlaying(false);editCorridor(start,end,!from&&!to)}
   }
   function locateRun(){
     if(locating)return
@@ -367,6 +381,7 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
     <nav className="atlas-segmented national-work-tabs" aria-label="运行工作区选项">
       <button aria-pressed={view==='stops'} onClick={()=>setView('stops')}>时刻表</button>
       <button aria-pressed={view==='chart'} onClick={()=>setView('chart')}>运行图</button>
+      <button aria-pressed={view==='repair'} onClick={()=>setView('repair')}>问题诊断与修复</button>
       <button aria-pressed={view==='corridor'} onClick={()=>setView('corridor')}>通道</button>
     </nav>
     {detail&&<div className="national-inspector-actions">
@@ -377,6 +392,12 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
       {view==='corridor'&&routeBounds&&<button className="secondary compact" onClick={()=>{setFollow(false);map?.fit(routeBounds,12)}}>查看全程</button>}
     </div>}
     <div className="national-inspector-content">
+      {view==='repair'&&<NationalRepair snapshot={snapshot} day={day} line={repairEntry?.line} detail={detail} selectedTrack={selectedRepairTrack}
+        chooseRun={select} edit={repairCorridor} show={geometry=>map?.setExact(geometry)} refresh={revision}
+        focus={points=>{if(points.length){
+          const x=points.map(p=>p[0]),y=points.map(p=>p[1])
+          map?.fit([Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)],14)
+        }}}/>}
       {view==='stops'&&(detail?<>
         {detail.stops.length>1&&<div className="section-shortcut"><button className="secondary compact"
           onClick={()=>openSection(detail.stops)}>用首末站查区间运行图</button></div>}

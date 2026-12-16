@@ -11,6 +11,7 @@ pub mod operations;
 pub mod pack;
 pub mod precision;
 pub mod research;
+pub mod repair;
 pub mod station_layout;
 mod station_marks;
 mod tile_cache;
@@ -189,6 +190,16 @@ impl Engine {
             }
         }
         research::read(&path, request)
+    }
+
+    pub fn national_repair(&self, snapshot: &str, request: repair::Request) -> Result<serde_json::Value> {
+        ensure!(self.active().as_ref().is_some_and(|p|p.manifest.snapshot==snapshot),"当前快照已切换");
+        let path=self.root.parent().unwrap_or(&self.root).join("research/research.sqlite");
+        let canonical_path=self.root.join(snapshot).join("canonical.sqlite");
+        self.with_workspace(snapshot,|db,pack|{
+            let digest=pack.manifest.files.get("canonical.sqlite").context("缺少拓扑版本")?;
+            repair::execute(&path,&canonical_path,&pack.connection()?,db,&format!("{snapshot}:{digest}"),snapshot,request)
+        })
     }
 
     pub fn national_corridor_override(&self, snapshot:&str, request:research::OverrideRequest)->Result<serde_json::Value>{

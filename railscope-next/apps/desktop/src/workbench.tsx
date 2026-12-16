@@ -25,6 +25,7 @@ import { YardPicker } from './yard-picker'
 import { LineDossier } from './line-dossier'
 import {mapLineCandidates,mapLineInspection} from './map-line-inspection'
 import { research as collectionResearch, externalUrl as collectionUrl, type StationEvidence } from './research-data'
+import type {RepairLine} from './national-repair'
 import { NationalSchedule } from './national-schedule'
 import { corridorHandoff } from './corridor-draft'
 import { corridorKey } from './operations-api'
@@ -136,6 +137,7 @@ export function App() {
   const [yard,setYard]=useState<YardContext>()
   const [history,setHistory]=useState<HistoryRequest>()
   const [nationalRun,setNationalRun]=useState('')
+  const [repairEntry,setRepairEntry]=useState<{line?:RepairLine;seq:number}>()
   const [corridorOrigin,setCorridorOrigin]=useState<{runId:string;whole:boolean}>()
   const [chosenCorridor,setChosenCorridor]=useState<{runId:string;key:string}>()
   const [archiveLine,setArchiveLine]=useState('')
@@ -563,7 +565,7 @@ export function App() {
         onDateChange={setHistoryDay} openLine={id=>{setArchiveLine(id);if(id)setLayout(old=>({...old,hideRight:false}))}}
         importData={()=>{setHistory(undefined);openExternal()}}/>}
       {active&&trainHome&&<NationalSchedule snapshot={active.snapshot} map={controller.current} selection={nationalRun} select={setNationalRun}
-        rightDock={nationalDock} revealRight={revealNationalInspector}
+        rightDock={nationalDock} revealRight={revealNationalInspector} repairEntry={repairEntry} selectedRepairTrack={pickedTrack?.kind==='rail'?pickedTrack.id:entity?.kind==='rail'&&entity.has_edge?entity.id:undefined}
         initialCorridor={chosenCorridor?.runId===nationalRun?chosenCorridor.key:''}
         editCorridor={(start,end,whole)=>{
           if(!operations.current?.startCorridor(start,end,'rail'))return
@@ -709,6 +711,11 @@ export function App() {
                 classification={className(entity.class)} inspection={details} palette={palette} preview={showLineHistory}
                 historyDay={historyHome?historyDay||undefined:undefined}
                 locateLine={()=>controller.current?.fit(entity.bounds)}
+                inspectConnectivity={!metroLine?()=>{
+                  enterTrains()
+                  const line={id:entity.id,name:entity.name}
+                  setRepairEntry(old=>({line,seq:(old?.seq??0)+1}))
+                }:undefined}
                 openStation={station=>{setBackStation(undefined);void select(station.id,station)}} openRun={openTimetableRun}
                 openSchedule={metroLine?()=>{
                   if(operations.current?.openLine([entity.id,...(details.map_service_group??[]).map(line=>line.id)])){

@@ -875,6 +875,9 @@ pub struct OverrideTarget {id:String,day:String}
 pub enum OverrideRequest {
     Apply{corridor_id:String,version:u32,targets:Vec<OverrideTarget>},
     Clear{targets:Vec<OverrideTarget>},
+    Check{corridor_id:String,version:u32,targets:Vec<OverrideTarget>},
+    Commit{corridor_id:String,version:u32,targets:Vec<OverrideTarget>,expected:std::collections::BTreeMap<String,u32>,source:String},
+    Undo{targets:Vec<OverrideTarget>,expected:std::collections::BTreeMap<String,u32>},
 }
 #[derive(serde::Serialize,Deserialize)]
 struct PathOverride {
@@ -895,34 +898,107 @@ fn load_targets(db:&Connection, targets:&[OverrideTarget])->Result<Vec<Vec<Value
         stops(db,&t.id)
     }).collect()
 }
+fn validated_path(db:&Connection,work:&Connection,canonical:&Connection,snapshot:&str,
+    corridor:&str,version:u32,target:&OverrideTarget)->Result<PathOverride>{
+    let stops=load_targets(db,std::slice::from_ref(target))?.pop().context("缺少停站")?;
+    let anchors=stops.iter().map(|s|s["rail_id"].as_str().map(str::to_owned)
+        .with_context(||format!("{} 缺少轨道绑定",s["name"]))).collect::<Result<Vec<_>>>()?;
+    ensure!(stops.len()>=2,"缺少逐站时刻");
+    let conflicted:bool=db.query_row("SELECT reason='source_time_conflict' FROM run WHERE id=? AND day=?",
+        params![target.id,target.day],|r|r.get(0))?;
+    ensure!(!conflicted,"来源时刻冲突");
+    for s in &stops{
+        let a=s["arrival"].as_i64().with_context(||format!("{} 缺到时",s["name"]))?;
+        let d=s["departure"].as_i64().with_context(||format!("{} 缺发时",s["name"]))?;
+        ensure!((0..=259200).contains(&a)&&(a..=259200).contains(&d),"{} 到发时序不成立",s["name"]);
+    }
+    let durations=stops.windows(2).map(|p|p[1]["arrival"].as_i64().unwrap()-p[0]["departure"].as_i64().unwrap()).collect::<Vec<_>>();
+    let (name,legs)=crate::operations::national_override_path(work,canonical,snapshot,corridor,version,&anchors,&durations)?;
+    ensure!(legs.len()==durations.len()&&legs.iter().all(|l|point_at(l,0.5).is_some()),"整趟回放插值失败");
+    Ok(PathOverride{name,corridor_id:corridor.into(),version,stops,legs})
+}
+
+fn history_revision(work:&Connection,scope:&str,t:&OverrideTarget)->Result<u32>{
+    Ok(work.query_row("SELECT coalesce(max(revision),0) FROM national_repair_history WHERE scope=? AND id=? AND day=?",
+        params![scope,t.id,t.day],|r|r.get(0))?)
+}
+
+fn write_revision(work:&Connection,scope:&str,t:&OverrideTarget,revision:u32,action:&str,source:&str,next:Option<&str>)->Result<()>{
+    let previous:Option<String>=work.query_row("SELECT payload FROM national_corridor_override WHERE snapshot=? AND id=? AND day=?",
+        params![scope,t.id,t.day],|r|r.get(0)).optional()?;
+    if let Some(value)=next {
+        work.execute("INSERT INTO national_corridor_override VALUES(?1,?2,?3,?4)
+          ON CONFLICT(snapshot,id,day) DO UPDATE SET payload=excluded.payload",params![scope,t.id,t.day,value])?;
+    }else{
+        work.execute("DELETE FROM national_corridor_override WHERE snapshot=? AND id=? AND day=?",params![scope,t.id,t.day])?;
+    }
+    work.execute("INSERT INTO national_repair_history(scope,id,day,revision,action,source,original,proposed)
+        VALUES(?,?,?,?,?,?,?,?)",params![scope,t.id,t.day,revision+1,action,source,previous,next])?;
+    Ok(())
+}
+
 pub fn change(path:&Path,work:&mut Connection, canonical:&Connection,snapshot:&str, scope:&str, req:OverrideRequest)->Result<Value>{
     let db=Connection::open_with_flags(path,OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let pinned:String=db.query_row("SELECT value FROM meta WHERE key='snapshot'",[],|r|r.get(0))?;
     ensure!(pinned==snapshot,"Research timetable and active rail snapshot differ");
     table(work)?;
-    let tx=work.transaction()?;
+    work.execute_batch("CREATE TABLE IF NOT EXISTS national_repair_history(
+      scope TEXT NOT NULL,id TEXT NOT NULL,day TEXT NOT NULL,revision INTEGER NOT NULL,
+      action TEXT NOT NULL,source TEXT NOT NULL,original TEXT,proposed TEXT,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY(scope,id,day,revision))")?;
+    let tx=work.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let count=match req {
+        OverrideRequest::Check{corridor_id,version,targets}=>{
+            load_targets(&db,&targets)?;
+            let reports=targets.iter().map(|t|->Result<Value>{
+                let revision=history_revision(&tx,scope,t)?;
+                Ok(match validated_path(&db,&tx,canonical,snapshot,&corridor_id,version,t) {
+                    Ok(v)=>json!({"id":t.id,"day":t.day,"revision":revision,"ok":true,"name":v.name,
+                        "checks":["目标运营日","真实节点与有向股道","允许的拓扑接续","停站顺序及原始时刻","整趟回放插值"]}),
+                    Err(e)=>json!({"id":t.id,"day":t.day,"revision":revision,"ok":false,"error":format!("{e:#}")}),
+                })
+            }).collect::<Result<Vec<_>>>()?;
+            return Ok(json!({"reports":reports}))
+        }
+        OverrideRequest::Commit{corridor_id,version,targets,expected,source}=>{
+            ensure!(!source.trim().is_empty()&&source.len()<=2000,"请填写修复证据");
+            load_targets(&db,&targets)?;
+            for t in &targets{
+                let revision=history_revision(&tx,scope,t)?;
+                ensure!(expected.get(&t.id)==Some(&revision),"{} 的版本已变化，请重新预检",t.id);
+                let payload=validated_path(&db,&tx,canonical,snapshot,&corridor_id,version,t)
+                    .with_context(||format!("{} 整趟验证失败",t.id))?;
+                write_revision(&tx,scope,t,revision,"applied",&source,Some(&serde_json::to_string(&payload)?))?;
+            }
+            targets.len()
+        }
+        OverrideRequest::Undo{targets,expected}=>{
+            load_targets(&db,&targets)?;
+            for t in &targets{
+                let revision=history_revision(&tx,scope,t)?;
+                ensure!(revision>0&&expected.get(&t.id)==Some(&revision),"{} 的版本已变化，请刷新",t.id);
+                let (action,prior):(String,Option<String>)=tx.query_row(
+                  "SELECT action,original FROM national_repair_history WHERE scope=? AND id=? AND day=? AND revision=?",
+                  params![scope,t.id,t.day,revision],|r|Ok((r.get(0)?,r.get(1)?)))?;
+                ensure!(action=="applied","当前版本已经撤销");
+                write_revision(&tx,scope,t,revision,"undone","用户撤销",prior.as_deref())?;
+            }
+            targets.len()
+        }
         OverrideRequest::Apply{corridor_id,version,targets}=>{
-            let lists=load_targets(&db,&targets)?;
-            for (target,stops) in targets.iter().zip(lists) {
-                let anchors=stops.iter().map(|s|s["rail_id"].as_str().map(str::to_owned).context("Station is not mapped to a verified entity")).collect::<Result<Vec<_>>>()?;
-                for s in &stops {
-                    let a=s["arrival"].as_i64().context("Missing arrival time")?;
-                    let d=s["departure"].as_i64().context("Missing departure time")?;
-                    ensure!((0..=259200).contains(&a) && (a..=259200).contains(&d),"Invalid stop time");
-                }
-                let durations=stops.windows(2).map(|p|p[1]["arrival"].as_i64().unwrap()-p[0]["departure"].as_i64().unwrap()).collect::<Vec<_>>();
-                let (name,legs)=crate::operations::national_override_path(&tx,canonical,snapshot,&corridor_id,version,&anchors,&durations)?;
-                let packed=PathOverride{name,corridor_id:corridor_id.clone(),version,stops,legs};
-                tx.execute("INSERT INTO national_corridor_override VALUES(?1,?2,?3,?4) ON CONFLICT(snapshot,id,day) DO UPDATE SET payload=excluded.payload",
-                 params![scope,target.id,target.day,serde_json::to_string(&packed)?])?;
+            load_targets(&db,&targets)?;
+            for t in &targets{
+                let revision=history_revision(&tx,scope,t)?;
+                let payload=validated_path(&db,&tx,canonical,snapshot,&corridor_id,version,t)?;
+                write_revision(&tx,scope,t,revision,"applied","通道工作区",Some(&serde_json::to_string(&payload)?))?;
             }
             targets.len()
         }
         OverrideRequest::Clear{targets}=>{
             load_targets(&db,&targets)?;
             for t in &targets {
-                tx.execute("DELETE FROM national_corridor_override WHERE snapshot=?1 AND id=?2 AND day=?3",params![scope,t.id,t.day])?;
+                let revision=history_revision(&tx,scope,t)?;
+                write_revision(&tx,scope,t,revision,"cleared","恢复原参考径路",None)?;
             }
             targets.len()
         }
@@ -947,7 +1023,10 @@ pub fn project(path:&Path,work:&Connection,snapshot:&str,request:Request)->Resul
             if result["stops"]!=json!(o.stops){return Ok(result)}
             result["geometry"]=json!({"type":"MultiLineString","coordinates":o.legs.iter().map(|leg|leg.iter().map(|p|[p[0],p[1]]).collect::<Vec<_>>()).collect::<Vec<_>>()});
             result["meters"]=json!(o.legs.iter().filter_map(|leg|leg.last()).map(|p|p[2]).sum::<f64>());
-            result["manual_corridor"]=json!({"id":o.corridor_id,"version":o.version,"name":o.name});
+            let history=work.query_row("SELECT revision,action FROM national_repair_history WHERE scope=? AND id=? AND day=? ORDER BY revision DESC LIMIT 1",
+                  params![snapshot,id,result["day"].as_str().unwrap_or("")],|r|Ok((r.get::<_,u32>(0)?,r.get::<_,String>(1)?))).optional().ok().flatten();
+            result["manual_corridor"]=json!({"id":o.corridor_id,"version":o.version,"name":o.name,
+                "review_revision":history.and_then(|(revision,action)|(action=="applied").then_some(revision))});
             result["missing_intervals"]=Value::Null;
         }
     } else if let Some((day,time))=frame {
@@ -1039,13 +1118,19 @@ mod override_tests {
           "edge_refs":[{"edge_id":e,"sequence":0,"forward":true}],"verification_status":"automatic_reference",
           "resolution_mode":"reference","provenance":{"source_kind":"user_defined","source_url_or_reference":"fixture"}});
         work.execute("INSERT INTO ops_corridor VALUES('saved',1,'test',?1)",[chain.to_string()])?;
-        let command=|targets|OverrideRequest::Apply{corridor_id:"saved".into(),version:1,targets};
+        let command=|targets|OverrideRequest::Commit{corridor_id:"saved".into(),version:1,targets,
+            expected:[("r1".into(),0),("r2".into(),0)].into_iter().collect(),source:"fixture evidence".into()};
         let target=|id:&str|OverrideTarget{id:id.into(),day:"2026-12-03".into()};
         let info=|work:&Connection,id:&str,scope:&str| project(&file,work,scope,Request::Run{id:id.into()});
         let frame=|work:&Connection|project(&file,work,"test:sha",Request::Frame{day:"2026-12-03".into(),seconds:150});
+        let checked=change(&file,&mut work,&canonical,"test","test:sha",OverrideRequest::Check{
+            corridor_id:"saved".into(),version:1,targets:vec![target("r1"),target("r2")]})?;
+        assert_eq!(checked["reports"][0]["ok"],true);
+        assert_eq!(checked["reports"][1]["ok"],false);
         assert!(change(&file,&mut work,&canonical,"test","test:sha",command(vec![target("r1"),target("r2")])).is_err());
         assert!(info(&work,"r1","test:sha")?["manual_corridor"].is_null());
         assert_eq!(change(&file,&mut work,&canonical,"test","test:sha",command(vec![target("r1")]))?["count"],1);
+        assert!(change(&file,&mut work,&canonical,"test","test:sha",command(vec![target("r1")])).is_err());
         let applied=info(&work,"r1","test:sha")?;
         assert_eq!(applied["manual_corridor"]["id"],"saved");
         assert_eq!(applied["geometry"]["coordinates"][0][1],json!([120.01,30.]));
@@ -1054,7 +1139,7 @@ mod override_tests {
         let markers=frame(&work)?;
         assert_eq!(markers[0]["id"],"r1");
         assert!((markers[0]["point"][0].as_f64().unwrap()-120.005).abs()<1e-9);
-        change(&file,&mut work,&canonical,"test","test:sha",OverrideRequest::Clear{targets:vec![target("r1")]})?;
+        change(&file,&mut work,&canonical,"test","test:sha",OverrideRequest::Undo{targets:vec![target("r1")],expected:[("r1".into(),1)].into_iter().collect()})?;
         assert_eq!(frame(&work)?,json!([]));
         assert!(info(&work,"r1","test:sha")?["manual_corridor"].is_null());
         Ok(())

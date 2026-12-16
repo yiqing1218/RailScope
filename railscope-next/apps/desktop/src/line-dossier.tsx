@@ -9,10 +9,10 @@ import {stationsAtDate} from './history-stations'
 const status:Record<string,string>={operating:'运营',construction:'在建',planned:'规划',disused:'停用',unknown:'资料待补'}
 const empty:ArchiveEvent[]=[]
 
-export function LineDossier({id,snapshot,title,classification,tint,inspection,palette,preview,locate,locateLine,openStation,openRun,openSchedule,historyDay,close}:{id:string;snapshot:string;
+export function LineDossier({id,snapshot,title,classification,tint,inspection,palette,preview,locate,locateLine,openStation,openRun,openSchedule,historyDay,close,inspectConnectivity}:{id:string;snapshot:string;
   title:string;classification?:string;tint?:string|null;preview:(id:string|undefined,city:string|undefined,name:string,date?:string)=>void;
   inspection?:Inspection;palette?:UrbanPalette;locate?:(point:[number,number])=>void;locateLine?:()=>void;
-  openStation?:(item:Summary)=>void;openRun?:(id:string,mode:TimetableMode)=>void;openSchedule?:()=>void;historyDay?:string;close?:()=>void}){
+  openStation?:(item:Summary)=>void;openRun?:(id:string,mode:TimetableMode)=>void;openSchedule?:()=>void;historyDay?:string;close?:()=>void;inspectConnectivity?:()=>void}){
   const [line,setLine]=useState<ArchiveLine|null>()
   const [existing,setExisting]=useState<LineHistory|null>()
   const [expanded,setExpanded]=useState(false)
@@ -99,6 +99,7 @@ export function LineDossier({id,snapshot,title,classification,tint,inspection,pa
       {close&&<button className="icon framed dossier-close" aria-label="关闭线路档案" onClick={close}><X size={15}/></button>}
       {(origin||destination)&&<div className="line-terminal"><span>{origin||'—'}</span><i/><span>{destination||'—'}</span></div>}
     </header>
+    {inspectConnectivity&&<button className="secondary compact dossier-connectivity" onClick={inspectConnectivity}>检查连通性</button>}
     <nav className="atlas-segmented dossier-tabs" aria-label="线路详情">
       {([['overview','概览'],['stations','站序'],['timetable','时刻表'],['history','沿革'],['specs','技术资料']] as const).map(([key,label])=>
         <button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}>{label}</button>)}
