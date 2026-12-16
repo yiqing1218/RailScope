@@ -123,7 +123,7 @@ export type DrawingSettings = {
 }
 
 export const api = {
-  packs: () => invoke<{ active: Pack | null; packs: Pack[] }>('list_data_packs'),
+  packs: () => invoke<{ active: Pack | null; packs: Pack[]; repair_start_snapshot: string | null }>('list_data_packs'),
   activate: (snapshot: string) => invoke<Pack>('activate_data_pack', { snapshot }),
   install: (path:string,job:string)=>invoke<Pack>('install_data_pack',{path,job}),
   packJob:(job:string,cancel=false)=>invoke<[number,number]|null>('data_pack_job',{job,cancel}),

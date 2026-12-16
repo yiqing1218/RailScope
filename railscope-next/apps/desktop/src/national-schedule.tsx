@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
-import {CalendarDays,ChevronLeft,ChevronRight,Clock3,Crosshair,Download,Pause,Play,Search,TrainFront,X} from 'lucide-react'
+import {CalendarDays,ChevronLeft,ChevronRight,ClipboardList,Clock3,Crosshair,Download,Pause,Play,Search,TrainFront,X} from 'lucide-react'
 import type {MapController} from './map'
 import {families,trainColor} from './train-color'
 import {type PlanMarker,externalUrl,research,type PlanDetail,type PlanIndex,type PlanPage,type PlanRun,type PlanStop} from './research-data'
@@ -264,10 +264,17 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
       [detail.day,s.code,s.arrival_code??s.code,s.departure_code??s.code,s.seq+1,s.name,fmt(s.arrival),fmt(s.departure),detail.source?.label]))].join('\r\n')
     downloadFile(new Blob(['\ufeff',content],{type:'text/csv;charset=utf-8'}),detail.day+'-'+(detail.display_code??detail.code).replaceAll('/','-'),'csv')
   }
+  function openRepair(){
+    setView('repair')
+    revealRight()
+  }
   return <><section className="atlas-card national-schedule" aria-label="国铁运行目录与时间控制">
     <header className="atlas-panel-heading"><span className="atlas-panel-icon"><TrainFront size={20}/></span>
       <div><h2>国铁运行</h2><small>全国计划回放 · 北京时间</small></div>
       <button className="icon framed" aria-label="退出国铁运行" onClick={close}><X size={17}/></button></header>
+    <button className="secondary national-repair-entry" aria-expanded={view==='repair'} onClick={openRepair}>
+      <ClipboardList size={17}/><span>问题诊断与修复</span><ChevronRight size={16}/>
+    </button>
     {index===undefined?<p className="atlas-empty">正在读取时刻索引…</p>:!index?<p className="atlas-empty">当前安装缺少已编译资料。</p>:<>
       <div className="national-plan-clock">
         <div className="national-clock-top">
@@ -381,7 +388,7 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
     <nav className="atlas-segmented national-work-tabs" aria-label="运行工作区选项">
       <button aria-pressed={view==='stops'} onClick={()=>setView('stops')}>时刻表</button>
       <button aria-pressed={view==='chart'} onClick={()=>setView('chart')}>运行图</button>
-      <button aria-pressed={view==='repair'} onClick={()=>setView('repair')}>问题诊断与修复</button>
+      <button aria-pressed={view==='repair'} onClick={openRepair}>问题诊断与修复</button>
       <button aria-pressed={view==='corridor'} onClick={()=>setView('corridor')}>通道</button>
     </nav>
     {detail&&<div className="national-inspector-actions">

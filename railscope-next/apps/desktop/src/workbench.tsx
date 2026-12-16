@@ -210,7 +210,16 @@ export function App() {
   }, [])
   useEffect(() => startMetrics(), [])
   useEffect(() => {
-    api.packs().then(result => { setPacks(result.packs); setActive(result.active) })
+    api.packs().then(async result => {
+      setPacks(result.packs)
+      setActive(result.active)
+      const snapshot=result.repair_start_snapshot
+      if(!snapshot)return
+      if(result.active?.snapshot!==snapshot)setActive(await api.activate(snapshot))
+      closeWelcome()
+      enterTrains()
+      setRepairEntry({seq:1})
+    })
       .catch(error => setGlobalError(String(error))).finally(() => setChanging(false))
   }, [])
   useEffect(() => {

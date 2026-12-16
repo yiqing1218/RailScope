@@ -1070,3 +1070,7 @@ summary { cursor: pointer; color: #3b575c; }
 .repair-train td,.repair-train th {padding:5px;border-bottom:1px solid var(--repair-line);text-align:left}
 .repair-train tr[data-issue=true] {background:var(--atlas-subtle);font-weight:bold}
 .repair-line code,.repair-line small {overflow-wrap:anywhere}
+
+.national-repair-entry {display:flex;align-items:center;gap:8px;margin:8px 10px;flex:none;text-align:left}
+.national-repair-entry span {flex:1}
+.national-repair-entry[aria-expanded="true"] {background:var(--atlas-subtle);border-color:var(--atlas-accent)}

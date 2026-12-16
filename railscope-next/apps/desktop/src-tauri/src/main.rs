@@ -305,6 +305,7 @@ async fn background<T: Send + 'static>(
 struct DataPacks {
     active: Option<pack::Manifest>,
     packs: Vec<pack::Manifest>,
+    repair_start_snapshot: Option<String>,
 }
 
 #[tauri::command]
@@ -314,6 +315,7 @@ async fn list_data_packs(engine: Core<'_>) -> AppResult<DataPacks> {
         Ok(DataPacks {
             active: engine.active().map(|pack| pack.manifest.clone()),
             packs: engine.packs()?,
+            repair_start_snapshot: std::env::var("RAILSCOPE_REPAIR_START_SNAPSHOT").ok(),
         })
     })
     .await
@@ -863,6 +865,11 @@ fn main() {
                 .filter(|path| path.is_dir());
             let engine = Engine::with_bundled_packs(packs, data.join("workspace.sqlite"), bundled)?;
             app.manage(Arc::new(engine));
+            if std::env::var_os("RAILSCOPE_REPAIR_START_SNAPSHOT").is_some()
+                && let Some(window) = app.get_webview_window("main")
+            {
+                window.set_title("RailScope Next · 问题诊断与修复测试版")?;
+            }
             app.manage(Arc::new(Routes::default()));
             app.manage(OpsClock(Mutex::new(rail_ops::Clock::default())));
             app.manage(Arc::new(InstallJobs::default()));

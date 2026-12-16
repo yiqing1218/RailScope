@@ -2,7 +2,7 @@
 
 ## 启动与数据
 
-在本机双击 `D:\RailScope\data\logs\audit\national-repair-workbench\Start-Repair-Test.cmd`。选择全国快照后，打开「国铁运行 → 问题诊断与修复」。也可在地图目录打开国铁线路详情，点「检查连通性」。
+在本机双击 `D:\RailScope\data\logs\audit\national-repair-workbench\Start-Repair-Test.cmd`。启动后直接打开问题诊断页。进入其他页面后，可以从「国铁运行」左栏标题下方的「问题诊断与修复」重新进入。也可在地图目录打开国铁线路详情，点「检查连通性」。
 
 启动脚本使用独立 `profile`、`webview` 和可执行程序。计划库和全国拓扑包由后端只读打开。关闭测试版即可回到原来的桌面版。撤销运行覆盖使用「通道 → 预览与应用 → 撤销运行覆盖」。如需彻底清除测试版状态，关闭测试版后把启动脚本的 `RAILSCOPE_NEXT_PROFILE` 改为一个新的目录。
 
