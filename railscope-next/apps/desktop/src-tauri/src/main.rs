@@ -419,6 +419,16 @@ async fn research_data(
 }
 
 #[tauri::command]
+async fn national_corridor_override(
+    snapshot:String,
+    request:railscope_next_core::research::OverrideRequest,
+    engine:Core<'_>,
+)->AppResult<Value>{
+    let engine=Arc::clone(engine.inner());
+    background(move ||engine.national_corridor_override(&snapshot,request)).await
+}
+
+#[tauri::command]
 async fn get_line_history(snapshot: String, id: String, engine: Core<'_>) -> AppResult<Value> {
     let engine = Arc::clone(engine.inner());
     background(move || {
@@ -939,6 +949,7 @@ fn main() {
             get_geometry,
             get_line_history,
             research_data,
+            national_corridor_override,
             list_metro_histories,
             get_metro_atlas,
             get_urban_palette,

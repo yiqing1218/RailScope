@@ -2,18 +2,19 @@ import { t } from './i18n'
 import { useEffect, useRef, useState, type SelectHTMLAttributes } from 'react'
 import type { Geometry } from 'geojson'
 import { api, type Entity, type Summary } from './api'
+import { replaceAnchor, replaceLine } from './corridor-draft'
 import { corridorKey, describeError, opsApi, type ControlPoint, type ControlStep, type Corridor, type CorridorPreview } from './operations-api'
 
 type Props={
   snapshot:string; mode:'rail'|'metro'; corridors:Corridor[]; selection?:Entity; prefill?:{start?:Summary;end?:Summary}; current?:Corridor;
   setCurrent:(corridor?:Corridor)=>void; execute:(task:()=>Promise<unknown>,message?:string,refresh?:boolean)=>Promise<void>;
   busy:boolean; dirty:(value:boolean)=>void; show:(shape:Geometry|null)=>void; locate:(point:[number,number])=>void;
-  isDirty:boolean;
+  isDirty:boolean; onUseSaved?:(value:Corridor)=>void;
 }
 type Choice = {id:string;name:string}
 const row=():ControlStep=>({node_id:'',line_id:null,via_edge:null})
 
-export function ControlCorridorEditor({snapshot,mode,corridors,selection,prefill,current,setCurrent,execute,busy,dirty,show,locate,isDirty}:Props){
+export function ControlCorridorEditor({snapshot,mode,corridors,selection,prefill,current,setCurrent,execute,busy,dirty,show,locate,isDirty,onUseSaved}:Props){
   const [name,setName]=useState('')
   const [catalogQuery,setCatalogQuery]=useState('')
   const [strict,setStrict]=useState(false)
@@ -22,22 +23,21 @@ export function ControlCorridorEditor({snapshot,mode,corridors,selection,prefill
   const [source,setSource]=useState<Partial<Record<number,Summary>>>({})
   const [preview,setPreview]=useState<CorridorPreview>()
 
-  const invalidate=()=>{setPreview(undefined);dirty(true)}
+  const invalidate=()=>{setPreview(undefined);show(null);dirty(true)}
   const setStep=(i:number,value:Partial<ControlStep>)=>{
     setSteps(old=>old.map((step,index)=>index===i?{...step,...value}:step));invalidate()
   }
   const choosePoint=(i:number,point:ControlPoint)=>{
     setLabels(old=>({...old,[point.id]:point.name}))
     if(steps[i].node_id===point.id)return
-    setSteps(old=>old.map((step,index)=>index<i?step:index===i?{...row(),node_id:point.id}:row()))
-    setSource(old=>Object.fromEntries(Object.entries(old).filter(([index])=>Number(index)<i || Number(index)===i+1&&!steps[i+1]?.node_id)))
+    setSteps(old=>replaceAnchor(old,i,point.id))
+    setSource(old=>Object.fromEntries(Object.entries(old).filter(([index])=>Number(index)!==i)))
     invalidate()
     locate(point.point)
   }
   const chooseLine=(i:number,id:string)=>{
     if((steps[i].line_id??'')===id)return
-    setSteps(old=>old.map((step,index)=>index<i?step:index===i?{...step,line_id:id||null,via_edge:null}:row()))
-    setSource(old=>Object.fromEntries(Object.entries(old).filter(([index])=>Number(index)<=i)))
+    setSteps(old=>replaceLine(old,i,id))
     invalidate()
   }
   const changeRows=(next:ControlStep[])=>{
@@ -54,7 +54,8 @@ export function ControlCorridorEditor({snapshot,mode,corridors,selection,prefill
     reset()
     const start=prefill.start
     setSource({...(start&&{0:start}),...(prefill.end&&{1:prefill.end})})
-    if(start){setName(t("{0}出发", start.name));dirty(true)}
+    if(start)setName(t("{0}出发", start.name))
+    dirty(false)
   },[prefill])
 
   useEffect(()=>{if(current?.id&&!prefill)load(corridorKey(current))},[])
@@ -100,6 +101,9 @@ export function ControlCorridorEditor({snapshot,mode,corridors,selection,prefill
         setSteps(value.corridor.intent?.length?value.corridor.intent:[row(),row()]);setSource({});usePreview(value);dirty(true)
       },t("反向候选通过方向与连通性校验"),false)}>{t("反向候选")}</button>
     </div>
+    {onUseSaved&&<div className="corridor-flow corridor-flow--engine">
+      <span>01 · 编排</span><span>02 · 校验并保存</span><span>03 · 返回车次</span>
+    </div>}
     <label>{t("通道名称")}<input value={name} onChange={e=>{setName(e.target.value);dirty(true)}}/></label>
     <div className="ops-fields two">
       <label>{t("解析方式")}<select value={strict?'strict':'reference'} onChange={e=>{setStrict(e.target.value==='strict');invalidate()}}>
@@ -148,6 +152,10 @@ export function ControlCorridorEditor({snapshot,mode,corridors,selection,prefill
         if(current?.id&&window.confirm(t("归档此通道？已引用它的车次将保留现有版本。")))void execute(async()=>{await opsApi.archiveCorridor(snapshot,current.id);reset()},t("已归档通道"))
       }}>{t("归档")}</button>
     </div>
+    {onUseSaved&&current?.id&&!isDirty&&preview&&<div className="corridor-flow-next">
+      <p>已保存 · v{current.version}。返回车次后由你决定是否应用。</p>
+      <button className="primary compact" disabled={busy} onClick={()=>onUseSaved(current)}>返回车次，查看应用选项</button>
+    </div>}
     <details><summary>{t("通道文件")}</summary><div className="ops-actions">
       <button className="secondary compact" disabled={!current?.id} onClick={download}>{t("导出通道")}</button>
       <input aria-label={t("导入通道 JSON")} type="file" accept=".json" onChange={e=>{

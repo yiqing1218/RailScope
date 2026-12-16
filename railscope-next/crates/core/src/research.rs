@@ -22,6 +22,14 @@ pub enum Request {
         day: String,
         seconds: i64,
     },
+    ScheduleStations {
+        query: String,
+    },
+    SectionRuns {
+        day: String,
+        from: String,
+        to: String,
+    },
     History {
         city: Option<String>,
     },
@@ -146,6 +154,51 @@ fn station_day(db: &Connection, id: &str, day: &str, offset: u32, line_tracks: O
     let next = (items.len() > PAGE as usize).then(|| offset.saturating_add(PAGE));
     items.truncate(PAGE as usize);
     Ok(json!({"items":items,"next":next}))
+}
+
+fn schedule_stations(db: &Connection, query: &str) -> Result<Value> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Ok(json!([]));
+    }
+    let mut stmt = db.prepare(
+        "SELECT id,name,x,y FROM station
+         WHERE instr(name,?1)>0 OR id=?1
+         ORDER BY CASE WHEN name=?1 OR id=?1 THEN 0 WHEN instr(name,?1)=1 THEN 1 ELSE 2 END,
+                  length(name),name,id LIMIT 20",
+    )?;
+    let items = stmt.query_map([query], |row| {
+        Ok(json!({"id":column(row,0)?,"name":column(row,1)?,
+            "x":row.get::<_,Option<f64>>(2)?,"y":row.get::<_,Option<f64>>(3)?}))
+    })?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(json!(items))
+}
+
+fn section_runs(db: &Connection, day: &str, from: &str, to: &str) -> Result<Value> {
+    ensure!(!from.is_empty() && !to.is_empty() && from != to, "请选择两个不同的车站");
+    // Consecutive visits among these two endpoints keep loop/reversal visits separate.
+    // Materialize the day's calls so SQLite uses the date index before ordering the windows.
+    let mut stmt = db.prepare(
+        "WITH calls AS MATERIALIZED (
+            SELECT r.id,r.code,s.seq,s.station,s.departure,s.arrival
+            FROM run r JOIN stop s ON s.run=r.id
+            WHERE r.day=?1 AND r.record='dated_plan' AND r.reason<>'source_time_conflict'
+              AND s.station IN (?2,?3)
+         ), pairs AS (
+            SELECT id,code,seq,station,departure,
+                   lead(station) OVER visit AS next_station,lead(arrival) OVER visit AS next_arrival
+            FROM calls WINDOW visit AS (PARTITION BY id ORDER BY seq)
+         )
+         SELECT id,code,seq,station=?2,departure,next_arrival FROM pairs
+         WHERE station<>next_station AND departure>=0 AND next_arrival>=departure
+         ORDER BY departure,next_arrival,code,id,seq",
+    )?;
+    let items = stmt.query_map(params![day, from, to], |row| {
+        Ok(json!({"id":column(row,0)?,"code":column(row,1)?,"seq":row.get::<_,u32>(2)?,
+            "forward":row.get::<_,bool>(3)?,"departure":row.get::<_,i64>(4)?,
+            "arrival":row.get::<_,i64>(5)?}))
+    })?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(json!(items))
 }
 
 fn has_train_identity(db: &Connection) -> Result<bool> {
@@ -577,7 +630,8 @@ pub fn read(path: &Path, request: Request) -> Result<Value> {
 pub(crate) fn read_with_tracks(path: &Path, request: Request, line_tracks: Option<&str>) -> Result<Value> {
     if !path.is_file() {
         return Ok(match request {
-            Request::History { .. } | Request::StationEvidence { .. } => json!([]),
+            Request::History { .. } | Request::StationEvidence { .. }
+            | Request::ScheduleStations { .. } | Request::SectionRuns { .. } => json!([]),
             _ => Value::Null,
         });
     }
@@ -596,6 +650,8 @@ pub(crate) fn read_with_tracks(path: &Path, request: Request, line_tracks: Optio
         } => runs(&db, &day, &query, &category, offset),
         Request::Run { id } => run(&db, &id),
         Request::Frame { day, seconds } => frame(&db, &day, seconds),
+        Request::ScheduleStations { query } => schedule_stations(&db, &query),
+        Request::SectionRuns { day, from, to } => section_runs(&db, &day, &from, &to),
         Request::History { city } => history(&db, city),
         Request::Line { id } => line(&db, &id),
         Request::StationEvidence { name, line_ids } => station_evidence(&db, &name, &line_ids),
@@ -605,6 +661,35 @@ pub(crate) fn read_with_tracks(path: &Path, request: Request, line_tracks: Optio
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn section_chart_keeps_directions_service_days_and_repeated_visits() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch(
+            "CREATE TABLE run(id TEXT, day TEXT, code TEXT, record TEXT, reason TEXT);
+             CREATE TABLE stop(run TEXT, seq INT, station TEXT, departure INT, arrival INT);
+             CREATE TABLE station(id TEXT, name TEXT, x REAL, y REAL);
+             INSERT INTO station VALUES ('a','南站',121,31),('b','北站',122,32),('c','北站',120,30);
+             INSERT INTO run VALUES ('round','2026-12-15','G1','dated_plan',''),
+               ('reverse','2026-12-15','D2','dated_plan','incomplete_topology'),
+               ('bad','2026-12-15','K3','dated_plan','source_time_conflict'),
+               ('other','2026-12-16','G4','dated_plan','');
+             INSERT INTO stop VALUES ('round',0,'a',84000,NULL),('round',1,'b',87000,86700),
+               ('round',2,'a',NULL,89500),('reverse',0,'b',28000,NULL),
+               ('reverse',1,'a',NULL,29000),('bad',0,'a',100,NULL),('bad',1,'b',NULL,200),
+               ('other',0,'a',100,NULL),('other',1,'b',NULL,200);",
+        )?;
+        let rows = section_runs(&db, "2026-12-15", "a", "b")?;
+        assert_eq!(rows.as_array().unwrap().len(), 3);
+        assert_eq!(rows[0]["forward"], false);
+        assert_eq!(rows[1]["arrival"], 86_700);
+        assert_eq!(rows[2]["departure"], 87_000);
+        assert_eq!(rows[2]["forward"], false);
+        assert!(section_runs(&db, "2026-12-15", "a", "a").is_err());
+        assert_eq!(schedule_stations(&db, "北")?.as_array().unwrap().len(), 2);
+        assert_eq!(schedule_stations(&db, "b")?[0]["id"], "b");
+        Ok(())
+    }
+
     use super::*;
     #[test]
     fn number_changes_remain_one_run_and_switch_map_label_at_departure() -> Result<()> {
@@ -776,6 +861,202 @@ mod tests {
         assert_eq!(at_midnight[1]["id"], "overnight");
         assert_eq!(at_midnight[1]["point"], json!([120.5, 30.]));
         assert_eq!(frame(&db, "2026-12-02", 86700)?, at_midnight);
+        Ok(())
+    }
+}
+
+use anyhow::Context;
+
+
+#[derive(Deserialize)]
+pub struct OverrideTarget {id:String,day:String}
+#[derive(Deserialize)]
+#[serde(tag="action",rename_all="snake_case")]
+pub enum OverrideRequest {
+    Apply{corridor_id:String,version:u32,targets:Vec<OverrideTarget>},
+    Clear{targets:Vec<OverrideTarget>},
+}
+#[derive(serde::Serialize,Deserialize)]
+struct PathOverride {
+    name:String, corridor_id:String,version:u32,stops:Vec<Value>,legs:Vec<Vec<[f64;3]>>,
+}
+fn table(db:&Connection)->Result<()>{
+    db.execute_batch("CREATE TABLE IF NOT EXISTS national_corridor_override (
+      snapshot TEXT NOT NULL,id TEXT NOT NULL,day TEXT NOT NULL,payload TEXT NOT NULL,
+      PRIMARY KEY(snapshot,id,day))")?;
+    Ok(())
+}
+fn load_targets(db:&Connection, targets:&[OverrideTarget])->Result<Vec<Vec<Value>>>{
+    ensure!((1..=100).contains(&targets.len()),"Select 1 to 100 explicit train runs");
+    let mut seen=std::collections::BTreeSet::new();
+    targets.iter().map(|t|{
+        ensure!(seen.insert((&t.id,&t.day)),"Duplicate train run");
+        ensure!(db.query_row("SELECT EXISTS(SELECT 1 FROM run WHERE id=?1 AND day=?2 AND record='dated_plan')",params![t.id,t.day],|r|r.get::<_,bool>(0))?, "Train run/date not found");
+        stops(db,&t.id)
+    }).collect()
+}
+pub fn change(path:&Path,work:&mut Connection, canonical:&Connection,snapshot:&str, scope:&str, req:OverrideRequest)->Result<Value>{
+    let db=Connection::open_with_flags(path,OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let pinned:String=db.query_row("SELECT value FROM meta WHERE key='snapshot'",[],|r|r.get(0))?;
+    ensure!(pinned==snapshot,"Research timetable and active rail snapshot differ");
+    table(work)?;
+    let tx=work.transaction()?;
+    let count=match req {
+        OverrideRequest::Apply{corridor_id,version,targets}=>{
+            let lists=load_targets(&db,&targets)?;
+            for (target,stops) in targets.iter().zip(lists) {
+                let anchors=stops.iter().map(|s|s["rail_id"].as_str().map(str::to_owned).context("Station is not mapped to a verified entity")).collect::<Result<Vec<_>>>()?;
+                for s in &stops {
+                    let a=s["arrival"].as_i64().context("Missing arrival time")?;
+                    let d=s["departure"].as_i64().context("Missing departure time")?;
+                    ensure!((0..=259200).contains(&a) && (a..=259200).contains(&d),"Invalid stop time");
+                }
+                let durations=stops.windows(2).map(|p|p[1]["arrival"].as_i64().unwrap()-p[0]["departure"].as_i64().unwrap()).collect::<Vec<_>>();
+                let (name,legs)=crate::operations::national_override_path(&tx,canonical,snapshot,&corridor_id,version,&anchors,&durations)?;
+                let packed=PathOverride{name,corridor_id:corridor_id.clone(),version,stops,legs};
+                tx.execute("INSERT INTO national_corridor_override VALUES(?1,?2,?3,?4) ON CONFLICT(snapshot,id,day) DO UPDATE SET payload=excluded.payload",
+                 params![scope,target.id,target.day,serde_json::to_string(&packed)?])?;
+            }
+            targets.len()
+        }
+        OverrideRequest::Clear{targets}=>{
+            load_targets(&db,&targets)?;
+            for t in &targets {
+                tx.execute("DELETE FROM national_corridor_override WHERE snapshot=?1 AND id=?2 AND day=?3",params![scope,t.id,t.day])?;
+            }
+            targets.len()
+        }
+    };
+    tx.commit()?;
+    Ok(json!({"count":count}))
+}
+pub fn project(path:&Path,work:&Connection,snapshot:&str,request:Request)->Result<Value>{
+    let (id,frame)=match &request {
+        Request::Run{id}=>(Some(id.clone()),None),
+        Request::Frame{day,seconds}=>(None,Some((day.clone(),*seconds))),
+        _=>return read(path,request),
+    };
+    let mut result=read(path,request)?;
+    if result.is_null(){return Ok(result)}
+    if !work.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='national_corridor_override')",[],|r|r.get::<_,bool>(0))?{return Ok(result)}
+    if let Some(id)=id {
+        let Some(day)=result["day"].as_str() else{return Ok(result)};
+        let data:Option<String>=work.query_row("SELECT payload FROM national_corridor_override WHERE snapshot=?1 AND id=?2 AND day=?3",params![snapshot,id,day],|r|r.get(0)).optional()?;
+        if let Some(data)=data {
+            let o:PathOverride=serde_json::from_str(&data)?;
+            if result["stops"]!=json!(o.stops){return Ok(result)}
+            result["geometry"]=json!({"type":"MultiLineString","coordinates":o.legs.iter().map(|leg|leg.iter().map(|p|[p[0],p[1]]).collect::<Vec<_>>()).collect::<Vec<_>>()});
+            result["meters"]=json!(o.legs.iter().filter_map(|leg|leg.last()).map(|p|p[2]).sum::<f64>());
+            result["manual_corridor"]=json!({"id":o.corridor_id,"version":o.version,"name":o.name});
+            result["missing_intervals"]=Value::Null;
+        }
+    } else if let Some((day,time))=frame {
+        let mut q=work.prepare("SELECT id,day,payload,?3-86400*CAST(julianday(day)-julianday(?2) AS INTEGER)
+          FROM national_corridor_override WHERE snapshot=?1 AND day BETWEEN date(?2,'-2 days') AND date(?2,'+3 days')")?;
+        let source=Connection::open_with_flags(path,OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        for row in q.query_map(params![snapshot,day,time],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,i64>(3)?)))? {
+            let (id,_day,payload,t)=row?;
+            let o:PathOverride=serde_json::from_str(&payload)?;
+            let first=o.stops.first().and_then(|s|s["departure"].as_i64()).unwrap_or(0);
+            let last=o.stops.last().and_then(|s|s["arrival"].as_i64()).unwrap_or(0);
+            if t<first || t>=last {continue}
+            if stops(&source,&id)?!=o.stops {continue}
+            let markers=result.as_array_mut().context("Invalid frame")?;
+            let old_label=markers.iter().find(|m|m["id"].as_str()==Some(&id)).and_then(|m|m["label"].as_str()).map(str::to_owned);
+            markers.retain(|m|m["id"].as_str()!=Some(&id));
+            for (i,legs) in o.legs.iter().enumerate(){
+                let a=&o.stops[i];
+                let b=&o.stops[i+1];
+                let dep=a["departure"].as_i64().unwrap_or(0);
+                let arr=b["arrival"].as_i64().unwrap_or(0);
+                if (a["arrival"].as_i64().unwrap_or(dep)..arr).contains(&t) {
+                    let fraction=(t-dep) as f64/(arr-dep).max(1) as f64;
+                    if let Some(point)=point_at(legs,fraction){
+                        let code_key=if t<dep {"arrival_code"} else {"departure_code"};
+                        let label=a[code_key].as_str().or(old_label.as_deref()).or(a["code"].as_str()).unwrap_or("");
+                        markers.push(json!({"id":id,"label":label,"point":point}));
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    Ok(result)
+}
+
+#[cfg(test)]
+mod override_tests {
+    use super::*;
+    #[test]
+    fn manual_batch_targets_are_exact_dated_instances() -> Result<()> {
+        let db=Connection::open_in_memory()?;
+        db.execute_batch("CREATE TABLE run(id TEXT,day TEXT,record TEXT); CREATE TABLE stop(run TEXT,seq INT,station TEXT,code TEXT,arrival INT,departure INT,evidence TEXT); CREATE TABLE station(id TEXT,name TEXT,rail_id TEXT,x REAL,y REAL); INSERT INTO run VALUES('a','2026-12-03','dated_plan'),('b','2026-12-04','archive');")?;
+        let target=|id:&str,day:&str|OverrideTarget{id:id.into(),day:day.into()};
+        assert!(load_targets(&db,&[target("a","2026-12-04")]).is_err());
+        assert!(load_targets(&db,&[target("b","2026-12-04")]).is_err());
+        assert!(load_targets(&db,&[target("a","2026-12-03"),target("a","2026-12-03")]).is_err());
+        assert!(load_targets(&db,&[]).is_err());
+        Ok(())
+    }
+    #[test]
+    fn workspace_apply_batch_rollback_replay_restore() -> Result<()> {
+        let folder=tempfile::tempdir()?;
+        let file=folder.path().join("research.sqlite");
+        let db=Connection::open(&file)?;
+        db.execute_batch("CREATE TABLE meta(key,value); INSERT INTO meta VALUES('snapshot','test'),('schema','1');
+           CREATE TABLE run(id TEXT,day TEXT,code TEXT,aliases TEXT,category TEXT,record TEXT,origin TEXT,destination TEXT,departure INT,arrival INT,corridor TEXT,reason TEXT,stop_count INT,source TEXT);
+           INSERT INTO run VALUES('r1','2026-12-03','N80',NULL,'N','dated_plan','A','B',100,200,NULL,'',2,NULL),
+             ('r2','2026-12-03','N81',NULL,'N','dated_plan','B','A',100,200,NULL,'',2,NULL),
+             ('r3','2026-12-04','N80',NULL,'N','dated_plan','A','B',100,200,NULL,'',2,NULL);
+           CREATE TABLE stop(run TEXT,seq INT,station TEXT,code TEXT,arrival INT,departure INT,evidence TEXT);
+           INSERT INTO stop VALUES('r1',0,'a','N80',100,100,'plan'),('r1',1,'b','N80',200,200,'plan'),
+            ('r2',0,'b','N81',100,100,'plan'),('r2',1,'a','N81',200,200,'plan'),
+            ('r3',0,'a','N80',100,100,'plan'),('r3',1,'b','N80',200,200,'plan');
+           CREATE TABLE station(id TEXT,name TEXT,rail_id TEXT,x REAL,y REAL);
+           CREATE TABLE source(id TEXT,label TEXT,url TEXT,version TEXT);
+           CREATE TABLE leg(id INT,points TEXT);
+           CREATE TABLE motion(day TEXT,bucket INT,start INT,end INT,stationary INT,run TEXT,leg INT);")?;
+        let a="11111111-0000-0000-0000-000000000001";
+        let b="11111111-0000-0000-0000-000000000002";
+        let e="11111111-0000-0000-0000-000000000003";
+        db.execute("INSERT INTO station VALUES('a','A',?1,120,30),('b','B',?2,120.01,30)",params![a,b])?;
+        drop(db);
+        let canonical=Connection::open_in_memory()?;
+        canonical.execute_batch("CREATE TABLE source_object(ref TEXT,tags TEXT); INSERT INTO source_object VALUES('a','{}'),('b','{}'),('e','{}');
+          CREATE TABLE node(id TEXT,source_ref TEXT,network TEXT,longitude REAL,latitude REAL);
+          CREATE TABLE entity(id TEXT,kind TEXT,status TEXT,class TEXT,source_ref TEXT);
+          CREATE TABLE edge(id TEXT,from_node TEXT,to_node TEXT,forward INT,reverse INT,meters REAL);
+          CREATE TABLE geometry(entity_id TEXT,wgs84_wkb BLOB);")?;
+        canonical.execute("INSERT INTO node VALUES(?1,'a','rail',120,30),(?2,'b','rail',120.01,30)",params![a,b])?;
+        canonical.execute("INSERT INTO entity VALUES(?1,'rail','operating','conventional','e')",[e])?;
+        canonical.execute("INSERT INTO edge VALUES(?1,?2,?3,1,0,1000)",params![e,a,b])?;
+        let mut wkb=vec![1,2,0,0,0,2,0,0,0];
+        for v in [120.0_f64,30.,120.01,30.] {wkb.extend(v.to_le_bytes());}
+        canonical.execute("INSERT INTO geometry VALUES(?1,?2)",params![e,wkb])?;
+        let mut work=Connection::open_in_memory()?;
+        work.execute_batch("CREATE TABLE ops_corridor(id,version,snapshot,payload); CREATE TABLE ops_corridor_archive(id);")?;
+        let chain=json!({"id":"saved","name":"A to B","version":1,"snapshot_id":"test",
+          "edge_refs":[{"edge_id":e,"sequence":0,"forward":true}],"verification_status":"automatic_reference",
+          "resolution_mode":"reference","provenance":{"source_kind":"user_defined","source_url_or_reference":"fixture"}});
+        work.execute("INSERT INTO ops_corridor VALUES('saved',1,'test',?1)",[chain.to_string()])?;
+        let command=|targets|OverrideRequest::Apply{corridor_id:"saved".into(),version:1,targets};
+        let target=|id:&str|OverrideTarget{id:id.into(),day:"2026-12-03".into()};
+        let info=|work:&Connection,id:&str,scope:&str| project(&file,work,scope,Request::Run{id:id.into()});
+        let frame=|work:&Connection|project(&file,work,"test:sha",Request::Frame{day:"2026-12-03".into(),seconds:150});
+        assert!(change(&file,&mut work,&canonical,"test","test:sha",command(vec![target("r1"),target("r2")])).is_err());
+        assert!(info(&work,"r1","test:sha")?["manual_corridor"].is_null());
+        assert_eq!(change(&file,&mut work,&canonical,"test","test:sha",command(vec![target("r1")]))?["count"],1);
+        let applied=info(&work,"r1","test:sha")?;
+        assert_eq!(applied["manual_corridor"]["id"],"saved");
+        assert_eq!(applied["geometry"]["coordinates"][0][1],json!([120.01,30.]));
+        assert!(info(&work,"r3","test:sha")?["manual_corridor"].is_null());
+        assert!(info(&work,"r1","test:new_sha")?["manual_corridor"].is_null());
+        let markers=frame(&work)?;
+        assert_eq!(markers[0]["id"],"r1");
+        assert!((markers[0]["point"][0].as_f64().unwrap()-120.005).abs()<1e-9);
+        change(&file,&mut work,&canonical,"test","test:sha",OverrideRequest::Clear{targets:vec![target("r1")]})?;
+        assert_eq!(frame(&work)?,json!([]));
+        assert!(info(&work,"r1","test:sha")?["manual_corridor"].is_null());
         Ok(())
     }
 }

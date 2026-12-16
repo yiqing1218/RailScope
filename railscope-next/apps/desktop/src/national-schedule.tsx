@@ -1,22 +1,24 @@
-import {useEffect,useMemo,useRef,useState} from 'react'
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
+import {createPortal} from 'react-dom'
 import {CalendarDays,ChevronLeft,ChevronRight,Clock3,Crosshair,Download,Pause,Play,Search,TrainFront,X} from 'lucide-react'
 import type {MapController} from './map'
 import {families,trainColor} from './train-color'
 import {type PlanMarker,externalUrl,research,type PlanDetail,type PlanIndex,type PlanPage,type PlanRun,type PlanStop} from './research-data'
+import type {Summary} from './api'
+import {NationalCorridorApply} from './national-corridor-apply'
+import {parseStopRange} from './corridor-draft'
 import {downloadFile} from './presentation'
+import {emptySection,formatPlanTime as fmt,NationalSectionChart,type SectionEndpoints} from './national-section-chart'
+import type {ScheduleStation} from './research-data'
 
 const reason:Record<string,string>={
   source_time_conflict:'源时刻顺序冲突',no_timetable:'仅有公告或观测',incomplete_topology:'存在未贯通的参考区段',
   station_track_discontinuity:'站内股道接续需要核对',unresolved_track_turn:'道岔转向待核',
 }
-const fmt=(value:number|null|undefined)=>{
-  if(value==null)return '—'
-  const hour=Math.floor(value/3600),minute=Math.floor(value/60)%60
-  return (hour>=24?`+${Math.floor(hour/24)}日 `:'')+String(hour%24).padStart(2,'0')+':'+String(minute).padStart(2,'0')
-}
 const timed=(s:PlanStop)=>s.departure??s.arrival
 const stationPoint=(s:PlanStop):[number,number]|undefined=>s.x!=null&&s.y!=null?[s.x,s.y]:undefined
-const clockLimit=72*3600
+const clockLimit=72*3600-1
+const noMarkers:PlanMarker[]=[]
 
 function RunningChart({run,time,seek}:{run:PlanDetail;time:number;seek:(value:number)=>void}){
   const width=344,left=52,right=330,top=16,step=17
@@ -26,9 +28,9 @@ function RunningChart({run,time,seek}:{run:PlanDetail;time:number;seek:(value:nu
   const to=Math.max(from+3600,Math.ceil(((run.arrival??from)+900)/3600)*3600)
   const x=(s:number)=>left+(right-left)*(s-from)/(to-from)
   const positions=new Map(board.map((stop,index)=>[stop.station_id,top+step*index]))
-  function path(stops:PlanStop[]){
-    return stops.flatMap(stop=>{
-      const y=positions.get(stop.station_id)
+  function path(stops:PlanStop[],self=false){
+    return stops.flatMap((stop,index)=>{
+      const y=self?top+step*index:positions.get(stop.station_id)
       if(y===undefined)return []
       const values=[stop.arrival,stop.departure].filter((value,i,all):value is number=>value!=null&&all.indexOf(value)===i)
       return values.map(t=>x(t)+','+y)
@@ -53,14 +55,14 @@ function RunningChart({run,time,seek}:{run:PlanDetail;time:number;seek:(value:nu
     })}
     <g clipPath={`url(#${clip})`}>
       {run.parallel?.map(other=><polyline points={path(other.stops)} style={{stroke:trainColor(other.code)}} className="parallel" key={other.id}><title>{other.code}</title></polyline>)}
-      <polyline points={path(run.stops)} style={{stroke:trainColor(run.code)}} className="selected"/>
+      <polyline points={path(board,true)} style={{stroke:trainColor(run.code)}} className="selected"/>
       {time>=from&&time<=to&&<line x1={x(time)} x2={x(time)} y1={top} y2={bottom} className="now"/>}
     </g>
   </svg></div>
 }
 
-export function NationalSchedule({map,selection,select,locateStation,close}:{map:MapController|undefined;
-  selection:string;select:(id:string)=>void;locateStation:(point:[number,number])=>void;close:()=>void}){
+export function NationalSchedule({map,selection,select,locateStation,close,editCorridor,snapshot,initialCorridor,rightDock,revealRight}:{rightDock:HTMLDivElement|null;revealRight:()=>void;snapshot:string;initialCorridor:string;map:MapController|undefined;
+  selection:string;select:(id:string)=>void;locateStation:(point:[number,number])=>void;close:()=>void;editCorridor:(a:Summary,b:Summary,whole:boolean)=>void}){
   const [index,setIndex]=useState<PlanIndex|null>()
   const [day,setDay]=useState('')
   const [query,setQuery]=useState('')
@@ -68,14 +70,24 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
   const [offset,setOffset]=useState(0)
   const [page,setPage]=useState<PlanPage|null>()
   const [detail,setDetail]=useState<PlanDetail|null>()
-  const [view,setView]=useState<'stops'|'chart'>('stops')
+  const [revision,refreshRevision]=useState(0)
+  const refreshRoute=()=>refreshRevision(old=>old+1)
+  const previewCorridor=useCallback((shape:import('geojson').Geometry|null)=>{
+    map?.setExact(shape)
+  },[map])
+  const [routeFrom,setRouteFrom]=useState('0')
+  const [routeTo,setRouteTo]=useState('')
+  const [view,setView]=useState<'stops'|'chart'|'corridor'>(initialCorridor?'corridor':'stops')
+  const [chartView,setChartView]=useState<'train'|'section'>('section')
+  const [section,setSection]=useState<SectionEndpoints>(emptySection)
   const [error,setError]=useState('')
   const [time,setTime]=useState(28800)
   const [playing,setPlaying]=useState(false)
   const [rate,setRate]=useState(1)
   const [jumpTime,setJumpTime]=useState('08:00:00')
   const [jumpDay,setJumpDay]=useState(0)
-  const [markers,setMarkers]=useState<PlanMarker[]>([])
+  const [showJump,setShowJump]=useState(false)
+  const [frame,setFrame]=useState<{day:string;time:number;markers:PlanMarker[]}>()
   const [moving,setMoving]=useState(false)
   const [filter,setFilter]=useState('')
   const [limit,setLimit]=useState(80)
@@ -91,7 +103,8 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
       if(!active)return
       setIndex(value)
       const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
-      setDay(today)
+      if(!selection)setDay(value?.days.find(date=>date.day===today)?.day??
+        value?.days.filter(date=>date.day<=today).at(-1)?.day??value?.days[0]?.day??today)
     }).catch(cause=>{if(active){setIndex(null);setError(String(cause))}})
     return ()=>{active=false}
   },[])
@@ -105,11 +118,14 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
   },[day,date,query,category,offset])
   useEffect(()=>{
     let active=true
-    setFollow(false)
-    setDetail(undefined)
-    if(selection)void research.run(selection).then(value=>{if(active)setDetail(value)})
+    setDetail(current=>current?.id===selection?current:undefined)
+    if(selection)void research.run(selection).then(value=>{if(active){setDetail(value);if(value?.day)setDay(value.day)}})
       .catch(cause=>{if(active)setError(String(cause))})
     return ()=>{active=false}
+  },[selection,revision])
+  useEffect(()=>{
+    setFollow(false)
+    setRouteFrom('0');setRouteTo('')
   },[selection])
   useEffect(()=>{
     if(!playing)return
@@ -123,11 +139,15 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
   },[playing,rate])
   useEffect(()=>{
     if(!map)return
-    map.setNationalRoute(detail?.geometry??null,detail?.code)
+    const stops=detail?.stops.flatMap(stop=>{
+      const point=stationPoint(stop)
+      return point&&stop.rail_id?[{point,name:stop.name}]:[]
+    })??[]
+    map.setNationalRoute(detail?.geometry??null,detail?.code,stops)
     return ()=>map.setNationalRoute(null)
   },[map,detail])
   useEffect(()=>{
-    if(!day||!date||!showTrains){setMarkers([]);return}
+    if(!day||!date||!showTrains){setFrame(undefined);return}
     let active=true,working=false,requested=-1
     async function update(){
       if(!active||working||requested===frameTime.current)return
@@ -135,21 +155,30 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
       requested=frameTime.current
       try{
         const points=await research.frame(day,requested)
-        if(active)setMarkers(points??[])
+        if(active)setFrame({day,time:requested,markers:points??noMarkers})
       }catch(cause){
-        if(active){setMarkers([]);setError(String(cause))}
+        if(active){setFrame(undefined);setError(String(cause))}
       }finally{working=false}
     }
     void update()
     const timer=window.setInterval(()=>void update(),160)
     return ()=>{active=false;window.clearInterval(timer)}
-  },[day,date,showTrains])
+  },[day,date,showTrains,revision])
+  const sameDay=frame?.day===day
+  const frameCurrent=sameDay&&frame?.time===time
+  const markers=sameDay?frame?.markers??noMarkers:noMarkers
+  const showSelectedMarker=frameCurrent||playing
   useEffect(()=>()=>map?.setNationalTrains([]),[map])
-  useEffect(()=>{map?.setNationalTrains(markers,selection)},[map,markers,selection])
-  const train=markers.find(m=>m.id===selection)
   useEffect(()=>{
-    if(follow&&train&&map)map.map.easeTo({center:train.point,duration:300})
+    map?.setNationalTrains(showSelectedMarker?markers:markers.filter(m=>m.id!==selection),selection)
+  },[map,markers,selection,showSelectedMarker])
+  const train=showSelectedMarker?markers.find(m=>m.id===selection):undefined
+  useEffect(()=>{
+    if(follow&&train&&map)map.focusTrain(train.point,true)
   },[map,train,follow])
+  useEffect(()=>{
+    if(follow)return ()=>map?.stopFollowing()
+  },[map,follow])
   const visible=useMemo(()=>moving?markers.filter(marker=>marker.label.toUpperCase().includes(filter.trim().toUpperCase())):[],[moving,markers,filter])
   const routeBounds=useMemo(()=>{
     if(detail?.geometry?.type!=='MultiLineString')return
@@ -161,12 +190,42 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
   },[detail])
 
   function changeDay(value:string){
-    setDay(value);select('');setOffset(0);setPlaying(false);setMarkers([]);setPage(undefined);setError('')
+    if(value===day)return
+    setDay(value);select('');setOffset(0);setPlaying(false);setFrame(undefined);setPage(undefined);setError('')
   }
   function pick(run:PlanRun){
+    revealRight()
     select(run.id)
     if(run.departure!=null&&(time<run.departure||time>=(run.arrival??clockLimit)))seek(run.departure)
     setView('stops')
+  }
+  function pickSectionRun(id:string,departure:number){
+    select(id)
+    seek(departure)
+  }
+  function locateEndpoints(stations:ScheduleStation[]){
+    const points=stations.flatMap(({x,y})=>x!=null&&y!=null?[[x,y]]:[])
+    if(!points.length)return
+    setFollow(false)
+    const x=points.map(point=>point[0]),y=points.map(point=>point[1])
+    map?.fit([Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)],13)
+  }
+  function openSection(stops:PlanStop[]){
+    const [first,last]=[stops[0],stops.at(-1)]
+    if(first&&last&&first.station_id!==last.station_id){
+      const station=(s:PlanStop)=>({id:s.station_id,name:s.name,x:s.rail_id?s.x:null,y:s.rail_id?s.y:null})
+      setSection({from:station(first),to:station(last)})
+    }
+    setChartView('section')
+    setView('chart')
+    revealRight()
+  }
+  function locateRun(){
+    if(locating)return
+    setFollow(false)
+    if(train)map?.focusTrain(train.point,false)
+    else if(routeBounds)map?.fit(routeBounds,11)
+    else if(detail)locateEndpoints(detail.stops.map(s=>({id:s.station_id,name:s.name,x:s.rail_id?s.x:null,y:s.rail_id?s.y:null})))
   }
   function seekRun(value:number){
     if(detail&&detail.day!==day)setDay(detail.day)
@@ -177,6 +236,7 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
     setTime(Math.min(clockLimit,Math.max(0,value)))
   }
   const chartTime=detail?time+(Date.parse(day)-Date.parse(detail.day))/1000:time
+  const locating=showTrains&&!!detail?.corridor&&!!date&&!frameCurrent&&!playing&&!error
   const next=detail?.stops.find(stop=>(timed(stop)??-1)>=chartTime)
   const status=!detail||detail.departure==null?'无发车时刻':chartTime<detail.departure?'尚未发车':
     !next?'已到终点':next.arrival!=null&&chartTime>=next.arrival?'停靠 · '+next.name:'下一站 · '+next.name
@@ -190,10 +250,10 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
       [detail.day,s.code,s.arrival_code??s.code,s.departure_code??s.code,s.seq+1,s.name,fmt(s.arrival),fmt(s.departure),detail.source?.label]))].join('\r\n')
     downloadFile(new Blob(['\ufeff',content],{type:'text/csv;charset=utf-8'}),detail.day+'-'+(detail.display_code??detail.code).replaceAll('/','-'),'csv')
   }
-  return <section className="atlas-card national-schedule" aria-label="全国国铁时刻表">
+  return <><section className="atlas-card national-schedule" aria-label="国铁运行目录与时间控制">
     <header className="atlas-panel-heading"><span className="atlas-panel-icon"><TrainFront size={20}/></span>
-      <div><h2>国铁运行 · 全国时刻表</h2><small>北京时间 · 按计划回放 · 非实时位置</small></div>
-      <button className="icon framed" aria-label="关闭全国时刻表" onClick={close}><X size={17}/></button></header>
+      <div><h2>国铁运行</h2><small>全国计划回放 · 北京时间</small></div>
+      <button className="icon framed" aria-label="退出国铁运行" onClick={close}><X size={17}/></button></header>
     {index===undefined?<p className="atlas-empty">正在读取时刻索引…</p>:!index?<p className="atlas-empty">当前安装缺少已编译资料。</p>:<>
       <div className="national-plan-clock">
         <div className="national-clock-top">
@@ -202,38 +262,40 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
             setPlaying(!playing)
           }}>
             {playing?<Pause size={15}/>:<Play size={15}/>}</button>
-          <strong aria-label="全国仿真时刻">{fmt(time)}:{String(time%60).padStart(2,'0')}</strong>
-          <label><input type="checkbox" checked={showTrains} onChange={e=>setShowTrains(e.target.checked)}/>地图列车</label>
+          <strong aria-label="全国仿真时刻">{fmt(time)}<small>:{String(time%60).padStart(2,'0')}</small></strong>
           <select aria-label="全国仿真倍率" value={rate} onChange={e=>setRate(Number(e.target.value))}>
             {[1,2,3,5,10,15,30,60,180,360].map(n=><option key={n} value={n}>{n}×</option>)}
           </select>
         </div>
         <input type="range" aria-label="全国运营时间轴" min={0} max={clockLimit} value={time} onChange={e=>seek(e.target.valueAsNumber)}/>
+        <div className="national-clock-ticks"><span>0时</span><span>次日</span><span>第三日</span><span>72时</span></div>
         <div className="national-clock-actions">
-          <label><CalendarDays size={14}/><input aria-label="国铁运营日" type="date"
-            min={index.days[0]?.day} max={index.days[index.days.length-1]?.day} value={day}
-            onChange={e=>changeDay(e.target.value)}/></label>
-          <select aria-label="已有计划日期" value={date?.day??''} onChange={e=>changeDay(e.target.value)}>
-            <option value="" disabled>已有计划日期</option>
-            {index.days.map(item=><option key={item.day}>{item.day}</option>)}</select>
-          <button className="secondary compact" onClick={()=>seek(time-60)}>−1 分</button>
-          <button className="secondary compact" onClick={()=>seek(time+60)}>+1 分</button>
-          <button className="secondary compact" onClick={()=>seek(0)}>回零点</button>
+          <button className="secondary compact" onClick={()=>seek(time-900)}>−15 分</button>
+          <button className="secondary compact" onClick={()=>seek(time+900)}>+15 分</button>
+          <button className="secondary compact" aria-expanded={showJump} onClick={()=>{
+            const seconds=time%86400
+            setJumpTime([seconds/3600,seconds%3600/60,seconds%60].map(value=>String(Math.floor(value)).padStart(2,'0')).join(':'))
+            setJumpDay(Math.floor(time/86400));setShowJump(!showJump)
+          }}>跳到时刻</button>
         </div>
-        <form className="national-clock-actions" onSubmit={e=>{
+        {showJump&&<form className="national-clock-actions" onSubmit={e=>{
           e.preventDefault()
           const [h,m,s=0]=jumpTime.split(':').map(Number)
-          if(jumpTime)seek(jumpDay*86400+h*3600+m*60+s)
+          if(jumpTime){seek(jumpDay*86400+h*3600+m*60+s);setShowJump(false)}
         }}>
           <select value={jumpDay} aria-label="跳转日期偏移" onChange={e=>setJumpDay(Number(e.target.value))}>
             <option value={0}>运营日</option><option value={1}>次日</option><option value={2}>第三日</option>
           </select>
           <input aria-label="跳转时刻" type="time" step={1} value={jumpTime} required onChange={e=>setJumpTime(e.target.value)}/>
-          <button className="secondary compact" type="submit">跳转</button>
-        </form>
-        {day&&<small>{day<'2026-12-28'?'12 月 28 日调图前日期':'12 月 28 日调图后日期（部分公开计划）'} · 以该日资料为准</small>}
-        {day&&!date&&<p className="atlas-empty">暂无该日计划，不会借用相邻日期。</p>}
-        {date&&<small>下列数字仅反映已收录资料，不代表该日所有列车。</small>}
+          <button className="primary compact" type="submit">确定</button>
+        </form>}
+        <div className="national-clock-actions national-date">
+          <label><CalendarDays size={14}/><select aria-label="国铁运营日" value={date?.day??''} onChange={e=>changeDay(e.target.value)}>
+            <option value="" disabled>运营日</option>
+            {index.days.map(item=><option key={item.day}>{item.day}</option>)}</select></label>
+          <label><input type="checkbox" checked={showTrains} onChange={e=>setShowTrains(e.target.checked)}/>地图列车</label>
+        </div>
+        {day&&!date&&<p className="atlas-empty">此日暂无计划资料。</p>}
         <div className="atlas-metrics"><span><b>{date?.runs.toLocaleString()}</b> 计划车次</span>
           <span><b>{date?.bound.toLocaleString()}</b> 参考径路</span><span><b>{markers.length.toLocaleString()}</b> 在图列车</span></div>
         {!!date?.runs&&<details className="train-coverage">
@@ -247,56 +309,6 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
       </div>
       <div className="train-key">{Object.entries(families).map(([key,hue])=>
         <span key={key}><i style={{background:`hsl(${hue},78%,42%)`}}/>{key}</span>)}<span><i style={{background:trainColor('0')}}/>其他</span></div>
-      {selection?<div className="national-run">
-        <div className="atlas-detail-heading">
-          <button className="icon framed" aria-label="返回车次列表" onClick={()=>select('')}><ChevronLeft size={16}/></button>
-          <div><strong style={{color:trainColor(detail?.code??"")}}>{detail?.display_code??detail?.code??'正在读取…'}</strong>{detail&&<small>{detail.origin} → {detail.destination}</small>}</div>
-          {routeBounds&&<button className="secondary compact" onClick={()=>{setFollow(false);map?.fit(routeBounds,13)}}><Crosshair size={14}/>径路</button>}
-          {detail&&<button className="icon framed" aria-label="导出该车次时刻" onClick={exportStops}><Download size={14}/></button>}
-        </div>
-        {detail&&<>
-          <div className="train-position"><b>{status}</b>
-            {train&&<button className="secondary compact" aria-pressed={follow} onClick={()=>{
-              if(!follow)map?.map.jumpTo({center:train.point,zoom:Math.max(8,map.map.getZoom())})
-              setFollow(!follow)
-            }}><Crosshair size={13}/>{follow?'退出跟随':'跟随列车'}</button>}
-          </div>
-          <div className="atlas-run-meta"><span>{detail.day}</span><span>{detail.category||'资料记录'}</span>
-            <span title={detail.reference?[detail.reference.source,detail.reference.snapshot].filter(Boolean).join(' · '):undefined}>
-              {detail.corridor?`自动参考 · ${((detail.meters??0)/1000).toFixed(0)} km`:reason[detail.reason]||'径路未绑定'}</span>
-            {detail.aliases&&<span>{detail.aliases}</span>}</div>
-          {!!detail.identity_events?.length&&<ul className="atlas-provenance">
-            {detail.identity_events.map(e=><li key={e.seq+':'+e.kind}>
-              {detail.stops.find(s=>s.seq===e.seq)?.name??'第 '+(e.seq+1)+' 站'} · {e.kind==='number_change'?'车次号变化':'有证据的换向'}
-              {externalUrl(e.url)&&<> · <a href={e.url} target="_blank" rel="noreferrer">依据</a></>}
-            </li>)}</ul>}
-          {detail.missing_intervals&&<details className="dossier-subsection">
-            <summary>径路缺口{detail.missing_intervals.length?` · ${detail.missing_intervals.length} 段`:''}</summary>
-            {detail.missing_intervals.length?<ol className="dossier-stations">{detail.missing_intervals.map((gap,index)=><li key={index}>
-              <span title={`${gap.from_id??gap.from_code} → ${gap.to_id??gap.to_code}`}>{gap.from_name} → {gap.to_name}</span>
-              <small>{gap.reason==='station_identity'?'需要核对时刻表站与地图实体的对应关系':'缺同类有向区段的参考径路'}</small>
-            </li>)}</ol>:<p className="atlas-empty">相邻停站各有候选区段。仍需核对站端接续、允许转向或折返依据。</p>}
-          </details>}
-          {detail.stops.length>0?<><nav className="atlas-segmented">
-            <button aria-pressed={view==='stops'} onClick={()=>setView('stops')}>逐站时刻</button>
-            <button aria-pressed={view==='chart'} onClick={()=>setView('chart')}>运行图{detail.parallel?.length? ` · ${detail.parallel.length+1} 趟`:''}</button>
-            <button className="atlas-seek" onClick={()=>{seekRun(detail.departure??0);if(routeBounds)map?.fit(routeBounds,13)}}><Clock3 size={14}/>跳到始发</button>
-          </nav>
-          <div className="atlas-data-scroll">{view==='chart'?<RunningChart run={detail} time={chartTime} seek={seekRun}/>:
-            <table className="national-stops"><thead><tr><th>车站</th><th>到达</th><th>出发</th><th>到达车次</th><th>发出车次</th></tr></thead>
-              <tbody>{detail.stops.map(stop=>{
-                const point=stationPoint(stop)
-                return <tr key={stop.seq} aria-current={next===stop&&chartTime>=(detail.departure??0)?"step":undefined}>
-                  <td><button className="station-link" disabled={!point} onClick={()=>{setFollow(false);if(point)locateStation(point)}}>{stop.name}</button></td>
-                  <td>{cell(stop.seq===0?null:stop.arrival)}</td><td>{cell(stop.seq===detail.stops.length-1?null:stop.departure)}</td>
-                  <td>{stop.seq===0?"—":stop.arrival_code??stop.code}</td>
-                  <td>{stop.seq===detail.stops.length-1?"—":stop.departure_code??stop.code}</td></tr>
-              })}</tbody></table>}</div></>:<p className="atlas-empty">本条资料无可展示的逐站时刻。</p>}
-          {detail.source&&<small className="atlas-provenance">{externalUrl(detail.source.url)?
-            <a href={externalUrl(detail.source.url)} target="_blank" rel="noreferrer">{detail.source.label}</a>:detail.source.label}
-            {detail.source.version&&` · ${detail.source.version}`}</small>}
-        </>}
-      </div>:<>
         <nav className="atlas-segmented train-tabs">
           <button aria-pressed={!moving} onClick={()=>setMoving(false)}>车次查询</button>
           <button aria-pressed={moving} onClick={()=>{setMoving(true);setShowTrains(true)}}>在图列车 · {markers.length}</button>
@@ -304,8 +316,9 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
         {moving?<>
           <label className="national-search"><Search size={15}/><input placeholder="筛选在图车次" value={filter} onChange={e=>{setFilter(e.target.value);setLimit(80)}}/></label>
           <div className="atlas-data-scroll national-results">
-            {visible.slice(0,limit).map(m=><button className="national-run-row" key={m.id} onClick={()=>{
-              select(m.id);setView('stops');map?.map.easeTo({center:m.point,zoom:Math.max(7,map.map.getZoom())})
+            {visible.slice(0,limit).map(m=><button className="national-run-row" key={m.id} disabled={!frameCurrent&&!playing}
+              aria-current={selection===m.id?'true':undefined} onClick={()=>{
+              revealRight();select(m.id);setView('stops');map?.focusTrain(m.point,false)
             }}><strong style={{color:trainColor(m.label)}}>{m.label}</strong><span>定位并查看时刻</span><ChevronRight size={14}/></button>)}
             {!visible.length&&<p className="atlas-empty">{showTrains?'该时刻没有匹配的在图车次':'请开启地图列车'}</p>}
             {visible.length>limit&&<button className="secondary compact" onClick={()=>setLimit(limit+80)}>再显示 80 趟</button>}
@@ -318,7 +331,7 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
             value={query} onChange={e=>{setQuery(e.target.value);setOffset(0)}}/></label>
         </div>
         <div className="atlas-data-scroll national-results">
-          {page?.items.map(run=><button className="national-run-row" key={run.id} onClick={()=>pick(run)}>
+          {page?.items.map(run=><button className="national-run-row" key={run.id} aria-current={selection===run.id?'true':undefined} onClick={()=>pick(run)}>
             <span><strong style={{color:trainColor(run.code)}}>{(run.display_code??run.code)||'资料记录'}</strong><small>{fmt(run.departure)}</small></span>
             <span><b>{run.origin||'—'} → {run.destination||'—'}</b><small>{run.corridor?'自动参考径路':reason[run.reason]||'资料记录'}</small></span>
             <ChevronRight size={14}/></button>)}
@@ -329,8 +342,105 @@ export function NationalSchedule({map,selection,select,locateStation,close}:{map
           <button className="icon framed" aria-label="上一页车次" disabled={!offset} onClick={()=>setOffset(Math.max(0,offset-80))}><ChevronLeft size={15}/></button>
           <button className="icon framed" aria-label="下一页车次" disabled={page?.next==null} onClick={()=>setOffset(page!.next!)}><ChevronRight size={15}/></button>
         </footer></>}
-      </>}
     </>}
     {error&&<small role="alert" className="error-text">{error}</small>}
   </section>
+  {rightDock&&createPortal(<section className="atlas-card national-inspector" aria-label="国铁运行工作区">
+    <header className="atlas-panel-heading national-inspector-heading">
+      <span className="atlas-panel-icon"><TrainFront size={19}/></span>
+      <div><h2>{detail?(detail.display_code??detail.code):'运行工作区'}</h2>
+        <small>{detail?`${detail.origin} → ${detail.destination}`:selection?'正在读取车次…':'时刻、运行图与通道'}</small></div>
+      {selection&&<button className="icon framed" aria-label="清除选中车次" onClick={()=>select('')}><X size={16}/></button>}
+    </header>
+    {detail&&<>
+          <div className="train-position"><b>{status}</b>
+            {train&&<button className="secondary compact" aria-pressed={follow} onClick={()=>{
+              if(!follow)map?.focusTrain(train.point,false)
+              setFollow(!follow)
+            }}><Crosshair size={13}/>{follow?'退出跟随':'跟随列车'}</button>}
+          </div>
+          <div className="atlas-run-meta"><span>{detail.day}</span><span>{detail.category||'资料记录'}</span>
+            <span title={detail.reference?[detail.reference.source,detail.reference.snapshot].filter(Boolean).join(' · '):undefined}>
+              {detail.manual_corridor?`手动通道 · ${detail.manual_corridor.name} · v${detail.manual_corridor.version}`:detail.corridor?`自动参考 · ${((detail.meters??0)/1000).toFixed(0)} km`:reason[detail.reason]||'径路未绑定'}</span>
+            {detail.aliases&&<span>{detail.aliases}</span>}</div>
+    </>}
+    <nav className="atlas-segmented national-work-tabs" aria-label="运行工作区选项">
+      <button aria-pressed={view==='stops'} onClick={()=>setView('stops')}>时刻表</button>
+      <button aria-pressed={view==='chart'} onClick={()=>setView('chart')}>运行图</button>
+      <button aria-pressed={view==='corridor'} onClick={()=>setView('corridor')}>通道</button>
+    </nav>
+    {detail&&<div className="national-inspector-actions">
+      <button className="secondary compact" onClick={locateRun} disabled={locating}><Crosshair size={14}/>{locating?'更新列车位置…':'地图定位'}</button>
+      <button className="secondary compact" disabled={detail.departure==null}
+        onClick={()=>seekRun(detail.departure??0)}><Clock3 size={14}/>跳到始发</button>
+      {view==='stops'&&<button className="icon framed" aria-label="导出该车次时刻" onClick={exportStops}><Download size={14}/></button>}
+      {view==='corridor'&&routeBounds&&<button className="secondary compact" onClick={()=>{setFollow(false);map?.fit(routeBounds,12)}}>查看全程</button>}
+    </div>}
+    <div className="national-inspector-content">
+      {view==='stops'&&(detail?<>
+        {detail.stops.length>1&&<div className="section-shortcut"><button className="secondary compact"
+          onClick={()=>openSection(detail.stops)}>用首末站查区间运行图</button></div>}
+        {detail.stops.length?
+            <table className="national-stops"><thead><tr><th>车站</th><th>到达</th><th>出发</th><th>到达车次</th><th>发出车次</th></tr></thead>
+              <tbody>{detail.stops.map(stop=>{
+                const point=stationPoint(stop)
+                return <tr key={stop.seq} aria-current={next===stop&&chartTime>=(detail.departure??0)?"step":undefined}>
+                  <td><button className="station-link" disabled={!point} onClick={()=>{setFollow(false);if(point)locateStation(point)}}>{stop.name}</button></td>
+                  <td>{cell(stop.seq===0?null:stop.arrival)}</td><td>{cell(stop.seq===detail.stops.length-1?null:stop.departure)}</td>
+                  <td>{stop.seq===0?"—":stop.arrival_code??stop.code}</td>
+                  <td>{stop.seq===detail.stops.length-1?"—":stop.departure_code??stop.code}</td></tr>
+              })}</tbody></table>:<p className="atlas-empty">该记录暂无逐站时刻。</p>}
+          {!!detail.identity_events?.length&&<ul className="atlas-provenance">
+            {detail.identity_events.map(e=><li key={e.seq+':'+e.kind}>
+              {detail.stops.find(s=>s.seq===e.seq)?.name??'第 '+(e.seq+1)+' 站'} · {e.kind==='number_change'?'车次号变化':'有证据的换向'}
+              {externalUrl(e.url)&&<> · <a href={e.url} target="_blank" rel="noreferrer">依据</a></>}
+            </li>)}</ul>}
+          {detail.source&&<small className="atlas-provenance">{externalUrl(detail.source.url)?
+            <a href={externalUrl(detail.source.url)} target="_blank" rel="noreferrer">{detail.source.label}</a>:detail.source.label}
+            {detail.source.version&&` · ${detail.source.version}`}</small>}
+      </>:<p className="atlas-empty">{selection?'正在读取逐站时刻…':'从左侧目录或地图选择车次。'}</p>)}
+      {view==='chart'&&<>
+        <nav className="atlas-segmented section-scope-tabs" aria-label="运行图范围">
+          <button aria-pressed={chartView==='section'} onClick={()=>setChartView('section')}>区间多车次</button>
+          <button aria-pressed={chartView==='train'} onClick={()=>setChartView('train')}>所选车次</button>
+        </nav>
+        {chartView==='train'?(detail?.stops.length?<RunningChart run={detail} time={chartTime} seek={seekRun}/>:
+          <p className="atlas-empty">选择具备逐站时刻的车次。</p>):
+          <NationalSectionChart day={date?.day??''} time={time} endpoints={section} setEndpoints={setSection}
+            selection={selection} openRun={pickSectionRun} seek={seek} locate={locateEndpoints}/>}
+      </>}
+      {view==='corridor'&&(detail?<>
+          {detail.missing_intervals&&<details className="dossier-subsection">
+            <summary>径路缺口{detail.missing_intervals.length?` · ${detail.missing_intervals.length} 段`:''}</summary>
+            {detail.missing_intervals.length?<ol className="dossier-stations">{detail.missing_intervals.map((gap,index)=><li key={index}>
+              <span title={`${gap.from_id??gap.from_code} → ${gap.to_id??gap.to_code}`}>{gap.from_name} → {gap.to_name}</span>
+              <small>{gap.reason==='station_identity'?'需要核对时刻表站与地图实体的对应关系':'缺同类有向区段的参考径路'}</small>
+            </li>)}</ol>:<p className="atlas-empty">相邻停站各有候选区段。仍需核对站端接续、允许转向或折返依据。</p>}
+          </details>}
+          <details className="dossier-subsection corridor-flow-card">
+            <summary><span className="corridor-step-number">01</span>编排走行通道</summary>
+            <p className="corridor-hint">选起终点和途经线路；同一对端点可以保存多套走法。</p>
+            <label>起点<select value={routeFrom} onChange={e=>setRouteFrom(e.target.value)}>
+              {detail.stops.map((stop,i)=><option key={stop.seq} value={i} disabled={!stop.rail_id||!stationPoint(stop)}>{stop.name}</option>)}
+            </select></label>
+            <label>终点<select value={routeTo||String(detail.stops.length-1)} onChange={e=>setRouteTo(e.target.value)}>
+              {detail.stops.map((stop,i)=><option key={stop.seq} value={i} disabled={!stop.rail_id||!stationPoint(stop)}>{stop.name}</option>)}
+            </select></label>
+            {(()=>{
+              const range=parseStopRange(routeFrom,routeTo||String(detail.stops.length-1),detail.stops.length)
+              function summary(stop:PlanStop):Summary|undefined{
+                const point=stationPoint(stop)
+                if(!stop.rail_id||!point)return
+                const [x,y]=point
+                return {id:stop.rail_id,name:stop.name,render_id:0,kind:'station',class:'',status:'operating',bounds:[x,y,x,y]}
+              }
+              const a=range?summary(detail.stops[range[0]]):undefined,b=range?summary(detail.stops[range[1]]):undefined
+              return <button className="secondary compact" disabled={!a||!b} onClick={()=>{if(a&&b){setPlaying(false);editCorridor(a,b,range?.[0]===0&&range?.[1]===detail.stops.length-1)}}}>打开通道编排</button>
+            })()}
+          </details>
+          <NationalCorridorApply key={detail.id+':'+initialCorridor} snapshot={snapshot} run={detail} initialCorridor={initialCorridor} show={previewCorridor} refresh={refreshRoute}/>
+      </>:<p className="atlas-empty">选择车次后查看参考径路、缺口和通道编排。</p>)}
+    </div>
+  </section>,rightDock)}
+  </>
 }

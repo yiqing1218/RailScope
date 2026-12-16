@@ -18,10 +18,13 @@ export type PlanStop={
 }
 export type PlanDetail=PlanRun&{stops:PlanStop[];identity_events?:{seq:number;kind:'number_change'|'direction_change';url:string;note:string}[];geometry?:Geometry;meters?:number;edges?:number;
   reference?:{source:string;verification:string;snapshot:string};
+    manual_corridor?:{id:string;version:number;name:string};
   missing_intervals?:{from_code:string;from_name:string;from_id:string|null;to_code:string;to_name:string;to_id:string|null;
     reason:'station_identity'|'missing_candidate'}[];
   parallel?:{id:string;code:string;stops:PlanStop[]}[];source?:{label:string;url:string;version:string}}
 export type PlanMarker={id:string;label:string;point:[number,number]}
+export type ScheduleStation={id:string;name:string;x:number|null;y:number|null}
+export type SectionRun={id:string;code:string;seq:number;forward:boolean;departure:number;arrival:number}
 export type PlanPage={items:PlanRun[];next:number|null;total:number}
 export type ArchiveEvent={
   date:string|null;precision:'year'|'month'|'day'|null;kind:string;status:string|null;forecast:boolean;
@@ -51,6 +54,8 @@ export const research={
   runs:(day:string,query:string,category:string,offset=0)=>read<PlanPage|null>('runs',{day,query,category,offset}),
   run:(id:string)=>read<PlanDetail|null>('run',{id}),
   frame:(day:string,seconds:number)=>read<PlanMarker[]|null>('frame',{day,seconds}),
+  scheduleStations:(query:string)=>read<ScheduleStation[]>('schedule_stations',{query}),
+  sectionRuns:(day:string,from:string,to:string)=>read<SectionRun[]>('section_runs',{day,from,to}),
   history:(city?:string)=>read<ArchiveLine[]>('history',{city:city??null}),
   line:(id:string)=>read<ArchiveLine|null>('line',{id}),
   stationEvidence:(name:string,line_ids:string[])=>read<StationEvidence[]>('station_evidence',{name,line_ids}),

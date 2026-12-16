@@ -18,7 +18,7 @@ import {
 } from './operations-api'
 
 export type OperationsHandle={selectRun:(id:string)=>void;selectCorridor:(id:string,version:number)=>void;openLine:(ids:string[])=>boolean;
-  startCorridor:(start?:Summary,end?:Summary)=>void;openScenario:()=>void;pause:()=>void;releaseCamera:()=>void;refresh:(day?:string)=>void}
+  startCorridor:(start?:Summary,end?:Summary,mode?:NetworkMode)=>boolean;openScenario:()=>void;pause:()=>void;releaseCamera:()=>void;refresh:(day?:string)=>void}
 export type OperationsMap={
   setTrains:(trains:MapTrain[],selected?:string)=>void
   showPath:(shape:Geometry|null,tint?:string)=>void
@@ -30,8 +30,9 @@ export type OperationsMap={
   stopFollowing:()=>void
 }
 type Props={snapshot?:string; visible:boolean; corridorsVisible:boolean; selection?:Entity; map:OperationsMap; rightDock:HTMLElement|null;bottomDock:HTMLElement|null;
+  nationalEditDock:HTMLElement|null;
   openBottom:(focus?:boolean)=>void;inspectStop:(id:string)=>void;openYard:(stop:ChartStop,detail?:RunDetail)=>void;onPlaying:(playing:boolean)=>void;onDirty:(dirty:boolean)=>void;
-  level:Level;setLevel:(level:Level)=>void}
+  level:Level;setLevel:(level:Level)=>void;completeNationalCorridor?:(value?:Corridor)=>void}
 const blank:OperationList={corridors:[],services:[],runs:[],dates:[],scenarios:[],assignments:[],trainsets:[],stock_types:[],cycles:[]}
 const userSource:Provenance={source_kind:'user_defined',source_url_or_reference:'工作区人工录入'}
 const initialScenario:Scenario={id:'',name:'假设性场景',headway_s:120,turnaround_s:900,delays:{}}
@@ -39,11 +40,12 @@ const departure=(run:Run)=>run.stops[0]?.departure_time_s??run.stops[0]?.arrival
 const focusNames:Record<FocusLevel,string>={line:'线路',corridor:'通道',run:'车次',train:'列车'}
 
 export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function OperationsWorkbench(
-  {snapshot,visible,corridorsVisible,selection,map,rightDock,bottomDock,openBottom,inspectStop,openYard,onPlaying,onDirty,level,setLevel},ref
+  {snapshot,visible,corridorsVisible,selection,map,rightDock,nationalEditDock,bottomDock,openBottom,inspectStop,openYard,onPlaying,onDirty,level,setLevel,completeNationalCorridor},ref
 ){
   const [scope,setScope]=useState<DirectorySelection>({})
   const [popup,setPopup]=useState<'plans'|'scenario'|'new-run'|'run'|'corridor'|'vehicle'>()
   const editMode:NetworkMode='metro'
+  const [corridorMode,setCorridorMode]=useState<NetworkMode>('metro')
   const [data,setData]=useState<OperationList>(blank)
   const [selected,setSelected]=useState('')
   const [editor,setEditor]=useState<Run>()
@@ -97,9 +99,11 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
       chooseScope({line:group.id,corridor:path?corridorKey(path):undefined})
       return true
     },
-    startCorridor:(start,end)=>{if(!corridorDirty||window.confirm(t("以所选对象替换通道草稿？"))){
-      setCorridor(undefined);setPrefill({start,end});setPopup('corridor')
-    }},
+    startCorridor:(start,end,network)=>{
+      if(corridorDirty&&!window.confirm(t("以所选对象替换通道草稿？")))return false
+      setCorridorMode(network??editMode);setCorridor(undefined);setPrefill({start,end});setPopup('corridor')
+      return true
+    },
     openScenario:()=>setPopup('scenario'),
     pause:()=>void control('pause'),
     releaseCamera:()=>setFollow(false),
@@ -420,17 +424,19 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
     },undefined,false)
   }
   function openCorridor(value?:Corridor){
-    setPrefill(undefined);setCorridor(value);setPopup('corridor')
+    setCorridorMode(value?.mode??editMode);setPrefill(undefined);setCorridor(value);setPopup('corridor')
   }
   function closePopup(){
     if(popup==='corridor'){
       if(corridorDirty&&!window.confirm(t('放弃未保存的通道草稿？')))return
       setCorridorDirty(false);propsMap.current.showCorridor(null)
+      if(corridorMode==='rail')completeNationalCorridor?.()
     }
     setPopup(undefined)
   }
   const modalTitle=popup==='new-run'?t("定义新车次"):popup==='run'?t("编辑时刻"):popup==='corridor'?t("通道编排"):
     popup==='plans'?t("计划与车辆"):popup==='vehicle'?t('担当车组'):t("仿真场景")
+  const embeddedCorridor=popup==='corridor'&&corridorMode==='rail'&&!!completeNationalCorridor
   return <div className="ops-workbench" hidden={!visible}>
     <header className="atlas-panel-heading"><span className="atlas-panel-icon"><TrainFront size={20}/></span><div><h2>{t("城轨运行")}</h2><small>{t("北京时间 · 按计划回放 · 非实时位置")}</small></div></header>
     {!snapshot?<p className="ops-message">{t("请先加载交通数据包。")}</p>:<>
@@ -523,7 +529,8 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
           <label className="ops-inline"><input type="checkbox" checked={onlySelected} onChange={e=>setOnlySelected(e.target.checked)}/>{t("仅显示所选车次")}</label>
         </details>
       </div>,rightDock)}
-      {visible&&popup&&<OperationsDialog title={modalTitle} floating={popup==='corridor'||popup==='run'} close={closePopup}>
+      {popup&&(embeddedCorridor?!!nationalEditDock:visible)&&<OperationsDialog title={modalTitle}
+        dock={embeddedCorridor?nationalEditDock:null} floating={popup==='corridor'||popup==='run'} close={closePopup}>
         {error&&<p className="ops-message error-text" role="alert">{error}</p>}
         {notice&&<p className="ops-message success" role="status">{notice}</p>}
         {popup==='plans'&&<OperationsData snapshot={snapshot} data={{...data,runs:available}}
@@ -556,9 +563,13 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
           </div>
         </form>}
         {popup==='corridor'&&<>
-          <ControlCorridorEditor key={editMode} mode={editMode} snapshot={snapshot} corridors={data.corridors.filter(item=>!item.mode||item.mode===editMode)}
+          <ControlCorridorEditor key={corridorMode} mode={corridorMode} snapshot={snapshot} corridors={data.corridors.filter(item=>!item.mode||item.mode===corridorMode)}
             selection={selection} prefill={prefill} current={corridor} setCurrent={setCorridor} execute={execute} busy={busy} dirty={setCorridorDirty}
-            show={shape=>{if(shape)propsMap.current.revealLayer('corridor');propsMap.current.showCorridor(shape)}}
+            onUseSaved={corridorMode==='rail'&&completeNationalCorridor?value=>{
+                propsMap.current.showCorridor(null);setCorridorDirty(false);setPopup(undefined)
+                completeNationalCorridor(value)
+              }:undefined}
+              show={shape=>{if(shape)propsMap.current.revealLayer('corridor');propsMap.current.showCorridor(shape)}}
             locate={point=>{setFollow(false);propsMap.current.focusTrain(point,false)}} isDirty={corridorDirty}/>
           <details className="advanced-corridor"><summary>{t("高级物理边与示例")}</summary>
             <CorridorEditor snapshot={snapshot} corridors={corridorList} selection={selection}
@@ -691,7 +702,7 @@ export const OperationsWorkbench=forwardRef<OperationsHandle,Props>(function Ope
 
 
 
-function OperationsDialog({title,floating,close,children}:{title:string;floating:boolean;close:()=>void;children:ReactNode}){
+function OperationsDialog({title,dock,floating,close,children}:{title:string;dock:HTMLElement|null;floating:boolean;close:()=>void;children:ReactNode}){
   const ref=useRef<HTMLDialogElement>(null)
   const titleId=useId()
   useEffect(()=>{
@@ -700,7 +711,13 @@ function OperationsDialog({title,floating,close,children}:{title:string;floating
     if(floating)dialog.show()
     else dialog.showModal()
     return ()=>dialog.close()
-  },[floating])
+  },[dock,floating])
+  if(dock)return createPortal(<section className="national-corridor-editor" aria-labelledby={titleId}>
+    <header className="panel-title"><h2 id={titleId}>{title}</h2>
+      <button className="icon" aria-label="返回车次通道" onClick={close}><X size={17}/></button>
+    </header>
+    <div className="national-inspector-content">{children}</div>
+  </section>,dock)
   return createPortal(<dialog ref={ref} className={floating?'operations-dialog map-editor':'operations-dialog'}
     aria-labelledby={titleId} onCancel={event=>{event.preventDefault();close()}}>
     <header className="panel-title"><h2 id={titleId}>{title}</h2>

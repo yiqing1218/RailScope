@@ -1615,3 +1615,59 @@ impl Clock {
         Ok(json!({"time_s":self.time_s,"rate":self.rate,"playing":self.playing}))
     }
 }
+
+use super::*;
+
+pub fn national_override_path(
+    workspace: &Connection, canonical: &Connection, snapshot: &str, id: &str, version: u32,
+    stops: &[String], durations: &[i64],
+) -> Result<(String, Vec<Vec<[f64;3]>>)> {
+    ensure!(stops.len() >= 2 && stops.len() == durations.len()+1, "MISSING_TIMETABLE");
+    let mut path: Corridor = from_row(workspace,
+        "SELECT payload FROM ops_corridor WHERE snapshot=?1 AND id=?2 AND version=?3 AND NOT EXISTS(SELECT 1 FROM ops_corridor_archive WHERE id=?2)",
+        params![snapshot,id,version])?.context("Unknown saved corridor version")?;
+    let tracks=validate_corridor(canonical,snapshot,&mut path)?;
+    corridors::validate_intent(canonical,&path)?;
+    ensure!(tracks.iter().all(|v| v.kind=="rail" && !matches!(v.class.as_str(),"yard"|"siding"|"spur"|"freight")), "Corridor is not an operating passenger rail path");
+    let unique: std::collections::BTreeSet<_> = path.edge_refs.iter().map(|r| &r.edge_id).collect();
+    ensure!(unique.len()==tracks.len(), "Repeated edge or reversal requires separate operation evidence");
+    let mut nodes: Vec<&str> = tracks.iter().zip(&path.edge_refs).map(|(t,r)|oriented(t,r.forward).0).collect();
+    nodes.push(&path.destination_node_id);
+    ensure!(nodes.iter().copied().collect::<std::collections::BTreeSet<_>>().len()==nodes.len(),
+        "Loop or repeated topology node requires separate operation evidence");
+    ensure!(stops.iter().collect::<std::collections::BTreeSet<_>>().len()==stops.len(),
+        "A repeated station requires explicit visit-level evidence");
+    let mut positions=Vec::new();
+    for (i,stop) in stops.iter().enumerate() {
+        let anchors=corridors::controls(canonical,stop)?;
+        let anchors=anchors.as_array().context("No station control evidence")?;
+        let found: Vec<_> = nodes.iter().enumerate().filter(|(j,n)| {
+            if i==0 && *j!=0 || i==stops.len()-1 && *j!=nodes.len()-1 || positions.last().is_some_and(|p|*j<=*p) {return false}
+            anchors.iter().any(|a|a["evidence"].as_str()!=Some("nearby_track_reference") && a["id"].as_str()==Some(**n))
+        }).map(|(j,_)|j).collect();
+        ensure!(found.len()==1, "Stop {} has no unique ordered, source-linked track anchor", i+1);
+        positions.push(found[0]);
+    }
+    let mut legs=Vec::new();
+    for (pair, seconds) in positions.windows(2).zip(durations) {
+        let mut leg: Vec<[f64;3]>=Vec::new();
+        let mut total=0.;
+        for k in pair[0]..pair[1] {
+            let track=&tracks[k];
+            let points: Vec<_> = if path.edge_refs[k].forward {track.shape.clone()} else {track.shape.iter().rev().copied().collect()};
+            let metric=|a:[f64;2],b:[f64;2]| ((b[0]-a[0])*((b[1]+a[1])/2.).to_radians().cos()).hypot(b[1]-a[1]);
+            let length: f64=points.windows(2).map(|w|metric(w[0],w[1])).sum();
+            ensure!(length.is_finite() && length>0.,"Invalid track geometry");
+            if let Some(last)=leg.last() {
+                ensure!(metric([last[0],last[1]],points[0])<0.00001, "Disconnected geometry");
+            } else {leg.push([points[0][0],points[0][1],total]);}
+            for w in points.windows(2) {
+                total+=track.meters*metric(w[0],w[1])/length;
+                leg.push([w[1][0],w[1][1],total]);
+            }
+        }
+        ensure!(*seconds>0 && total>0. && total <= *seconds as f64*400./3.6, "Timetable cannot accommodate corridor");
+        legs.push(leg);
+    }
+    Ok((path.name,legs))
+}

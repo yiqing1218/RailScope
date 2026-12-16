@@ -53,10 +53,15 @@ const trainMarkers=trainKinds.map(mode=>`${mode}-train-marker`)
 const nationalMarker='national-train-marker'
 const nationalLabel='national-train-label'
 const nationalRoute='national-plan-route'
+const nationalRouteCasing='national-plan-route-casing'
+const nationalStops='national-plan-stops'
+const nationalHalo='national-train-halo'
+const nationalSelectedLabel='national-selected-label'
+const nationalLayers=[nationalRouteCasing,nationalRoute,nationalStops,nationalHalo,nationalMarker,nationalLabel,nationalSelectedLabel]
 const trainLabels=trainKinds.map(mode=>`${mode}-train-label`)
 const corridorInventory = 'saved-corridors'
 export const corridorColors = {rail:'#7550b9',metro:'#05887e'}
-const overlays=[...trainMarkers,...trainLabels,nationalMarker,nationalLabel,nationalRoute,'train-route','corridor-route',corridorInventory,'operation-focus','exact-point','exact-line','exact-area',editId]
+const overlays=[...trainMarkers,...trainLabels,...nationalLayers,'train-route','corridor-route',corridorInventory,'operation-focus','exact-point','exact-line','exact-area',editId]
 const layerIds: Record<LayerGroup, string[]> = {
   geography:['land','base-green','base-water','context-base-green','context-base-water'],
   referenceRoads:['base-road','context-base-road'],waterLines:['base-water-line','context-base-water-line'],buildings:['base-buildings'],
@@ -74,8 +79,8 @@ const layerIds: Record<LayerGroup, string[]> = {
   interchanges:[],metroFacilities:[...facilityLayers('urban'),'urban-facility-points','metro-entrances','metro-site-fill','metro-site-outline'],
   metroTechnical:['metro-device-symbols'],
   road:['road'],roadConstruction:['road-construction',constructionNames[2]],roadPlanned:['road-proposed',plannedNames[2]],roadNames:['road-names'],roadSites:['poi','poi-area'],
-  route:['train-route',nationalRoute],corridor:[corridorInventory,'corridor-route','operation-focus'],
-  railTrains:[trainMarkers[0],trainLabels[0],nationalMarker,nationalLabel],metroTrains:[trainMarkers[1],trainLabels[1]],edit:['exact-point','exact-line','exact-area',editId],
+  route:['train-route',nationalRoute,nationalRouteCasing,nationalStops],corridor:[corridorInventory,'corridor-route','operation-focus'],
+  railTrains:[trainMarkers[0],trainLabels[0],nationalMarker,nationalLabel,nationalHalo,nationalSelectedLabel],metroTrains:[trainMarkers[1],trainLabels[1]],edit:['exact-point','exact-line','exact-area',editId],
 }
 const interactiveLayers = [editId,...Object.values(layerIds).flat().filter(id=>!baseLayers.includes(id)&&!overlays.includes(id)&&id!=='poi-labels').reverse()]
 const siteSymbols=[...stationModes.flatMap(mode=>[`${mode}-stations`,`${mode}-edited-stations`]),...stationLabels,...stationModes.flatMap(focusStationLayers),'operating-site-symbols','operating-site-labels']
@@ -394,20 +399,32 @@ export class MapController {
         paint:{'text-color':mode==='metro'?'#174740':'#322359','text-halo-color':'#fff','text-halo-width':1.1,
           'text-opacity':['case',['boolean',['get','dimmed'],false],.13,1]}})
     }
-    this.map.addLayer({id:nationalRoute,source:'national-route',type:'line',
-      layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':4,'line-color':['to-color',['get','color'],'#147a87'],'line-opacity':.90}})
+    this.map.addLayer({id:nationalRouteCasing,source:'national-route',type:'line',filter:['==',['geometry-type'],'LineString'],
+      layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':9,'line-color':'#fff','line-opacity':.94}})
+    this.map.addLayer({id:nationalRoute,source:'national-route',type:'line',filter:['==',['geometry-type'],'LineString'],
+      layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':5.5,'line-color':['to-color',['get','color'],'#147a87']}})
+    this.map.addLayer({id:nationalStops,source:'national-route',type:'circle',filter:['==',['geometry-type'],'Point'],
+      paint:{'circle-radius':['case',['get','terminal'],6,3.8],'circle-color':'#fff',
+        'circle-stroke-color':['to-color',['get','color'],'#147a87'],'circle-stroke-width':2.4}})
+    this.map.addLayer({id:nationalHalo,source:'national-trains',type:'circle',filter:['==',['get','selected'],true],
+      paint:{'circle-radius':15,'circle-color':['to-color',['get','color'],'#147a87'],'circle-opacity':.32,
+        'circle-stroke-color':'#fff','circle-stroke-width':1.25}})
     this.map.addLayer({id:nationalMarker,source:'national-trains',type:'circle',
       layout:{'circle-sort-key':['case',['get','selected'],1,0]},paint:{
-        'circle-radius':['interpolate',['linear'],['zoom'],4,['case',['get','selected'],7,2.8],9,['case',['get','selected'],8,4.9]],
-        'circle-color':['to-color',['get','color'],'#147a87'],'circle-stroke-width':['case',['get','selected'],2.8,.9],'circle-stroke-color':'#fff'}})
-    this.map.addLayer({id:nationalLabel,source:'national-trains',type:'symbol',minzoom:8,
+        'circle-radius':['interpolate',['linear'],['zoom'],4,['case',['get','selected'],9,2.8],9,['case',['get','selected'],10,4.9]],
+        'circle-color':['to-color',['get','color'],'#147a87'],'circle-stroke-width':['case',['get','selected'],2.8,.9],'circle-stroke-color':'#fff',
+        'circle-opacity':['case',['get','muted'],.46,1],'circle-stroke-opacity':['case',['get','muted'],.56,1]}})
+    this.map.addLayer({id:nationalLabel,source:'national-trains',type:'symbol',minzoom:8,filter:['==',['get','selected'],false],
       layout:{'text-field':['get','label'],'text-font':['Microsoft YaHei UI'],'text-size':11,'text-offset':[0,1.15]},
-      paint:{'text-color':'#105867','text-halo-color':'#fff','text-halo-width':1.3}})
+      paint:{'text-color':'#105867','text-halo-color':'#fff','text-halo-width':1.3,'text-opacity':['case',['get','muted'],.42,1]}})
+    this.map.addLayer({id:nationalSelectedLabel,source:'national-trains',type:'symbol',filter:['==',['get','selected'],true],
+      layout:{'text-field':['get','label'],'text-font':['Microsoft YaHei UI'],'text-size':15,'text-offset':[0,-1.5],'text-allow-overlap':true},
+      paint:{'text-color':'#142d3b','text-halo-color':'#fff','text-halo-width':2.2}})
     for(const mode of stationModes)for(const id of focusStationLayers(mode))this.map.moveLayer(id)
     for(const source of ['line-history','line-history-progress']){
       for(const status of ['planned','construction','operating','disused','unknown'])this.map.moveLayer(`${source}-${status}`)
     }
-    for(const id of ['line-history-stations','line-history-station-names','line-history-head',nationalRoute,nationalMarker,nationalLabel])this.map.moveLayer(id)
+    for(const id of ['line-history-stations','line-history-station-names','line-history-head',...nationalLayers])this.map.moveLayer(id)
     this.orderBasemap()
     this.paintBasemap()
     this.setTrackViews(this.trackViews)
@@ -931,13 +948,19 @@ export class MapController {
     const source=this.map.getSource('national-trains') as GeoJSONSource|undefined
     source?.setData({type:'FeatureCollection',features:points.map(train=>({
       type:'Feature',geometry:{type:'Point',coordinates:train.point},
-      properties:{run:'national:'+train.id,label:train.label,color:trainColor(train.label),selected:train.id===selected},
+      properties:{run:'national:'+train.id,label:train.label,color:trainColor(train.label),selected:train.id===selected,
+        muted:!!selected&&train.id!==selected},
     }))})
   }
 
-  setNationalRoute(geometry:Geometry|null,code=''){
+  setNationalRoute(geometry:Geometry|null,code='',stops:{point:[number,number];name:string}[]=[]){
     const source=this.map.getSource('national-route') as GeoJSONSource|undefined
-    source?.setData({type:'FeatureCollection',features:geometry?[{type:'Feature',geometry,properties:{color:trainColor(code)}}]:[]})
+    const color=trainColor(code)
+    source?.setData({type:'FeatureCollection',features:[
+      ...(geometry?[{type:'Feature' as const,geometry,properties:{color}}]:[]),
+      ...stops.map(({point,name},i)=>({type:'Feature' as const,geometry:{type:'Point' as const,coordinates:point},
+        properties:{color,name,terminal:i===0||i===stops.length-1}})),
+    ]})
   }
 
   setNetworkStatus(value?:MapController['networkStatus']){
@@ -1003,7 +1026,7 @@ export class MapController {
         if(['railPlanned','metroPlanned','localPlanned'].includes(group))visible=this.networkStatus==='all'||this.networkStatus==='planned'
       }
       if(id==='operation-focus'&&this.mapLineFocus)visible=true
-      if(this.history&&(!baseLayers.includes(id)&&![nationalMarker,nationalLabel,nationalRoute,'poi-labels','poi','poi-area'].includes(id)))visible=false
+      if(this.history&&(!baseLayers.includes(id)&&![...nationalLayers,'poi-labels','poi','poi-area'].includes(id)))visible=false
       visible &&= this.allowsLayer(group)
       if(group==='geography'&&id!=='land'&&isImagery(this.theme)&&!this.basemapFailed&&this.imageryOverlay!=='hybrid')visible=false
       if (/-abandoned$|-razed$/.test(id)) visible &&= this.visibility.relics

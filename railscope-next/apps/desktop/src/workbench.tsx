@@ -26,6 +26,8 @@ import { LineDossier } from './line-dossier'
 import {mapLineCandidates,mapLineInspection} from './map-line-inspection'
 import { research as collectionResearch, externalUrl as collectionUrl, type StationEvidence } from './research-data'
 import { NationalSchedule } from './national-schedule'
+import { corridorHandoff } from './corridor-draft'
+import { corridorKey } from './operations-api'
 import { StationDepartures,type TimetableLine,type TimetableMode } from './station-departures'
 import {buildUrbanPalette,type UrbanPalette} from './urban-palette'
 
@@ -44,7 +46,7 @@ type Layout = typeof layoutDefaults
 const defaultLayout = (mode:Mode):Layout => {
   if(mode==='operations')return {...layoutDefaults,left:248,right:350,hideBottom:false}
   if(mode==='history')return {...layoutDefaults,left:330,bottom:220,hideBottom:false}
-  if(mode==='national')return {...layoutDefaults,left:365,hideRight:true}
+  if(mode==='national')return {...layoutDefaults,left:310,right:430}
   return layoutDefaults
 }
 function layoutPreferences(): Record<Mode,Layout> {
@@ -124,6 +126,8 @@ export function App() {
   const layout=layouts[mode]
   const setLayout=(update:(old:Layout)=>Layout)=>setLayouts(old=>({...old,[mode]:update(old[mode])}))
   const [rightDock,setRightDock]=useState<HTMLDivElement|null>(null)
+  const [nationalDock,setNationalDock]=useState<HTMLDivElement|null>(null)
+  const [nationalEditDock,setNationalEditDock]=useState<HTMLDivElement|null>(null)
   const [bottomDock,setBottomDock]=useState<HTMLDivElement|null>(null)
   const [analysisDock,setAnalysisDock]=useState<HTMLDivElement|null>(null)
   const [historyDock,setHistoryDock]=useState<HTMLDivElement|null>(null)
@@ -132,6 +136,8 @@ export function App() {
   const [yard,setYard]=useState<YardContext>()
   const [history,setHistory]=useState<HistoryRequest>()
   const [nationalRun,setNationalRun]=useState('')
+  const [corridorOrigin,setCorridorOrigin]=useState<{runId:string;whole:boolean}>()
+  const [chosenCorridor,setChosenCorridor]=useState<{runId:string;key:string}>()
   const [archiveLine,setArchiveLine]=useState('')
   const [historyDay,setHistoryDay]=useState('')
   const [studio,setStudio]=useState<HistoryExport>()
@@ -439,10 +445,10 @@ export function App() {
     node.addEventListener('lostpointercapture',()=>node.removeEventListener('pointermove',move),{once:true})
   }
 
-  function showOperations(start?:Summary,end?:Summary){
+  function showOperations(start?:Summary,end?:Summary,network?:'rail'|'metro'){
     setMode('operations')
     setLayouts(value=>({...value,operations:{...value.operations,hideLeft:false}}))
-    operations.current?.startCorridor(start,end)
+    operations.current?.startCorridor(start,end,network)
   }
 
   function openBottom(focus=false){
@@ -464,10 +470,13 @@ export function App() {
   const metroLine=entity?.kind==='line'&&['subway','light_rail','tram'].includes(entity.class)
   const trainHome=mode==='national'
   const historyHome=mode==='history'
+  function revealNationalInspector(){
+    setLayouts(old=>old.national.hideRight?({...old,national:{...old.national,hideRight:false}}):old)
+  }
   function enterTrains(){
     setHistory(undefined)
     setMode('national')
-    setLayouts(old=>({...old,national:{...old.national,hideLeft:false}}))
+    setLayouts(old=>({...old,national:{...old.national,hideLeft:false,hideRight:false}}))
     operationsMap.revealLayer('railTrains')
     operationsMap.revealLayer('route')
   }
@@ -553,18 +562,32 @@ export function App() {
         map={controller.current} palette={palette} initial={history} bottomDock={historyDock} close={()=>setMode('detail')} exportVideo={setStudio}
         onDateChange={setHistoryDay} openLine={id=>{setArchiveLine(id);if(id)setLayout(old=>({...old,hideRight:false}))}}
         importData={()=>{setHistory(undefined);openExternal()}}/>}
-      {active&&trainHome&&<NationalSchedule map={controller.current} selection={nationalRun} select={setNationalRun}
+      {active&&trainHome&&<NationalSchedule snapshot={active.snapshot} map={controller.current} selection={nationalRun} select={setNationalRun}
+        rightDock={nationalDock} revealRight={revealNationalInspector}
+        initialCorridor={chosenCorridor?.runId===nationalRun?chosenCorridor.key:''}
+        editCorridor={(start,end,whole)=>{
+          if(!operations.current?.startCorridor(start,end,'rail'))return
+          setCorridorOrigin({runId:nationalRun,whole});setChosenCorridor(undefined)
+          revealNationalInspector()
+        }}
         locateStation={([x,y])=>controller.current?.fit([x,y,x,y],14)} close={()=>{setMode('detail');setNationalRun('')}}/>}
       <div className="catalog-dock" hidden={mode!=='detail'}><Catalog pack={active} selected={details?.entity.id} onSelect={item => { void select(item.id, item) }}
         group={group} setGroup={setGroup} view={view?.bounds} visibility={visibility}
         workspaceChange={workspaceChange}
         onLayer={onLayer} onPreset={onPreset} /></div>
       <OperationsWorkbench ref={operations} key={active?.snapshot} snapshot={active?.snapshot} visible={mode==='operations'} corridorsVisible={visibility.corridor}
-        selection={details?.entity} map={operationsMap} rightDock={rightDock} bottomDock={bottomDock} openBottom={openBottom}
+        selection={details?.entity} map={operationsMap} rightDock={rightDock}
+        nationalEditDock={trainHome?nationalEditDock:null} bottomDock={bottomDock} openBottom={openBottom}
         inspectStop={id=>void select(id,undefined,true)}
         openYard={(stop,detail)=>setYard({stationId:stop.station_id,name:stop.station_name??undefined,train:detail?.run.train_number,
           platform:detail?stop.platform_id:undefined,track:detail?stop.station_track_id:undefined,edges:detail?.corridor?.edge_refs.map(edge=>edge.edge_id)})}
-        onPlaying={setSimulationPlaying} onDirty={setOperationsDirty} level={level} setLevel={setLevel}/>
+        onPlaying={setSimulationPlaying} onDirty={setOperationsDirty} level={level} setLevel={setLevel}
+        completeNationalCorridor={corridorOrigin?value=>{
+          const key=corridorHandoff(corridorOrigin.runId,corridorOrigin.whole,value?corridorKey(value):'',nationalRun)
+          setChosenCorridor(key?{runId:nationalRun,key}:undefined)
+          setCorridorOrigin(undefined);setMode('national')
+          setLayouts(old=>({...old,national:{...old.national,hideLeft:false,hideRight:false}}))
+        }:undefined}/>
       <div className="task-pane" hidden={mode!=='analysis'}>
         <div className="panel-title"><Activity size={17}/><h2>{t("分析与诊断")}</h2></div>
         <div className="task-menu">{([['route',t("路径分析")],['topology',t("拓扑与通道")],['conflicts',t("时刻与车辆冲突")],['quality',t("数据质量")],['metrics',t("系统性能")]] as const).map(([id,label])=>
@@ -668,7 +691,7 @@ export function App() {
           title="线路档案" palette={palette} preview={showLineHistory} openRun={openTimetableRun} historyDay={historyDay||undefined}
           openStation={station=>{setArchiveLine('');setMode('detail');void select(station.id,station)}}
           locate={([x,y])=>controller.current?.fit([x,y,x,y],14)} close={()=>setArchiveLine('')}/>}
-        <div hidden={mode==='data'||mode==='operations'||(historyHome&&!!archiveLine)}>
+        <div hidden={mode==='data'||mode==='operations'||trainHome||(historyHome&&!!archiveLine)}>
           <div className="panel-title"><FileText size={16} /><h2>{entity?.kind==='line'?t("线路详情"):entity?.kind==='station'?t("车站详情"):t("对象属性")}</h2>{details && <button className="icon" aria-label={t("清除选中")} onClick={clear}><X size={17} /></button>}</div>
           {entity&&entity.kind!=='station'&&entity.kind!=='line'&&(entity.site||entity.map_line_reference)&&<div className="inspector-links">
             {entity.site&&<button className="secondary compact" onClick={()=>setYard({stationId:entity.id,name:details?.workspace.value.name||entity.name})}>
@@ -712,6 +735,8 @@ export function App() {
         {mode==='data'&&<div className="property-content task-summary"><h3>{active?.snapshot??t("快照详情")}</h3>
           {active&&<><p>{active.source}</p><code>{active.source_sha256}</code><p>{active.bounds.join(' · ')}</p></>}</div>}
         <div ref={setRightDock} hidden={mode!=='operations'}/>
+        <div ref={setNationalDock} className="national-inspector-dock" hidden={!trainHome||!!corridorOrigin}/>
+        <div ref={setNationalEditDock} className="national-inspector-dock" hidden={!trainHome||!corridorOrigin}/>
       </aside>
       <section className="bottom-dock" aria-label={t("底部工作区")} hidden={layout.hideBottom}>
         <div className="dock-resize bottom" aria-hidden="true" onPointerDown={e=>resize(e,'bottom')}/>

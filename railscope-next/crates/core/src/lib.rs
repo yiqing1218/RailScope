@@ -180,7 +180,24 @@ impl Engine {
             let tracks = line_display::timetable_tracks(&pack.connection()?, line_id)?;
             return research::read_with_tracks(&path, request, Some(&tracks));
         }
+        if matches!(&request,research::Request::Run{..}|research::Request::Frame{..}) {
+            if let Some(active)=self.active() {
+                return self.with_workspace(&active.manifest.snapshot,|db,pack| {
+                    let Some(digest)=pack.manifest.files.get("canonical.sqlite") else {return research::read(&path,request)};
+                    research::project(&path,db,&format!("{}:{}",active.manifest.snapshot,digest),request)
+                });
+            }
+        }
         research::read(&path, request)
+    }
+
+    pub fn national_corridor_override(&self, snapshot:&str, request:research::OverrideRequest)->Result<serde_json::Value>{
+        let path=self.root.parent().unwrap_or(&self.root).join("research/research.sqlite");
+        ensure!(self.active().as_ref().is_some_and(|p|p.manifest.snapshot==snapshot),"Active snapshot changed");
+        self.with_workspace(snapshot,|db,pack|{
+            let digest=pack.manifest.files.get("canonical.sqlite").context("Canonical pack digest not available")?;
+            research::change(&path,db,&pack.connection()?,snapshot,&format!("{snapshot}:{digest}"),request)
+        })
     }
 
     pub fn activate(&self, snapshot: &str) -> Result<Manifest> {

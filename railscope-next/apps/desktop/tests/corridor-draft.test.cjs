@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const ts=require('typescript');
+const file=require('node:path').join(__dirname,'../src/corridor-draft.ts');
+const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
+const mod={exports:{}};new Function('exports',code)(mod.exports);
+const {replaceAnchor,replaceLine,parseStopRange}=mod.exports;
+const a=[{node_id:'A',line_id:'L1',via_edge:'T1'},{node_id:'B',line_id:'L2',via_edge:'T2'},{node_id:'C',line_id:'L3',via_edge:'T3'},{node_id:'D',line_id:null,via_edge:null}];
+assert.deepEqual(replaceLine(a,1,'L4'),[a[0],{...a[1],line_id:'L4',via_edge:null},a[2],a[3]]);
+assert.deepEqual(replaceAnchor(a,1,'E'),[{...a[0],via_edge:null},{...a[1],node_id:'E',via_edge:null},a[2],a[3]]);
+assert.deepEqual(replaceAnchor(a,3,'F'),[a[0],a[1],{...a[2],via_edge:null},{...a[3],node_id:'F'}]);
+assert.deepEqual(parseStopRange('0','3',a.length),[0,3]);
+assert.equal(parseStopRange('3','0',a.length),null);
+assert.equal(parseStopRange('','1',a.length),null);
+assert.equal(parseStopRange('0','4',a.length),null);
+console.log('7 corridor editor assertions pass');
