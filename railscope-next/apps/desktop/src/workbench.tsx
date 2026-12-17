@@ -373,6 +373,7 @@ export function App() {
         setArchiveLine('')
         if(modeRef.current==='detail'&&!['disused','abandoned','construction','planned'].includes(result.entity.status)&&['railway','high_speed','conventional','freight'].includes(result.entity.class)){
           const line={id:result.entity.id,name:result.entity.name}
+          setNationalRun('')
           setLocalLine(old=>({...line,seq:(old?.seq??0)+1}))
           enterTrains()
         }

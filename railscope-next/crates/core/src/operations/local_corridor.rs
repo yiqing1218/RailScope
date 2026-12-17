@@ -39,6 +39,7 @@ struct Row {
     to: String,
     line: String,
     tracks: Vec<(String, bool)>,
+    display_tracks: Vec<(String,bool)>,
     points: Vec<[f64; 2]>,
     original_candidates: Vec<Vec<(String, bool)>>,
     reason: &'static str,
@@ -57,18 +58,49 @@ const PROFILE: &str = "replace(replace(l.profile,'turns-v1:',''),'evidence-v1:',
 fn library(db: &Connection, work: &Connection, canonical: &Connection, snapshot: &str, q: &Query) -> Result<Value> {
     let line = q.line.as_deref().context("请先选择国铁线路")?;
     identifier(line)?;
+    let line_tracks=canonical.prepare("SELECT DISTINCT t.id FROM line_member m JOIN edge t ON t.id=m.member_id
+        JOIN entity e ON e.id=t.id WHERE m.line_id=? AND e.kind='rail' AND e.status='operating'")?
+        .query_map([line],|r|r.get::<_,String>(0))?.collect::<rusqlite::Result<BTreeSet<_>>>()?;
     let corridor_versions = work.prepare(
-        "SELECT c.id,c.version,json_extract(c.payload,'$.name') FROM ops_corridor c
-        WHERE c.snapshot=?1 AND NOT EXISTS(SELECT 1 FROM ops_corridor_archive a WHERE a.id=c.id)
-        AND EXISTS(SELECT 1 FROM json_each(c.payload,'$.intent') WHERE json_extract(value,'$.line_id')=?2)
-        ORDER BY c.id,c.version DESC"
-    )?.query_map(params![snapshot,line], |r| Ok(json!({
-        "id":r.get::<_,String>(0)?, "version":r.get::<_,u32>(1)?, "name":r.get::<_,String>(2)?
-    })))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        "SELECT c.payload FROM ops_corridor c WHERE c.snapshot=?1 AND
+        NOT EXISTS(SELECT 1 FROM ops_corridor_archive a WHERE a.id=c.id) ORDER BY c.id,c.version DESC"
+    )?.query_map([snapshot],|r|r.get::<_,String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?.into_iter().filter_map(|x|serde_json::from_str::<Corridor>(&x).ok())
+        .filter(|c|c.intent.iter().any(|step|step.line_id.as_deref()==Some(line))
+            ||c.edge_refs.iter().any(|e|line_tracks.contains(&e.edge_id)))
+        .map(|c|json!({"id":c.id,"version":c.version,"name":c.name})).collect::<Vec<_>>();
 
     let stations = canonical.prepare("SELECT DISTINCT e.id FROM line_member m JOIN entity e ON e.id=m.member_id
         WHERE m.line_id=? AND e.kind='station' AND e.class='rail_station'")?
         .query_map([line], |r| r.get::<_,String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let station_ids=serde_json::to_string(&stations)?;
+    let mut plans=db.prepare("WITH lined AS MATERIALIZED (
+        SELECT t.id FROM station t JOIN json_each(?2) j ON j.value=t.rail_id)
+        SELECT r.id,r.code,r.origin,r.destination,r.corridor FROM run r
+        WHERE r.day=?1 AND r.record='dated_plan' AND r.corridor IS NOT NULL
+          AND EXISTS(SELECT 1 FROM stop s JOIN lined ON lined.id=s.station WHERE s.run=r.id)
+        ORDER BY r.code,r.id")?;
+    let mut query=plans.query(params![q.day,station_ids])?;
+    let mut course=db.prepare("SELECT e.value ->> 0 FROM corridor c JOIN json_each(c.edges) e WHERE c.id=?")?;
+    let mut match_cache=BTreeMap::new();
+    let mut published=Vec::new();
+    while published.len()<60 {
+        let Some(row)=query.next()? else {break};
+        let id:String=row.get(4)?;
+        let matches=if let Some(matched)=match_cache.get(&id){*matched}else{
+            let mut edges=course.query([&id])?;
+            let mut found=false;
+            while let Some(edge)=edges.next()? {
+                if line_tracks.contains(&edge.get::<_,String>(0)?){found=true;break}
+            }
+            match_cache.insert(id.clone(),found);
+            found
+        };
+        if matches {
+            published.push(json!({"id":row.get::<_,String>(0)?,"code":row.get::<_,String>(1)?,
+                "origin":row.get::<_,String>(2)?,"destination":row.get::<_,String>(3)?,"corridor":id}));
+        }
+    }
     let sql = format!("WITH lined AS (
         SELECT st.id,st.name FROM station st JOIN json_each(?2) m ON m.value=st.rail_id
       )
@@ -83,7 +115,7 @@ fn library(db: &Connection, work: &Connection, canonical: &Connection, snapshot:
       ORDER BY r.code,r.id");
     let mut stmt = db.prepare(&sql)?;
     let mut result: BTreeMap<(String,String,String), (String,String,BTreeMap<String,Value>)> = BTreeMap::new();
-    let mut records = stmt.query(params![q.day, serde_json::to_string(&stations)?])?;
+    let mut records = stmt.query(params![q.day, station_ids])?;
     while let Some(r) = records.next()? {
         let key = (r.get(0)?,r.get(2)?,r.get(7)?);
         let row = result.entry(key).or_insert((r.get(1)?,r.get(3)?,BTreeMap::new()));
@@ -93,7 +125,7 @@ fn library(db: &Connection, work: &Connection, canonical: &Connection, snapshot:
     let mut gaps: Vec<_> = result.into_iter().map(|((a,b,profile),(from,to,runs))|
         json!({"from_id":a,"to_id":b,"from":from,"to":to,"profile":profile,"affected":runs.len(),"runs":runs.into_values().collect::<Vec<_>>()})).collect();
     gaps.sort_by_key(|v| std::cmp::Reverse(v["affected"].as_u64().unwrap_or(0)));
-    Ok(json!({"corridors":corridor_versions,"gaps":gaps}))
+    Ok(json!({"corridors":corridor_versions,"gaps":gaps,"published":published}))
 }
 
 fn saved_rows(canonical:&Connection, corridor:&Corridor) -> Result<Vec<Row>> {
@@ -121,19 +153,74 @@ fn saved_rows(canonical:&Connection, corridor:&Corridor) -> Result<Vec<Row>> {
 type Call = (String,String,Option<String>,Option<f64>,Option<f64>,Option<i64>,Option<i64>);
 type Clip = (String,bool,f64,f64);
 
-fn archive_rows(db:&Connection, canonical:&Connection, day:&str, run:&str) -> Result<(String,Vec<Row>,bool)> {
-    let (code, reason): (String,String) = db.query_row("SELECT code,reason FROM run WHERE id=? AND day=? AND record='dated_plan'",
-        params![run,day], |r| Ok((r.get(0)?,r.get(1)?))).context("找不到所选运营日的计划车次")?;
+#[derive(Clone)]
+struct CompiledLeg {
+    origin: String,
+    destination: String,
+    clips: Vec<Clip>,
+    points: Vec<[f64;2]>,
+}
+
+struct CompiledRoute {
+    id: String,
+    source: String,
+    verification: String,
+    parts: Vec<CompiledLeg>,
+}
+
+fn compiled_leg(row:&rusqlite::Row<'_>, column:usize) -> rusqlite::Result<(String,String,String,String)> {
+    Ok((row.get(column)?,row.get(column+1)?,row.get(column+2)?,row.get(column+3)?))
+}
+
+fn parse_compiled_leg((origin,destination,edges,points):(String,String,String,String))->Result<CompiledLeg> {
+    Ok(CompiledLeg{origin,destination,clips:serde_json::from_str(&edges)?,
+        points:serde_json::from_str::<Vec<[f64;3]>>(&points)?.into_iter().map(|[x,y,_]|[x,y]).collect()})
+}
+
+/// Load the actual split used for dated playback, or the pinned corridor's own ordered part IDs.
+fn compiled_route(db:&Connection,day:&str,run:&str,id:&str,calls:&[Call])->Result<CompiledRoute> {
+    let (parts,source,verification):(String,String,String)=db.query_row(
+        "SELECT parts,source,verification FROM corridor WHERE id=?",[id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
+    let mut motion=db.prepare("SELECT DISTINCT m.start,m.end,l.origin,l.destination,l.edges,l.points
+        FROM motion m JOIN leg l ON l.id=m.leg WHERE m.run=?1 AND m.day=?2 AND m.stationary=0
+        ORDER BY m.start,m.end")?;
+    let dated=motion.query_map(params![run,day],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,compiled_leg(r,2)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let parts=if dated.len()+1==calls.len()&&dated.iter().zip(calls.windows(2))
+        .all(|((start,end,_),pair)|Some(*start)==pair[0].6&&Some(*end)==pair[1].5) {
+        dated.into_iter().map(|(_,_,leg)|parse_compiled_leg(leg)).collect::<Result<Vec<_>>>()?
+    }else{
+        let mut stmt=db.prepare("SELECT l.origin,l.destination,l.edges,l.points FROM json_each(?) j JOIN leg l ON l.id=j.value ORDER BY CAST(j.key AS INTEGER)")?;
+        stmt.query_map([parts],|r|compiled_leg(r,0))?.map(|r|parse_compiled_leg(r?)).collect::<Result<Vec<_>>>()?
+    };
+    Ok(CompiledRoute{id:id.into(),source,verification,parts})
+}
+
+fn whole_clip_nodes(canonical:&Connection,row:&mut Row,clips:&[Clip]) {
+    let (Some(first),Some(last))=(clips.first(),clips.last())else{return};
+    // Trimming at arrival/departure remains part of the existing plan reference.
+    if clips.iter().all(|(_,f,a,b)| (a-f64::from(u8::from(!*f))).abs()<1e-7 && (b-f64::from(u8::from(*f))).abs()<1e-7)
+        && let (Ok(first_track),Ok(last_track))=(track(canonical,&first.0),track(canonical,&last.0)) {
+        row.from=oriented(&first_track,first.1).0.to_owned();
+        row.to=oriented(&last_track,last.1).1.to_owned();
+        row.tracks=clips.iter().map(|(id,forward,_,_)|(id.clone(),*forward)).collect();
+    }
+}
+
+fn archive_rows(db:&Connection, canonical:&Connection, day:&str, run:&str) -> Result<(String,Vec<Row>,bool,Option<Value>)> {
+    let (code,reason,corridor):(String,String,Option<String>)=db.query_row("SELECT code,reason,corridor FROM run WHERE id=? AND day=? AND record='dated_plan'",
+        params![run,day], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).context("找不到所选运营日的计划车次")?;
     let calls = db.prepare("SELECT s.station,t.name,t.rail_id,t.x,t.y,s.arrival,s.departure
         FROM stop s JOIN station t ON t.id=s.station WHERE s.run=? ORDER BY s.seq")?
         .query_map([run], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?)))?
         .collect::<rusqlite::Result<Vec<Call>>>()?;
+    let compiled=corridor.as_deref().map(|id|compiled_route(db,day,run,id,&calls)).transpose()?;
     let mut clock = reason=="source_time_conflict" || calls.len()<2;
     let mut rows = Vec::new();
     let sql = format!("SELECT l.edges,l.points FROM leg l WHERE l.origin=?1 AND l.destination=?2
         AND {PROFILE} GLOB (?3 || '*') AND json_array_length(l.edges)>0 ORDER BY l.id LIMIT 9");
     let mut find = db.prepare(&sql)?;
-    for pair in calls.windows(2) {
+    for (index,pair) in calls.windows(2).enumerate() {
         let (a,b) = (&pair[0],&pair[1]);
         let time_conflict = a.5.zip(a.6).is_some_and(|(arr,dep)|arr>dep)
             || b.5.zip(b.6).is_some_and(|(arr,dep)|arr>dep)
@@ -141,6 +228,19 @@ fn archive_rows(db:&Connection, canonical:&Connection, day:&str, run:&str) -> Re
         clock |= time_conflict;
         let mut row = Row { from_name:a.1.clone(), to_name:b.1.clone(), from_station:a.2.clone(),
             to_station:b.2.clone(), ..Row::default() };
+        if let Some(bound)=&compiled {
+            if let Some(leg)=bound.parts.get(index).filter(|leg|bound.parts.len()+1==calls.len()
+                    && leg.origin==a.0 && leg.destination==b.0 && leg.points.len()>1 && !leg.clips.is_empty()) {
+                row.reason="bound";
+                row.points=leg.points.clone();
+                row.display_tracks=leg.clips.iter().map(|(id,forward,_,_)|(id.clone(),*forward)).collect();
+                whole_clip_nodes(canonical,&mut row,&leg.clips);
+            } else {
+                row.reason="bound_unaligned";
+            }
+            rows.push(row);
+            continue;
+        }
         let mut candidates:Vec<(Vec<Clip>,Vec<[f64;2]>)> = Vec::new();
         let mut out=find.query(params![a.0,b.0,rail_profile(&code)])?;
         while let Some(r)=out.next()? {
@@ -155,21 +255,13 @@ fn archive_rows(db:&Connection, canonical:&Connection, day:&str, run:&str) -> Re
         row.reason = if time_conflict { "clock" } else if a.2.is_none() || b.2.is_none() { "station" }
             else if candidates.is_empty() { "missing" } else { "candidate" };
         if let [(clips,points)]=candidates.as_slice() {
-            let start=clips.first().context("空区间候选")?;
-            let end=clips.last().context("空区间候选")?;
             row.points=points.clone();
-            // A clipped station anchor cannot silently become a whole endpoint.
-            if clips.iter().all(|(_,f,a,b)| (a-f64::from(u8::from(!*f))).abs()<1e-7 && (b-f64::from(u8::from(*f))).abs()<1e-7) {
-                if let (Ok(first),Ok(last))=(track(canonical,&start.0),track(canonical,&end.0)) {
-                    row.from=oriented(&first,start.1).0.to_owned();
-                    row.to=oriented(&last,end.1).1.to_owned();
-                    row.tracks=row.original_candidates[0].clone();
-                }
-            }
+            whole_clip_nodes(canonical,&mut row,clips);
         }
         rows.push(row);
     }
-    Ok((code,rows,clock||reason=="source_time_conflict"))
+    let reference=compiled.map(|x|json!({"id":x.id,"source":x.source,"verification":x.verification}));
+    Ok((code,rows,clock||reason=="source_time_conflict",reference))
 }
 
 fn physical_row(canonical:&Connection, row:&Row) -> Result<Vec<Track>> {
@@ -241,17 +333,20 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
     let pinned:String=db.query_row("SELECT value FROM meta WHERE key='snapshot'",[],|r|r.get(0))?;
     ensure!(pinned==snapshot,"计划库和拓扑快照不一致");
     if q.origin.is_none() && q.run.is_none() {return library(db,work,canonical,snapshot,&q)}
-    let (base,name,mut rows,clock,key)=if let Some(id)=&q.origin {
+    let (base,name,mut rows,clock,key,reference)=if let Some(id)=&q.origin {
         let version=q.version.context("必须明确选择通道版本")?;
         let corridor:Corridor=from_row(work,"SELECT payload FROM ops_corridor WHERE snapshot=? AND id=? AND version=?",
             params![snapshot,id,version])?.context("找不到所选通道版本")?;
         let rows=saved_rows(canonical,&corridor)?;
         let name=corridor.name.clone();
-        (Some(corridor),name,rows,false,format!("corridor:{id}:{version}"))
+        let reference=json!({"id":id,"version":version,"source":corridor.provenance.source_url_or_reference,
+            "verification":corridor.verification_status});
+        (Some(corridor),name,rows,false,format!("corridor:{id}:{version}"),Some(reference))
     }else{
         let run=q.run.as_deref().context("请选择运行实例")?;
-        let (name,rows,clock)=archive_rows(db,canonical,&q.day,run)?;
-        (None,format!("{name} 局部修复"),rows,clock,format!("run:{}:{run}",q.day))
+        let (name,rows,clock,reference)=archive_rows(db,canonical,&q.day,run)?;
+        let label=if reference.is_some(){"当前参考径路"}else{"局部修复"};
+        (None,format!("{name} {label}"),rows,clock,format!("run:{}:{run}",q.day),reference)
     };
     let (revision,existing)=drafts(work,scope,&key)?;
     let edits=q.edits.unwrap_or(existing);
@@ -265,6 +360,7 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
         row.to=edit.to.trim().into();
         row.line=edit.line.trim().into();
         row.tracks=edit.tracks.clone();
+        row.display_tracks.clear();
         row.reason=if row.line.is_empty() {"needs_line"}else{""};
     }
     let mut views=Vec::new();
@@ -272,6 +368,8 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
     for (index,row) in rows.iter().enumerate() {
         let verified=physical_row(canonical,row);
         let status=match (row.reason,&verified) {
+            ("bound",_)=>("bound","已入库，使用当前车次回放区间".to_owned()),
+            ("bound_unaligned",_)=>("unknown","整趟已有径路，当前停站与已有分段待对齐".to_owned()),
             ("needs_line",_)=>("failed","请填写有证据的经由线路".to_owned()),
             ("clock",_)=>("separate","时刻冲突，须独立核对".to_owned()),
             ("station",_)=>("unknown","缺站点绑定".to_owned()),
@@ -280,19 +378,29 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
             (_,Err(e))=>("failed",e.to_string()),
             (_,Ok(_))=>("ok","方向及物理边连续".to_owned()),
         };
-        let shapes=verified.as_ref().map(|tracks|tracks.iter().map(|v|v.shape.clone()).collect::<Vec<_>>())
-            .unwrap_or_else(|_|if row.points.len()>1 {vec![row.points.clone()]}else{Vec::new()});
+        let shapes=if row.reason=="bound"||row.reason=="candidate" {
+            if row.points.len()>1 {vec![row.points.clone()]}else{Vec::new()}
+        }else{
+            verified.as_ref().map(|tracks|tracks.iter().map(|v|v.shape.clone()).collect::<Vec<_>>()).unwrap_or_default()
+        };
         let raw=&originals[index];
-        let points=[point(canonical,&row.from)?,point(canonical,&row.to)?].into_iter().flatten().collect::<Vec<_>>();
+        let points=if row.reason=="bound" {
+            [row.points.first().copied(),row.points.last().copied()].into_iter().flatten().collect::<Vec<_>>()
+        }else{
+            [point(canonical,&row.from)?,point(canonical,&row.to)?].into_iter().flatten().collect::<Vec<_>>()
+        };
         views.push(json!({"index":index,"status":status.0,"reason":status.1,"from_name":row.from_name,"to_name":row.to_name,
             "from_station":row.from_station,"to_station":row.to_station,"from":row.from,"to":row.to,"line":row.line,"tracks":row.tracks,
-            "candidates":raw.original_candidates,"points":points,"geometry":{"type":"MultiLineString","coordinates":shapes},
+            "display_tracks":row.display_tracks,"candidates":raw.original_candidates,"points":points,
+            "geometry":{"type":"MultiLineString","coordinates":shapes},
             "original":{ "from":raw.from,"to":raw.to,"line":raw.line,"tracks":raw.tracks }}));
         checks.push(status.0);
     }
     let mut joins=Vec::new();
     for (i,pair) in rows.windows(2).enumerate() {
-        if checks[i]=="ok" && checks[i+1]=="ok" {
+        if checks[i]=="bound" && checks[i+1]=="bound" {
+            joins.push(json!({"index":i,"status":"bound","reason":"沿用已入库的同车次参考接续"}));
+        } else if checks[i]=="ok" && checks[i+1]=="ok" {
             let result=boundary(canonical,&pair[0],&pair[1]);
             joins.push(json!({"index":i,"status":if result.is_ok(){"ok"}else{"failed"},
                 "reason":result.err().map(|e|e.to_string()), "arrival":pair[0].to, "departure":pair[1].from,
@@ -347,7 +455,7 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
             params![scope,key,saved_revision,source,serde_json::to_string(&edits)?])?;
         tx.commit()?;
     }
-    Ok(json!({"name":name,"scope":scope,"rows":views,"joins":joins,"failed":failed,"clock_conflict":clock,
+    Ok(json!({"name":name,"scope":scope,"reference":reference,"rows":views,"joins":joins,"failed":failed,"clock_conflict":clock,
         "revision":saved_revision,"changed":changed,"edits":edits,"ready":assembled.is_some(),
         "publish_error":publish_error,"published":published}))
 }
@@ -369,6 +477,39 @@ mod tests {
         Query{day:DAY.into(),line:None,run:Some("r".into()),archive_join:None,origin:None,version:None,
             edits,expected:revision,save,publish,source:Some("controlled test".into())}
     }
+    #[test]
+    fn bound_run_uses_its_stored_clipped_parts_in_order() -> Result<()> {
+        let db=Connection::open_in_memory()?;
+        let canonical=Connection::open_in_memory()?;
+        let mut work=Connection::open_in_memory()?;
+        db.execute_batch("CREATE TABLE meta(key,value); INSERT INTO meta VALUES('snapshot','fixture');
+            CREATE TABLE run(id,day,code,record,reason,corridor);
+            INSERT INTO run VALUES('r','2026-12-03','D1','dated_plan','','pinned');
+            CREATE TABLE station(id,name,rail_id,x,y);
+            INSERT INTO station VALUES('a','A',NULL,1,1),('b','B',NULL,2,2),('c','C',NULL,3,3);
+            CREATE TABLE stop(run,seq,station,arrival,departure);
+            INSERT INTO stop VALUES('r',0,'a',100,100),('r',1,'b',200,220),('r',2,'c',300,300);
+            CREATE TABLE corridor(id,parts,source,verification);
+            INSERT INTO corridor VALUES('pinned','[12,11]','exact replay fixture','automatic_reference');
+            CREATE TABLE motion(day,run,start,end,stationary,leg);
+            CREATE TABLE leg(id,profile,origin,destination,edges,points);")?;
+        canonical.execute_batch("CREATE TABLE node(id,longitude,latitude);")?;
+        for (i,start,end,x) in [(12,"a","b",1.0),(11,"b","c",2.0),(10,"a","b",50.0)] {
+            db.execute("INSERT INTO leg VALUES(?,'mixed',?,?,?,?)",params![i,start,end,
+                json!([[id(i as usize),true,0.4,0.8]]).to_string(),json!([[x,1.,0.],[x+1.,2.,100.]]).to_string()])?;
+        }
+        let result=execute(&db,&mut work,&canonical,SNAP,SCOPE,command(None,None,false,false))?;
+        assert_eq!(result["reference"]["id"],"pinned");
+        assert_eq!(result["failed"],0);
+        assert_eq!(result["rows"][0]["status"],"bound");
+        assert_eq!(result["rows"][1]["status"],"bound");
+        assert_eq!(result["rows"][0]["display_tracks"],json!([[id(12),true]]));
+        assert_eq!(result["rows"][0]["geometry"]["coordinates"][0],json!([[1.,1.],[2.,2.]]));
+        assert_eq!(result["joins"][0]["status"],"bound");
+        assert_eq!(result["rows"][0]["from"],"");
+        Ok(())
+    }
+
     #[test]
     fn local_patch_preserves_unedited_rows_and_uses_dated_replay() -> Result<()> {
         let dir=tempfile::tempdir()?;

@@ -229,8 +229,8 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
   useEffect(()=>{
     if(localLine){setLocalFocus(undefined);setView('corridor');revealRight()}
   },[localLine?.seq,localLine?.id])
-  function showLocal(run:string,index:number){
-    setLocalFocus({run,index});select(run);setView('corridor');setPlaying(false);revealRight()
+  function showLocal(run:string,index?:number){
+    setLocalFocus(index===undefined?undefined:{run,index});select(run);setView('corridor');setPlaying(false);revealRight()
   }
   useEffect(()=>{if(initialCorridor)setView('corridor')},[initialCorridor])
   useEffect(()=>{if(view==='repair')return ()=>map?.setExact(null)},[view,map])

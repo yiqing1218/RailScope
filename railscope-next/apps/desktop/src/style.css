@@ -1088,6 +1088,7 @@ summary { cursor: pointer; color: #3b575c; }
 .local-rows {max-height:48vh;overflow:auto;border:1px solid var(--atlas-stroke);border-radius:6px}
 .local-row {display:grid;grid-template-columns:20px 1fr auto;gap:5px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--atlas-stroke);border-radius:0;background:var(--atlas-raised);color:var(--atlas-ink);padding:6px}
 .local-row[data-state=failed],.local-join {background:color-mix(in srgb,#b32938 10%,var(--atlas-raised))}
+.local-row[data-state=bound] strong {color:var(--atlas-accent)}
 .local-row[data-state=unknown] strong,.local-clock {color:#926019}
 .local-row[aria-current=true]{outline:2px solid var(--atlas-accent);outline-offset:-2px}
 .local-join {width:100%;text-align:left;display:block;border:1px dashed #b32938;padding:5px}

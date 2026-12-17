@@ -15,9 +15,14 @@ fn live_plan_coverage_and_case_diagnostics() -> Result<()> {
     let mut workspace=Connection::open_in_memory()?;
     let mut command=|r|execute(&timetable,&canonical,&db,&mut workspace,"test-snapshot",snap,r);
     let board=command(Request::Board{day:"2026-12-03".into()})?;
-    assert_eq!(board["total"],10613);
-    assert_eq!(board["bound"],8558);
-    assert_eq!(board["affected"],2055);
+    let schedule=Connection::open_with_flags(&timetable,OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let (total,bound):(u64,u64)=schedule.query_row(
+        "SELECT count(*),count(corridor) FROM run WHERE day='2026-12-03' AND record='dated_plan'",
+        [],|row|Ok((row.get(0)?,row.get(1)?)))?;
+    assert!(bound>0 && total>bound);
+    assert_eq!(board["total"],total);
+    assert_eq!(board["bound"],bound);
+    assert_eq!(board["affected"],total-bound);
     let groups=board["groups"].as_array().unwrap();
     assert!(groups.iter().any(|g|g["reason"]=="pending"||g["reason"]=="pending_pair"));
     assert!(groups.iter().any(|g|g["reason"]=="transfer_incompatible"&&g["via"]=="CWQ"));
