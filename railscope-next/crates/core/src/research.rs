@@ -318,6 +318,36 @@ fn missing_intervals(db: &Connection, id: &str, code: &str) -> Result<Vec<Value>
     Ok(items)
 }
 
+pub(crate) fn reference_leg_ids(
+    db:&Connection, run:&str, day:&str, corridor:&str, fallback:&str,
+    calls:&[(String,Option<i64>,Option<i64>)],
+)->Result<Vec<i64>> {
+    let default_ids=|| -> Result<Vec<i64>> {Ok(serde_json::from_str(fallback)?)};
+    if calls.len()<2||!db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='motion')",[],|r|r.get::<_,bool>(0))? {
+        return default_ids();
+    }
+    let mut source=None;
+    if has_motion_reuse(db)? {
+        source=db.query_row("SELECT x.source_run,x.source_day FROM train_motion_reuse x
+            JOIN run previous ON previous.id=x.source_run AND previous.day=x.source_day
+            WHERE x.target_run=?1 AND x.target_day=?2 AND previous.corridor=?3
+              AND NOT EXISTS(SELECT 1 FROM motion m WHERE m.run=?1 AND m.day=?2)",
+            params![run,day,corridor],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).optional()?;
+    }
+    let (motion_run,motion_day)=source.as_ref().map(|(id,day)|(id.as_str(),day.as_str())).unwrap_or((run,day));
+    let mut stmt=db.prepare("SELECT DISTINCT m.start,m.end,l.id,l.origin,l.destination
+        FROM motion m JOIN leg l ON l.id=m.leg WHERE m.run=? AND m.day=? AND m.stationary=0
+        ORDER BY m.start,m.end")?;
+    let rows=stmt.query_map(params![motion_run,motion_day],|r|Ok((
+        r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,i64>(2)?,r.get::<_,String>(3)?,r.get::<_,String>(4)?
+    )))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    if rows.len()+1==calls.len()&&rows.iter().zip(calls.windows(2)).all(|((start,end,_,a,b),pair)|
+        Some(*start)==pair[0].2&&Some(*end)==pair[1].1&&a==&pair[0].0&&b==&pair[1].0) {
+        return Ok(rows.into_iter().map(|row|row.2).collect());
+    }
+    default_ids()
+}
+
 fn run(db: &Connection, id: &str) -> Result<Value> {
     let mut result = db
         .query_row(
@@ -368,6 +398,11 @@ fn run(db: &Connection, id: &str) -> Result<Value> {
             ))
         },
     )?;
+    let calls=result["stops"].as_array().into_iter().flatten().filter_map(|s|
+        Some((s["station_id"].as_str()?.to_owned(),s["arrival"].as_i64(),s["departure"].as_i64())))
+        .collect::<Vec<_>>();
+    let day=result["day"].as_str().unwrap_or_default();
+    let parts=serde_json::to_string(&reference_leg_ids(db,id,day,corridor,&parts,&calls)?)?;
     let mut stmt=db.prepare(
         "SELECT l.points FROM json_each(?1) p JOIN leg l ON l.id=p.value ORDER BY CAST(p.key AS INT)")?;
     let parts = stmt
