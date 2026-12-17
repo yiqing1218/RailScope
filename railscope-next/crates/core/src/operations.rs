@@ -15,6 +15,7 @@ use std::{
 use uuid::Uuid;
 
 mod corridors;
+pub(crate) mod local_corridor;
 mod cycles;
 mod legacy;
 mod schedule;
@@ -975,14 +976,18 @@ fn save_run(db: &Connection, canonical: &Connection, snapshot: &str, mut run: Ru
     Ok(run)
 }
 
-fn save_corridor(
+fn save_corridor(db:&Connection,canonical:&Connection,pack:&Pack,corridor:Corridor)->Result<Corridor> {
+    save_corridor_in_snapshot(db,canonical,&pack.manifest.snapshot,corridor)
+}
+
+fn save_corridor_in_snapshot(
     db: &Connection,
     canonical: &Connection,
-    pack: &Pack,
+    snapshot: &str,
     mut corridor: Corridor,
 ) -> Result<Corridor> {
     new_id(&mut corridor.id)?;
-    validate_corridor(canonical, &pack.manifest.snapshot, &mut corridor)?;
+    validate_corridor(canonical, snapshot, &mut corridor)?;
     corridors::validate_intent(canonical, &corridor)?;
     ensure!(
         !db.query_row(

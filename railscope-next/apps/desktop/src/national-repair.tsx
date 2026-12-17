@@ -33,9 +33,9 @@ const state=(x:Issue)=>x.archived?'历史诊断':x.reason==='override'?'已应�
 const xy=(s?:Station|null):[number,number]|undefined=>s&&s[2]!=null&&s[3]!=null?[s[2],s[3]]:undefined
 const fmt=(s:number|null)=>s==null?'—':(s>=86400?'次日 ':'')+String(Math.floor(s/3600)%24).padStart(2,'0')+':'+String(Math.floor(s/60)%60).padStart(2,'0')
 
-export function NationalRepair({snapshot,day,line,detail,show,focus,chooseRun,edit,refresh,selectedTrack}:{snapshot:string;day:string;line?:RepairLine;detail?:PlanDetail|null;
+export function NationalRepair({snapshot,day,line,detail,show,focus,chooseRun,edit,openLocal,refresh,selectedTrack}:{snapshot:string;day:string;line?:RepairLine;detail?:PlanDetail|null;
   show:(geometry:Geometry|null)=>void;focus:(points:[number,number][])=>void;chooseRun:(id:string)=>void;
-  edit:(run:PlanDetail,from?:string,to?:string)=>void;refresh:number;selectedTrack?:string}){
+  edit:(run:PlanDetail,from?:string,to?:string)=>void;openLocal:(id:string,index:number)=>void;refresh:number;selectedTrack?:string}){
   const [board,setBoard]=useState<Board>()
   const [track,setTrack]=useState<LineResult>()
   const [query,setQuery]=useState('')
@@ -192,6 +192,7 @@ export function NationalRepair({snapshot,day,line,detail,show,focus,chooseRun,ed
       <details><summary>诊断证据与限制</summary><pre>{JSON.stringify(active.evidence??{},null,2)}</pre></details>
       {!active.archived&&<>
         <div className="repair-tools">
+          {run.seq!=null&&<button className="secondary compact" onClick={()=>openLocal(run.id,Math.max(0,run.seq??0))}>定位到通道断点</button>}
           <button className="secondary compact" disabled={detail?.id!==run.id||!detail.stops[0]?.rail_id||!detail.stops.at(-1)?.rail_id} onClick={()=>detail&&edit(detail)}><GitPullRequest size={14}/>打开通道编排</button>
           <button className="secondary compact" disabled={detail?.id!==run.id||!active.from_station?.[1]||!active.to_station?.[1]}
             onClick={()=>detail&&edit(detail,active.from,active.to)}>编排问题区间</button>

@@ -174,8 +174,7 @@ impl Engine {
     }
 
     pub fn research(&self, request: research::Request) -> Result<serde_json::Value> {
-        let folder = self.root.parent().unwrap_or(&self.root).join("research");
-        let path = folder.join("research.sqlite");
+        let path=self.research_path();
         if let research::Request::StationDay { snapshot: Some(snapshot), line_id: Some(line_id), .. } = &request {
             let pack = self.for_snapshot(snapshot)?;
             let tracks = line_display::timetable_tracks(&pack.connection()?, line_id)?;
@@ -192,18 +191,33 @@ impl Engine {
         research::read(&path, request)
     }
 
+    fn research_path(&self) -> std::path::PathBuf {
+        std::env::var_os("RAILSCOPE_NEXT_RESEARCH")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(||self.root.parent().unwrap_or(&self.root).join("research/research.sqlite"))
+    }
+
     pub fn national_repair(&self, snapshot: &str, request: repair::Request) -> Result<serde_json::Value> {
         ensure!(self.active().as_ref().is_some_and(|p|p.manifest.snapshot==snapshot),"当前快照已切换");
-        let path=self.root.parent().unwrap_or(&self.root).join("research/research.sqlite");
+        let path=self.research_path();
         let canonical_path=self.root.join(snapshot).join("canonical.sqlite");
         self.with_workspace(snapshot,|db,pack|{
             let digest=pack.manifest.files.get("canonical.sqlite").context("缺少拓扑版本")?;
-            repair::execute(&path,&canonical_path,&pack.connection()?,db,&format!("{snapshot}:{digest}"),snapshot,request)
+            let canonical=pack.connection()?;
+            let scope=format!("{snapshot}:{digest}");
+            match request {
+                repair::Request::Local{mut query}=>{
+                    query.archive_join=query.run.as_deref().and_then(|run|repair::local_join(&canonical_path,&query.day,run));
+                    let timetable=rusqlite::Connection::open_with_flags(&path,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+                    operations::local_corridor::execute(&timetable,db,&canonical,snapshot,&scope,query)
+                }
+                request=>repair::execute(&path,&canonical_path,&canonical,db,&scope,snapshot,request),
+            }
         })
     }
 
     pub fn national_corridor_override(&self, snapshot:&str, request:research::OverrideRequest)->Result<serde_json::Value>{
-        let path=self.root.parent().unwrap_or(&self.root).join("research/research.sqlite");
+        let path=self.research_path();
         ensure!(self.active().as_ref().is_some_and(|p|p.manifest.snapshot==snapshot),"Active snapshot changed");
         self.with_workspace(snapshot,|db,pack|{
             let digest=pack.manifest.files.get("canonical.sqlite").context("Canonical pack digest not available")?;

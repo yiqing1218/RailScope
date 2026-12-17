@@ -106,6 +106,8 @@ export function App() {
   const [busy, setBusy] = useState(false)
   const [view, setView] = useState<ReturnType<MapController['view']>>()
   const [mode, setMode] = useState<Mode>('detail')
+  const modeRef=useRef(mode)
+  modeRef.current=mode
   const [analysisTab,setAnalysisTab] = useState<'route'|'topology'|'conflicts'|'quality'|'metrics'>('route')
   const [dataTab,setDataTab] = useState<'packs'|'source'|'review'|'import'|'external'>('packs')
   const [theme,setTheme]=useState(()=>readBasemap(localStorage))
@@ -138,6 +140,7 @@ export function App() {
   const [history,setHistory]=useState<HistoryRequest>()
   const [nationalRun,setNationalRun]=useState('')
   const [repairEntry,setRepairEntry]=useState<{line?:RepairLine;seq:number}>()
+  const [localLine,setLocalLine]=useState<(RepairLine&{seq:number})>()
   const [corridorOrigin,setCorridorOrigin]=useState<{runId:string;whole:boolean}>()
   const [chosenCorridor,setChosenCorridor]=useState<{runId:string;key:string}>()
   const [archiveLine,setArchiveLine]=useState('')
@@ -368,6 +371,11 @@ export function App() {
       setDetails(result)
       if(result.entity.kind==='line'){
         setArchiveLine('')
+        if(modeRef.current==='detail'&&!['disused','abandoned','construction','planned'].includes(result.entity.status)&&['railway','high_speed','conventional','freight'].includes(result.entity.class)){
+          const line={id:result.entity.id,name:result.entity.name}
+          setLocalLine(old=>({...line,seq:(old?.seq??0)+1}))
+          enterTrains()
+        }
         setLayouts(old=>({...old,detail:{...old.detail,hideRight:false},history:{...old.history,hideRight:false}}))
       }
       if(locate){
@@ -523,7 +531,7 @@ export function App() {
       <nav aria-label={t("工作台")}>
         {modes.map(({id,title,description,icon:Icon})=><button key={id} className={mode===id?'selected':''} aria-current={mode===id?'page':undefined}
           disabled={!active&&(id==='history'||id==='national')} aria-label={t(title)} title={t(description)} onClick={()=>{
-            if(id==='national'){enterTrains();return}
+            if(id==='national'){setLocalLine(undefined);enterTrains();return}
             if(id==='operations'){enterUrban();return}
             if(id==='history'&&!historyHome){setHistory({});setArchiveLine('')}
             setMode(id)
@@ -574,7 +582,7 @@ export function App() {
         onDateChange={setHistoryDay} openLine={id=>{setArchiveLine(id);if(id)setLayout(old=>({...old,hideRight:false}))}}
         importData={()=>{setHistory(undefined);openExternal()}}/>}
       {active&&trainHome&&<NationalSchedule snapshot={active.snapshot} map={controller.current} selection={nationalRun} select={setNationalRun}
-        rightDock={nationalDock} revealRight={revealNationalInspector} repairEntry={repairEntry} selectedRepairTrack={pickedTrack?.kind==='rail'?pickedTrack.id:entity?.kind==='rail'&&entity.has_edge?entity.id:undefined}
+        rightDock={nationalDock} revealRight={revealNationalInspector} repairEntry={repairEntry} localLine={localLine} selectedRepairTrack={pickedTrack?.kind==='rail'?pickedTrack.id:entity?.kind==='rail'&&entity.has_edge?entity.id:undefined}
         initialCorridor={chosenCorridor?.runId===nationalRun?chosenCorridor.key:''}
         editCorridor={(start,end,whole)=>{
           if(!operations.current?.startCorridor(start,end,'rail'))return
@@ -723,6 +731,7 @@ export function App() {
                 inspectConnectivity={!metroLine?()=>{
                   enterTrains()
                   const line={id:entity.id,name:entity.name}
+                  setLocalLine(undefined)
                   setRepairEntry(old=>({line,seq:(old?.seq??0)+1}))
                 }:undefined}
                 openStation={station=>{setBackStation(undefined);void select(station.id,station)}} openRun={openTimetableRun}

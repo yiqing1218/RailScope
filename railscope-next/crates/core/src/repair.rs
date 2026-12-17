@@ -10,6 +10,7 @@ use std::{collections::{BTreeMap, BTreeSet, HashMap}, fs, io::{BufRead, BufReade
 #[serde(tag="action",rename_all="snake_case")]
 pub enum Request {
     Board { day: String },
+    Local { query: crate::operations::local_corridor::Query },
     Line { id: String },
     Station { id: String },
     Probe { day: String, id: String },
@@ -89,6 +90,19 @@ fn audit(dir:Option<&Path>, day:&str, topology:Option<&str>, pinned:bool)->Audit
            "station_join":v["station_join"],"local_counts":v["local_counts"],"rule":rule}}));
     }
     Audit {status:if fresh {"current"} else {"stale"},rule:rule.clone(),cases}
+}
+
+/// A first failing join remains evidence only for its exact run, date and topology.
+pub(crate) fn local_join(canonical_path:&Path,day:&str,run:&str)->Option<Value> {
+    let dir=std::path::PathBuf::from(std::env::var_os("RAILSCOPE_REPAIR_AUDIT")?);
+    let summary:Value=serde_json::from_slice(&fs::read(dir.join("summary.json")).ok()?).ok()?;
+    if summary["day"]!=day||summary["topology"]!=fingerprint(canonical_path).ok()?.as_str(){return None}
+    let witness=entries(&dir.join("run-evidence.jsonl")).find(|x|x["run"]==run&&x["reason"]=="transfer_incompatible")?;
+    let outgoing=witness["first_seq"].as_u64()?;
+    let index=outgoing.checked_sub(1)?;
+    if !witness["station_join"].is_object() {return None}
+    Some(json!({"index":index,"status":"failed","reason":"已核查的到达走法与出发候选无法接续",
+       "evidence":witness["station_join"],"rule":summary["rule"],"topology":summary["topology"]}))
 }
 
 fn table(db:&Connection)->Result<()> {
@@ -398,6 +412,6 @@ pub fn execute(path:&Path,canonical_path:&Path,canonical:&Connection,work:&mut C
             tx.commit()?;
             Ok(json!({"revision":revision+1,"status":"draft"}))
         }
-        Request::Line{..}=>unreachable!()
+        Request::Line{..}|Request::Local{..}=>unreachable!()
     }
 }

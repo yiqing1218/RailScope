@@ -7,9 +7,11 @@ import {type PlanMarker,externalUrl,research,type PlanDetail,type PlanIndex,type
 import type {Summary} from './api'
 import {NationalCorridorApply} from './national-corridor-apply'
 import {parseStopRange} from './corridor-draft'
+import {corridorKey} from './operations-api'
 import {downloadFile} from './presentation'
 import {emptySection,formatPlanTime as fmt,NationalSectionChart,type SectionEndpoints} from './national-section-chart'
 import {NationalRepair,type RepairLine} from './national-repair'
+import {LocalCorridorRepair} from './corridor-local'
 import type {ScheduleStation} from './research-data'
 
 const reason:Record<string,string>={
@@ -62,7 +64,7 @@ function RunningChart({run,time,seek}:{run:PlanDetail;time:number;seek:(value:nu
   </svg></div>
 }
 
-export function NationalSchedule({map,selection,select,locateStation,close,editCorridor,snapshot,initialCorridor,rightDock,revealRight,repairEntry,selectedRepairTrack}:{rightDock:HTMLDivElement|null;revealRight:()=>void;repairEntry?:{line?:RepairLine;seq:number};selectedRepairTrack?:string;snapshot:string;initialCorridor:string;map:MapController|undefined;
+export function NationalSchedule({map,selection,select,locateStation,close,editCorridor,snapshot,initialCorridor,rightDock,revealRight,repairEntry,localLine,selectedRepairTrack}:{rightDock:HTMLDivElement|null;revealRight:()=>void;repairEntry?:{line?:RepairLine;seq:number};localLine?:(RepairLine&{seq:number});selectedRepairTrack?:string;snapshot:string;initialCorridor:string;map:MapController|undefined;
   selection:string;select:(id:string)=>void;locateStation:(point:[number,number])=>void;close:()=>void;editCorridor:(a:Summary,b:Summary,whole:boolean)=>void}){
   const [index,setIndex]=useState<PlanIndex|null>()
   const [day,setDay]=useState('')
@@ -76,6 +78,8 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
   const previewCorridor=useCallback((shape:import('geojson').Geometry|null)=>{
     map?.setExact(shape)
   },[map])
+  const [localFocus,setLocalFocus]=useState<{run:string;index:number}>()
+  const [localApply,setLocalApply]=useState<{run:string;key:string}>()
   const [routeFrom,setRouteFrom]=useState('0')
   const [routeTo,setRouteTo]=useState('')
   const [view,setView]=useState<'stops'|'chart'|'corridor'|'repair'>(initialCorridor?'corridor':'stops')
@@ -222,6 +226,12 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
     revealRight()
   }
   useEffect(()=>{if(repairEntry)setView('repair')},[repairEntry])
+  useEffect(()=>{
+    if(localLine){setLocalFocus(undefined);setView('corridor');revealRight()}
+  },[localLine?.seq,localLine?.id])
+  function showLocal(run:string,index:number){
+    setLocalFocus({run,index});select(run);setView('corridor');setPlaying(false);revealRight()
+  }
   useEffect(()=>{if(initialCorridor)setView('corridor')},[initialCorridor])
   useEffect(()=>{if(view==='repair')return ()=>map?.setExact(null)},[view,map])
   function repairCorridor(item:PlanDetail,from?:string,to?:string){
@@ -400,7 +410,7 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
     </div>}
     <div className="national-inspector-content">
       {view==='repair'&&<NationalRepair snapshot={snapshot} day={day} line={repairEntry?.line} detail={detail} selectedTrack={selectedRepairTrack}
-        chooseRun={select} edit={repairCorridor} show={geometry=>map?.setExact(geometry)} refresh={revision}
+        chooseRun={select} edit={repairCorridor} openLocal={showLocal} show={geometry=>map?.setExact(geometry)} refresh={revision}
         focus={points=>{if(points.length){
           const x=points.map(p=>p[0]),y=points.map(p=>p[1])
           map?.fit([Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)],14)
@@ -437,7 +447,11 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
           <NationalSectionChart day={date?.day??''} time={time} endpoints={section} setEndpoints={setSection}
             selection={selection} openRun={pickSectionRun} seek={seek} locate={locateEndpoints}/>}
       </>}
-      {view==='corridor'&&(detail?<>
+      {view==='corridor'&&<>
+        <LocalCorridorRepair snapshot={snapshot} day={day} line={localLine} run={detail}
+          focus={localFocus} chooseRun={showLocal} map={map} selectedTrack={selectedRepairTrack}
+          accepted={corridor=>{if(detail?.id)setLocalApply({run:detail.id,key:corridorKey(corridor)})}}/>
+        {detail?<>
           {detail.missing_intervals&&<details className="dossier-subsection">
             <summary>径路缺口{detail.missing_intervals.length?` · ${detail.missing_intervals.length} 段`:''}</summary>
             {detail.missing_intervals.length?<ol className="dossier-stations">{detail.missing_intervals.map((gap,index)=><li key={index}>
@@ -466,8 +480,9 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
               return <button className="secondary compact" disabled={!a||!b} onClick={()=>{if(a&&b){setPlaying(false);editCorridor(a,b,range?.[0]===0&&range?.[1]===detail.stops.length-1)}}}>打开通道编排</button>
             })()}
           </details>
-          <NationalCorridorApply key={detail.id+':'+initialCorridor} snapshot={snapshot} run={detail} initialCorridor={initialCorridor} show={previewCorridor} refresh={refreshRoute}/>
-      </>:<p className="atlas-empty">选择车次后查看参考径路、缺口和通道编排。</p>)}
+          <NationalCorridorApply key={detail.id+':'+(localApply?.run===detail.id?localApply.key:initialCorridor)} snapshot={snapshot} run={detail} initialCorridor={localApply?.run===detail.id?localApply.key:initialCorridor} show={previewCorridor} refresh={refreshRoute}/>
+      </>:!localLine&&<p className="atlas-empty">选择车次或线路后可查看通道原顺序和局部修复。</p>}
+      </>}
     </div>
   </section>,rightDock)}
   </>
