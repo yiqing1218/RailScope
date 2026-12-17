@@ -43,8 +43,10 @@ def verify_platform_output(path):
     if not (len(rows) == len(pairs) == info["covered_stop_calls"] == sum(info["calls_by_availability"].values())
             and len({r["run"] for r in rows}) == info["covered_runs"] == info["denominator"] - info["formally_bound"]):
         raise ValueError("Platform audit has incomplete full-cohort coverage")
+    from national_platform_contact_join import run as join_contacts
+    joined = join_contacts(path)
     geom = path / "platform-geometry-summary.json"
-    return dict(**info, geometry_loaded=geom.is_file(), geometry=(json.loads(geom.read_text(encoding="utf8")) if geom.is_file() else None))
+    return dict(**info, contact_join=joined, geometry_loaded=geom.is_file(), geometry=(json.loads(geom.read_text(encoding="utf8")) if geom.is_file() else None))
 
 
 
