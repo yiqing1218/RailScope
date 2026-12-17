@@ -14,12 +14,12 @@
     "order": 2,
     "id": "platform-berth",
     "title": "站台与停车股道",
-    "reuse": "r95d_sides.py、r96_contacts.py、r96_contact_impact.py",
+    "reuse": "national_platform_berth_inventory.py, national_platform_geometry_scan.py; former R95–R96 side and contact checks",
     "scan": "对每个停站候选查轨道侧、站台轮廓、层级、障碍股道和落点范围",
     "verify": "以西宁/秦安正例、天水南隔轨和站台重叠反例；无站台资料不判通过",
     "fix": "重建进出同一股道及分点，分别检查两个相邻区间",
-    "status": "reuse",
-    "note": "先复用 R96 的轨台直接性检查"
+    "status": "ready",
+    "note": "Phase 02 read-only archive contact inventory and optional facility geometry screen available; actual train-specific berth validation and fix remain separate"
   },
   {
     "order": 3,

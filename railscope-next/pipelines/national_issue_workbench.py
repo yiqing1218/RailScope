@@ -35,6 +35,19 @@ def verify_station_output(path):
     return dict(stage=1, completed_scan_and_coverage_check=True, **{k: info[k] for k in
         ("snapshot", "denominator", "formal_count", "screened_runs", "screened_calls", "flagged_stations", "flagged_runs")})
 
+def verify_platform_output(path):
+    info = json.loads((path / "platform-berth-summary.json").read_text(encoding="utf8"))
+    with (path / "platform-berth-coverage.csv").open(encoding="utf-8-sig", newline="") as fp:
+        rows = list(csv.DictReader(fp))
+    pairs = {(r["run"], r["seq"]) for r in rows}
+    if not (len(rows) == len(pairs) == info["covered_stop_calls"] == sum(info["calls_by_availability"].values())
+            and len({r["run"] for r in rows}) == info["covered_runs"] == info["denominator"] - info["formally_bound"]):
+        raise ValueError("Platform audit has incomplete full-cohort coverage")
+    geom = path / "platform-geometry-summary.json"
+    return dict(**info, geometry_loaded=geom.is_file(), geometry=(json.loads(geom.read_text(encoding="utf8")) if geom.is_file() else None))
+
+
+
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest="command", required=True)
@@ -46,6 +59,7 @@ def main(argv=None):
         if cmd=="scan":
             a.add_argument("--root",default=ROOT,type=Path)
             a.add_argument("--day",default="2026-12-03")
+            a.add_argument("--geometry",action="store_true",help="Run the slower, optional Phase 02 facility geometry screen")
     args=p.parse_args(argv)
     stages=load_registry()
     def emit(x): print(json.dumps(x,ensure_ascii=False,indent=2))
@@ -55,8 +69,15 @@ def main(argv=None):
     if args.command=="propose-fix":
         emit(dict(stage=stage["id"], contract=stage["fix"], applied=False, note="No patch is generated without validated, case-specific evidence"))
         return 3
-    if stage["status"]!="ready" or args.stage!=1:
+    if stage["status"]!="ready" or args.stage not in (1, 2):
         emit(dict(stage=stage["id"],status="not-integrated", executed=False));return 3
+    if args.stage==2:
+        if args.command=="scan":
+            subprocess.run([sys.executable,str(HERE/"national_platform_berth_inventory.py"),"--root",str(args.root),"--day",args.day,"--out",str(args.out)],check=True)
+            if args.geometry:
+                pack=args.root/"data/processed/railscope-next/packs/china-osm-202609-v3/canonical.sqlite"
+                subprocess.run([sys.executable,str(HERE/"national_platform_geometry_scan.py"),"--pack",str(pack),"--out",str(args.out)],check=True)
+        emit(verify_platform_output(args.out));return 0
     if args.command=="scan":
         subprocess.run([sys.executable, str(HERE/"national_station_identity_scan.py"), "--root",
                         str(args.root), "--day",args.day,"--out",str(args.out)], check=True)
