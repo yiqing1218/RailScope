@@ -181,18 +181,10 @@ fn parse_compiled_leg((origin,destination,edges,points):(String,String,String,St
 fn compiled_route(db:&Connection,day:&str,run:&str,id:&str,calls:&[Call])->Result<CompiledRoute> {
     let (parts,source,verification):(String,String,String)=db.query_row(
         "SELECT parts,source,verification FROM corridor WHERE id=?",[id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
-    let mut motion=db.prepare("SELECT DISTINCT m.start,m.end,l.origin,l.destination,l.edges,l.points
-        FROM motion m JOIN leg l ON l.id=m.leg WHERE m.run=?1 AND m.day=?2 AND m.stationary=0
-        ORDER BY m.start,m.end")?;
-    let dated=motion.query_map(params![run,day],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,compiled_leg(r,2)?)))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    let parts=if dated.len()+1==calls.len()&&dated.iter().zip(calls.windows(2))
-        .all(|((start,end,_),pair)|Some(*start)==pair[0].6&&Some(*end)==pair[1].5) {
-        dated.into_iter().map(|(_,_,leg)|parse_compiled_leg(leg)).collect::<Result<Vec<_>>>()?
-    }else{
-        let mut stmt=db.prepare("SELECT l.origin,l.destination,l.edges,l.points FROM json_each(?) j JOIN leg l ON l.id=j.value ORDER BY CAST(j.key AS INTEGER)")?;
-        stmt.query_map([parts],|r|compiled_leg(r,0))?.map(|r|parse_compiled_leg(r?)).collect::<Result<Vec<_>>>()?
-    };
+    let times=calls.iter().map(|v|(v.0.clone(),v.5,v.6)).collect::<Vec<_>>();
+    let ids=serde_json::to_string(&crate::research::reference_leg_ids(db,run,day,id,&parts,&times)?)?;
+    let mut stmt=db.prepare("SELECT l.origin,l.destination,l.edges,l.points FROM json_each(?) j JOIN leg l ON l.id=j.value ORDER BY CAST(j.key AS INTEGER)")?;
+    let parts=stmt.query_map([ids],|r|compiled_leg(r,0))?.map(|r|parse_compiled_leg(r?)).collect::<Result<Vec<_>>>()?;
     Ok(CompiledRoute{id:id.into(),source,verification,parts})
 }
 
@@ -507,6 +499,13 @@ mod tests {
         assert_eq!(result["rows"][0]["geometry"]["coordinates"][0],json!([[1.,1.],[2.,2.]]));
         assert_eq!(result["joins"][0]["status"],"bound");
         assert_eq!(result["rows"][0]["from"],"");
+        db.execute_batch("INSERT INTO run VALUES('old','2026-12-02','D1','dated_plan','','pinned');
+            CREATE TABLE train_motion_reuse(target_run,target_day,source_run,source_day);
+            INSERT INTO train_motion_reuse VALUES('r','2026-12-03','old','2026-12-02');
+            UPDATE corridor SET parts='[10,11]' WHERE id='pinned';
+            INSERT INTO motion VALUES('2026-12-02','old',100,200,0,12),('2026-12-02','old',220,300,0,11);")?;
+        let reused=execute(&db,&mut work,&canonical,SNAP,SCOPE,command(None,None,false,false))?;
+        assert_eq!(reused["rows"],result["rows"]);
         Ok(())
     }
 
