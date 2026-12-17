@@ -16,7 +16,7 @@ fn live_plan_coverage_and_case_diagnostics() -> Result<()> {
     let mut command=|r|execute(&timetable,&canonical,&db,&mut workspace,"test-snapshot",snap,r);
     let board=command(Request::Board{day:"2026-12-03".into()})?;
     let schedule=Connection::open_with_flags(&timetable,OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    let (total,bound):(u64,u64)=schedule.query_row(
+    let (total,bound):(i64,i64)=schedule.query_row(
         "SELECT count(*),count(corridor) FROM run WHERE day='2026-12-03' AND record='dated_plan'",
         [],|row|Ok((row.get(0)?,row.get(1)?)))?;
     assert!(bound>0 && total>bound);
@@ -28,7 +28,13 @@ fn live_plan_coverage_and_case_diagnostics() -> Result<()> {
     assert!(groups.iter().any(|g|g["reason"]=="transfer_incompatible"&&g["via"]=="CWQ"));
     assert!(!groups.iter().any(|g|g["runs"].as_array().unwrap().iter().any(|r|r["id"]=="GTFS:20261203:8d000D264803")));
     let station=command(Request::Station{id:"CEE".into()})?;
-    assert!(station["coincident"].as_array().unwrap().iter().any(|v|v["name"]=="成都西"));
+    let mut coincident=schedule.prepare("SELECT b.id FROM station a JOIN station b ON b.x=a.x AND b.y=a.y
+        WHERE a.id='CEE' AND b.id!=a.id")?;
+    let expected=coincident.query_map([],|row|row.get::<_,String>(0))?
+        .collect::<rusqlite::Result<std::collections::BTreeSet<_>>>()?;
+    let actual=station["coincident"].as_array().unwrap().iter()
+        .filter_map(|v|v["id"].as_str().map(str::to_owned)).collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(actual,expected);
     let next=command(Request::Board{day:"2026-12-04".into()})?;
     assert_eq!(next["audit"],"other_day");
     assert!(next["groups"].as_array().unwrap().iter().flat_map(|g|g["runs"].as_array().unwrap()).all(|r|r["day"]=="2026-12-04"));
