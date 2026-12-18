@@ -6,11 +6,11 @@ import type {Summary} from './api'
 import type {MapLinePick} from './map-corridor-pick'
 import {describeError,opsApi,type ControlStep,type Corridor,type CorridorPreview} from './operations-api'
 
-type End={id:string;name:string;point?:[number,number];nearby?:boolean;clip?:boolean;place_id?:string;group?:boolean;entry?:string;choice_key?:string;connector?:[string,boolean][]}
-type LineEvidence='connected'|'departing'|'arriving'|'nearby'|'catalog'
+type End={id:string;name:string;point?:[number,number];nearby?:boolean;clip?:boolean;place_id?:string;group?:boolean;entry?:string;choice_key?:string;connector?:[string,boolean][];evidence?:string;source_ref?:string;reference?:string}
+type LineEvidence='connected'|'departing'|'arriving'|'station_record'|'nearby'|'catalog'
 type Line={id:string;name:string;evidence?:LineEvidence}
 const evidenceLabel:Record<LineEvidence,string>={connected:'两端可接',departing:'起点可选 · 后续待核验',arriving:'终点可接 · 来向待核验',
-  nearby:'站附近线路 · 接轨待核验',catalog:'目录候选 · 接轨待核验'}
+  station_record:'原始里程标记 · 停点与方向待核验',nearby:'站附近线路 · 接轨待核验',catalog:'目录候选 · 接轨待核验'}
 type Segment={from:End|null;to:End|null;line_id?:string|null;line_name?:string|null;status:string;reason?:string
   local_index?:number;trace?:[string,boolean][]|null;diagnostics?:{index:number;from:string;to:string;reason:string}[]}
 type Readback={group?:string|null;reference_source?:string;refs:{code:string;run:string}[];rows:Segment[];
@@ -20,7 +20,9 @@ type LocalCheck={row:number;messages:string[]}
 type SavedRow=Pick<Draft,"key"|"end"|"line"|"status">
 type Saved={revision:number;proposed:{signature:string;order:number[];edits:SavedRow[]}}
 const DRAFT="shared-two-column-v1"
-type Response<T>={options:T[];limited:boolean;direct_count?:number;crossover_count?:number}
+type Intermediate={first:End;second:End;line:Line;meters:number}
+type Response<T>={options:T[];limited:boolean;direct_count?:number;crossover_count?:number;
+  intermediates?:Intermediate[];intermediate_limited?:boolean}
 export type RepairFocus={index?:number;join?:boolean;tracks?:string[]}
 type Props={snapshot:string;day:string;run:PlanDetail;selected?:Summary;highlight?:number;
   show:(g:Geometry|null)=>void;locate:(p:[number,number])=>void;
@@ -28,6 +30,7 @@ type Props={snapshot:string;day:string;run:PlanDetail;selected?:Summary;highligh
 const query=<T,>(snapshot:string,operation:string,args:Record<string,unknown>)=>
   invoke<T>('national_repair',{snapshot,request:{action:'ports',query:{operation,...args}}})
 const anchor=(e:End|null|undefined,arrival=false)=>e?.id?{id:(e.group||e.clip)&&e.place_id?e.place_id:arrival?e.entry??e.id:e.id,group:!!(e.group||(e.clip&&e.place_id))}:null
+const lineCatalogAnchor=(e:End|null|undefined)=>e?.place_id&&!e.nearby?{id:e.place_id,group:true}:anchor(e)
 const endpointKey=(e:End)=>JSON.stringify([e.entry??e.id,e.id,e.connector??[]])
 const fixed=(label:string,group?:string|null,source?:End|null):End=>source?.id?
   {...source,name:label,place_id:group??source.place_id}:{id:group??'',name:label,place_id:group??undefined,group:!!group}
@@ -104,6 +107,19 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
       j===i-1?{...v,status:v.status==='failed'?'failed':'pending'}:v))
     if(e.point)locate(e.point)
   }
+  function insertIntermediate(i:number,candidate:Intermediate){
+    if(!enabled||i<=0||i>=rows.length-1||rows.length>=384)return
+    const original=rows[i]
+    const other=rows[i+1]
+    const second:Draft={key:nextKey.current++,end:candidate.second,line:original.line,status:'pending'}
+    const next=[...rows.slice(0,i-1),pendingRow(rows[i-1]),
+      {...original,end:candidate.first,line:candidate.line,status:'pending'},second,...rows.slice(i+1)]
+    if(other&&next[i+2]?.key!==other.key)return
+    change(next)
+    setActive(original.key)
+    if(candidate.first.point)locate(candidate.first.point)
+    setNotice('已插入 '+candidate.line.name+' 的两个真实接轨点。只修改草稿，还需核验相邻区间和全程。')
+  }
   const selectedIndex=rows.findIndex(r=>r.key===active)
   const selected=rows[selectedIndex]
   const canInsert=enabled&&selectedIndex>=0&&rows.length<384
@@ -126,7 +142,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
     let live=true
     setMapChoices(undefined)
     setNotice('正在查找地图所选轨道对应的国铁线路…')
-    void query<Response<Line>>(snapshot,'draft_line_choices',{from:anchor(row.end),to:anchor(rows[index+1]?.end,true),
+    void query<Response<Line>>(snapshot,'draft_line_choices',{from:lineCatalogAnchor(row.end),to:anchor(rows[index+1]?.end,true),
       line_id:mapLinePick.lineId??null,edge_id:mapLinePick.edgeId??null,name:null}).then(result=>{
       if(!live)return
       if(!result.options.length){setNotice('所选对象没有可填写的运营国铁线路，原行未改。');return}
@@ -297,11 +313,13 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
         </div>}
         <div className="shared-grid" data-testid="two-column-row">
           <EndpointCell snapshot={snapshot} end={r.end} locked={i===0||terminal} disabled={!enabled}
-            incoming={rows[i-1]?.line} fromPlace={rows[i-1]?.end?.place_id??rows[i-1]?.end?.id} outgoing={r.line} onPick={e=>endpoint(i,e)}/>
+            incoming={rows[i-1]?.line} fromPlace={rows[i-1]?.end?.place_id??rows[i-1]?.end?.id} outgoing={r.line} onPick={e=>endpoint(i,e)} onIntermediate={rows.length<384?c=>insertIntermediate(i,c):undefined}/>
           {terminal?<output aria-label="终点无后续线路">—</output>:
             <LineCell snapshot={snapshot} value={r.line} from={r.end} to={rows[i+1]?.end} disabled={!enabled}
               onPick={line=>setDraftLine(r.key,line)}/>}
         </div>
+        {r.end?.evidence&&<small className="shared-row-label" data-tone="checked"
+          title={r.end.source_ref}>接轨证据：{r.end.evidence}{r.end.reference?' '+r.end.reference:''} · 局部拓扑</small>}
         {r.status==='failed'&&<small className="shared-fault">{r.segment?.reason||'走法待核定'}</small>}
         {r.status==='bound'&&<small className="shared-row-label" data-tone="checked">{data?.group?'库内参考':'区段拓扑已核验'}</small>}
         {r.status==='pending'&&<small className="shared-row-label" data-tone="pending">邻接待复核</small>}
@@ -407,7 +425,7 @@ function CellPicker({label,value,placeholder,disabled,readOnly,options,notice,fi
 function LineCell({snapshot,value,from,to,disabled,onPick}:{snapshot:string;value:Line|null;from?:End|null;to?:End|null;disabled:boolean;onPick:(l:Line)=>void}){
   const [open,setOpen]=useState(false), [name,setName]=useState(''),[busy,setBusy]=useState(false)
   const [results,setResults]=useState<Line[]>([]),[note,setNote]=useState('')
-  const left=anchor(from),right=anchor(to,true)
+  const left=lineCatalogAnchor(from),right=anchor(to,true)
   useEffect(()=>{
     if(!open)return
     let current=true
@@ -426,10 +444,11 @@ function LineCell({snapshot,value,from,to,disabled,onPick}:{snapshot:string;valu
     disabled={disabled} open={open} onOpen={setOpen}
     filter={name} onFilter={setName} options={options} notice={notice}/>
 }
-function EndpointCell({snapshot,end,locked,incoming,fromPlace,outgoing,disabled,onPick}:{
-  snapshot:string;end:End|null;locked:boolean;incoming?:Line|null;fromPlace?:string;outgoing?:Line|null;disabled:boolean;onPick:(e:End)=>void
+function EndpointCell({snapshot,end,locked,incoming,fromPlace,outgoing,disabled,onPick,onIntermediate}:{
+  snapshot:string;end:End|null;locked:boolean;incoming?:Line|null;fromPlace?:string;outgoing?:Line|null;disabled:boolean;onPick:(e:End)=>void;onIntermediate?:(c:Intermediate)=>void
 }){
   const [open,setOpen]=useState(false),[name,setName]=useState('')
+  const [intermediates,setIntermediates]=useState<Intermediate[]>([])
   const [places,setPlaces]=useState<(End&{kind:string})[]>([]),[choices,setChoices]=useState<End[]>([])
   const [linePlaces,setLinePlaces]=useState<(End&{kind:string;evidence?:string})[]>([]),[lineMessage,setLineMessage]=useState('')
   const [lineLoading,setLineLoading]=useState(false)
@@ -453,13 +472,16 @@ function EndpointCell({snapshot,end,locked,incoming,fromPlace,outgoing,disabled,
     return ()=>{live=false}
   },[open,useLine,snapshot,incoming?.id,fromPlace,typed])
   useEffect(()=>{
-    if(!open||!shouldFind){setChoices([]);setBusy(false);return}
-    let current=true;setChoices([]);setBusy(true);setNotice('')
+    if(!open||!shouldFind){setChoices([]);setIntermediates([]);setBusy(false);return}
+    let current=true;setChoices([]);setIntermediates([]);setBusy(true);setNotice('')
     const args=g?{place:{id:g,group:true},incoming:incoming?.id??null,outgoing:outgoing?.id??null}:
       {incoming:incoming!.id,outgoing:outgoing!.id,group:null}
     void query<Response<End>>(snapshot,g?'anchor_ports':'transfer_points',args)
-      .then(r=>{if(current){setChoices(r.options);setNotice(r.limited?'候选较多；请指定站或线路所缩小范围。':
-        r.direct_count===0&&r.crossover_count?'以下为实际渡线，进入和离开端口不同。':'')}})
+      .then(r=>{if(current){setChoices(r.options);setIntermediates(r.intermediates??[]);
+        setNotice(r.limited?'候选较多；请指定站或线路所缩小范围。':
+        r.direct_count===0&&r.crossover_count?'以下为实际渡线，进入和离开端口不同。':
+        r.intermediates?.length?'两线无已核实的直接接轨。可选择中间线路，插入实际接入与接出端点。':
+        r.intermediate_limited?'未在限定范围内找到可证接轨，不能判定线路不通。':'')}})
       .catch(e=>{if(current)setNotice(describeError(e))}).finally(()=>{if(current)setBusy(false)})
     return ()=>{current=false}
   },[open,shouldFind,snapshot,g,incoming?.id,outgoing?.id])
@@ -477,7 +499,13 @@ function EndpointCell({snapshot,end,locked,incoming,fromPlace,outgoing,disabled,
       pick:()=>{setOutside(false);onPick({...e,group:true,place_id:e.id})},keepOpen:true,resetFilter:true}))
   const options:Option[]=(typed||useLine)?placeChoices:
     choices.map((e,i)=>({key:endpointKey(e),label:e.name+(choices.some((x,j)=>j!==i&&x.name===e.name)?' · 接轨 '+(i+1):''),
-      hint:e.nearby?'实际股道 · 站场归属待核验':undefined,pick:()=>onPick({...e,name:locked?end!.name:e.name,place_id:g??e.place_id,group:false})}))
+      hint:e.nearby?'实际股道 · 站场归属待核验':e.connector?.length?'实际渡线 · 有向拓扑通过':pair?'共享轨端 · 有向接续通过':undefined,pick:()=>onPick({...e,name:locked?end!.name:e.name,place_id:g??e.place_id,group:false})}))
+  if(!typed&&!locked&&pair&&onIntermediate)intermediates.forEach(c=>{
+    const describe=(p:End)=>[p.name,p.evidence,p.reference].filter(Boolean).join(' · ')
+    options.push({key:'via:'+JSON.stringify([c.line.id,c.first.id,c.second.id]),label:'经 '+c.line.name+' · '+Math.round(c.meters)+' 米',
+      hint:describe(c.first)+' → '+describe(c.second)+'（有向拓扑候选）',
+      pick:()=>onIntermediate(c)})
+  })
   if(!typed&&!locked&&g&&pair&&!busy&&!choices.length){
     options.push({key:'all-transfer-points',action:true,label:'查两线其他实际接轨端点',pick:()=>setOutside(true),keepOpen:true})
   }

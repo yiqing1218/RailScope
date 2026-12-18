@@ -363,6 +363,37 @@ fn nearby_draft_ports(db:&Connection,place:&str,line:&str,departure:bool)->Resul
         "name":format!("{}附近股道 · {:.0} m",label,meters),"nearby":true})).collect())
 }
 
+/// Some rail facilities list several infrastructure lines by their source
+/// kilometer positions even if only one track was mapped into the stop_area.
+fn source_place_lines(db:&Connection,place:&str)->Result<BTreeMap<String,String>> {
+    let tags:Option<String>=db.query_row("SELECT o.tags FROM entity e
+        JOIN source_object o ON o.ref=e.source_ref WHERE e.id=? AND (
+         e.kind='station' AND e.class='rail_station' OR
+         e.kind='facility' AND instr(e.name,'线路所')>0 AND e.class IN ('junction','crossover','spur_junction','signal_box'))",
+        [place],|r|r.get(0)).optional()?;
+    let Some(tags)=tags else{return Ok(BTreeMap::new())};
+    let tags=serde_json::from_str::<Value>(&tags)?;
+    let mut out=BTreeMap::new();
+    let mut q=db.prepare_cached("SELECT l.id,l.name FROM entity l WHERE l.kind='line' AND l.class='railway'
+       AND l.status NOT IN ('planned','construction','disused') AND l.name>=?1 AND l.name<=?2
+       AND EXISTS(SELECT 1 FROM line_member m JOIN edge a ON a.id=m.member_id JOIN entity t ON t.id=a.id
+          WHERE m.line_id=l.id AND t.kind='rail' AND t.status='operating' AND (a.forward OR a.reverse))
+       ORDER BY length(l.name),l.id LIMIT 25")?;
+    for key in tags.as_object().into_iter().flat_map(|m|m.keys()) {
+        let Some(name)=key.strip_prefix("railway:position:exact:").and_then(|n|n.split(':').next())else{continue};
+        if name.chars().count()<2 || name.chars().count()>45 {continue}
+        let high=format!("{name}{}",char::MAX);
+        let matches=q.query_map(params![name,high],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let expected_name=format!("{name}线");
+        let suffix_matches=matches.iter().filter(|(_,l)|l==name||*l==expected_name).collect::<Vec<_>>();
+        let exact=if suffix_matches.len()==1 {suffix_matches.first().copied()}
+            else if suffix_matches.is_empty()&&matches.len()==1{matches.first()} else{None};
+        if let Some((id,label))=exact{out.insert(id.clone(),label.clone());}
+    }
+    Ok(out)
+}
+
 /// Search nearby *line memberships*, not graph connectivity. Geo lookup is
 /// bounded and uses the existing spatial index; only precise geometry within
 /// the existing station reference radius can suggest a line.
@@ -453,10 +484,12 @@ fn draft_line_choices(db:&Connection,from:Option<&Anchor>,to:Option<&Anchor>,nam
         let known=anchor_nodes(db,a)?;
         let outgoing=incident_lines(db,&known,true)?;
         for (id,label) in &outgoing {add(id,label,"departing");}
-        if outgoing.is_empty()&&a.group {
-            // Some station names are not graph nodes and have no stop_area
-            // membership. Use the bounded reference radius, but deliberately
-            // do not add these nodes to anchor_nodes or imply station ownership.
+        if a.group {
+            // A named station can have both exact members and additional lines
+            // with incomplete source membership. Do not hide all of the other
+            // lines just because one platform has been attributed to this place.
+            for (id,label) in incident_lines(db,&known,false)?{add(&id,&label,"arriving");}
+            for (id,label) in source_place_lines(db,&a.id)?{add(&id,&label,"station_record");}
             for (id,label) in nearby_draft_lines(db,&a.id)?{add(&id,&label,"nearby");}
         }
     } else if let Some(b)=to {
@@ -603,6 +636,106 @@ fn crossover_options(db:&Connection,net:&mut seam::Network<'_>,incoming:&str,out
     Ok((out,limited))
 }
 
+// A short section of a third, named line must be an explicit channel row.
+// Do not encode it as a crossover, link nearby coordinates, or bypass contact.
+fn intermediate_lines(db:&Connection,net:&mut seam::Network<'_>,incoming:&str,outgoing:&str,
+    restrict:Option<&str>)->Result<(Vec<Value>,bool)>{
+    if incoming==outgoing{return Ok((Vec::new(),false))}
+    let mut q=db.prepare_cached("WITH RECURSIVE
+      a AS MATERIALIZED (
+        SELECT e.id,e.forward,e.reverse,e.from_node,e.to_node FROM line_member m
+        JOIN edge e ON e.id=m.member_id JOIN entity t ON t.id=e.id
+        WHERE m.line_id=?1 AND t.kind='rail' AND t.status='operating'
+          AND t.class NOT IN ('unknown','yard','siding','spur','freight')),
+      b AS MATERIALIZED (
+        SELECT e.id,e.forward,e.reverse,e.from_node,e.to_node FROM line_member m
+        JOIN edge e ON e.id=m.member_id JOIN entity t ON t.id=e.id
+        WHERE m.line_id=?2 AND t.kind='rail' AND t.status='operating'
+          AND t.class NOT IN ('unknown','yard','siding','spur','freight')),
+      arriving AS (SELECT id,1 f,to_node node FROM a WHERE forward
+        UNION ALL SELECT id,0,from_node FROM a WHERE reverse),
+      departing AS (SELECT id,1 f,from_node node FROM b WHERE forward
+        UNION ALL SELECT id,0,to_node FROM b WHERE reverse),
+      walk(entry,exit,arr,dir,last,line,path,visited,meters,depth) AS (
+        SELECT a.node,CASE WHEN x.from_node=a.node THEN x.to_node ELSE x.from_node END,
+          a.id,a.f,x.id,m.line_id,json_array(json_array(x.id,x.from_node=a.node)),
+          json_array(a.node,CASE WHEN x.from_node=a.node THEN x.to_node ELSE x.from_node END),x.meters,1
+        FROM arriving a CROSS JOIN edge x ON (x.from_node=a.node AND x.forward OR x.to_node=a.node AND x.reverse)
+        CROSS JOIN entity t ON t.id=x.id
+        CROSS JOIN line_member m ON m.member_id=x.id
+        CROSS JOIN entity l ON l.id=m.line_id
+        WHERE a.id<>x.id AND x.meters<=600
+          AND (?3 IS NULL OR a.node IN (SELECT value FROM json_each(?3)))
+          AND t.kind='rail' AND t.status='operating' AND t.class NOT IN ('unknown','yard','siding','spur','freight')
+          AND l.kind='line' AND l.class='railway' AND l.status NOT IN ('planned','construction','disused') AND l.name<>''
+          AND m.line_id NOT IN (?1,?2)
+          AND NOT EXISTS(SELECT 1 FROM line_member z WHERE z.member_id=x.id AND z.line_id IN (?1,?2))
+        UNION
+        SELECT w.entry,CASE WHEN x.from_node=w.exit THEN x.to_node ELSE x.from_node END,
+          w.arr,w.dir,x.id,w.line,json_insert(w.path,'$[#]',json_array(x.id,x.from_node=w.exit)),
+          json_insert(w.visited,'$[#]',CASE WHEN x.from_node=w.exit THEN x.to_node ELSE x.from_node END),
+          w.meters+x.meters,w.depth+1
+        FROM walk w CROSS JOIN edge x ON (x.from_node=w.exit AND x.forward OR x.to_node=w.exit AND x.reverse)
+        CROSS JOIN entity t ON t.id=x.id
+        WHERE w.depth<8 AND w.meters+x.meters<=600 AND x.id<>w.last
+          AND t.kind='rail' AND t.status='operating' AND t.class NOT IN ('unknown','yard','siding','spur','freight')
+          AND EXISTS(SELECT 1 FROM line_member m WHERE m.member_id=x.id AND m.line_id=w.line)
+          AND NOT EXISTS(SELECT 1 FROM line_member m WHERE m.member_id=x.id AND m.line_id IN (?1,?2))
+          AND NOT EXISTS(SELECT 1 FROM json_each(w.visited) v WHERE v.value=CASE WHEN x.from_node=w.exit THEN x.to_node ELSE x.from_node END)
+        LIMIT 20001
+      )
+      SELECT DISTINCT w.entry,w.exit,w.arr,w.dir,b.id,b.f,w.line,l.name,w.path,w.meters,
+         (SELECT count(*) FROM walk)>=20001
+      FROM walk w JOIN departing b ON b.node=w.exit AND b.id<>w.last JOIN entity l ON l.id=w.line
+      ORDER BY w.meters,w.entry,w.exit,w.line,w.path LIMIT 513")?;
+    let mut rows=q.query(params![incoming,outgoing,restrict])?;
+    let mut out=Vec::new();let mut seen=BTreeSet::new();let mut limited=false;let mut checked=0;
+    while let Some(r)=rows.next()?{
+        checked+=1;
+        if checked>512{limited=true;break}
+        limited|=r.get::<_,bool>(10)?;
+        let entry:String=r.get(0)?;let exit:String=r.get(1)?;
+        let a=(r.get::<_,String>(2)?,r.get::<_,bool>(3)?);
+        let b=(r.get::<_,String>(4)?,r.get::<_,bool>(5)?);
+        let line:String=r.get(6)?;let label:String=r.get(7)?;
+        let path=serde_json::from_str::<Vec<(String,u8)>>(&r.get::<_,String>(8)?)?
+            .into_iter().map(|(id,d)|(id,d==1)).collect::<Vec<_>>();
+        let mut current=entry.clone();let mut prev=&a;let mut ok=true;
+        for e in &path {
+            let t=track(db,&e.0)?;
+            let (from,to)=oriented(&t,e.1);
+            if from!=current||!edge_allowed(&t,e.1,Mode::Strict)||!exact_join(db,net,prev,e,&current){
+                ok=false;break
+            }
+            current=to.into();prev=e;
+        }
+        if !ok||current!=exit||!exact_join(db,net,prev,&b,&exit){continue}
+        if !seen.insert((entry.clone(),exit.clone(),line.clone())){continue}
+        if out.len()>=12{limited=true;break}
+        let description=|node:&str,fallback:&str| -> Result<Value> {
+            let owner=super::super::shared_corridor::node_place(db,node)?;
+            let tags:Option<(String,String)>=db.query_row("SELECT n.source_ref,s.tags FROM node n
+                JOIN source_object s ON s.ref=n.source_ref WHERE n.id=?",[node],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
+            let (source,tag)=tags.unwrap_or_default();
+            let raw=serde_json::from_str::<Value>(&tag).unwrap_or(Value::Null);
+            let node_type=match raw["railway"].as_str(){Some("switch")=>"实体道岔",Some("signal")=>"实际线路分界",_=>"共享轨端"};
+            let name=owner.as_ref().map(|p|p.1.as_str()).or(raw["name:zh"].as_str()).or(raw["name"].as_str()).unwrap_or(fallback);
+            Ok(json!({"id":node,"name":name,"point":point(db,node)?,
+                "place_id":owner.as_ref().map(|p|&p.0),"evidence":node_type,"source_ref":source,
+                "reference":raw["ref"].as_str()}))
+        };
+        out.push(json!({"line":{"id":line,"name":label},"first":description(&entry,"接入端点")?,
+            "second":description(&exit,"接出端点")?,"tracks":path,"incoming":a,"outgoing":b,"meters":r.get::<_,f64>(9)?}));
+    }
+    if checked==0 {
+        // The bound can be reached before any destination is found. Avoid a
+        // misleading exhaustive result in this fallback by treating empty as
+        // "nothing evidenced in the searched window" in the presenting layer.
+        return Ok((out,true))
+    }
+    Ok((out,limited))
+}
+
 // An explicit node can hold multiple port pairings. List it once and let
 // the user choose; neither coordinates nor two line labels prove a junction.
 fn transfer_points(db:&Connection,incoming:&str,outgoing:&str,group:Option<&Anchor>)->Result<Value>{
@@ -648,7 +781,13 @@ fn transfer_points(db:&Connection,incoming:&str,outgoing:&str,group:Option<&Anch
     out.extend(crossovers);
     let limited=limited||capped||out.len()>48;
     out.truncate(48);
-    Ok(json!({"options":out,"limited":limited,"direct_count":direct_count,"crossover_count":crossover_count}))
+    // Run the bounded third-line fallback only when no direct/short crossover
+    // is established. Its results are never returned as direct options.
+    let (intermediates,intermediate_limited)=if out.is_empty() {
+        intermediate_lines(db,&mut net,incoming,outgoing,restrict_json.as_deref())?
+    } else {(Vec::new(),false)};
+    Ok(json!({"options":out,"limited":limited,"direct_count":direct_count,"crossover_count":crossover_count,
+        "intermediates":intermediates,"intermediate_limited":intermediate_limited}))
 }
 
 fn compose_edges(db:&Connection,steps:&[ChannelStep])->Result<Vec<Edge>>{
@@ -1120,6 +1259,77 @@ mod tests {
         assert!(compose_edges(&d,&steps).is_err());
         d.execute("UPDATE entity SET class='yard' WHERE id=?",[id(11)])?;
         assert_eq!(transfer_points(&d,&id(60),&id(61),None)?["options"],json!([]));
+        Ok(())
+    }
+
+    #[test]
+    fn intermediate_named_track_is_an_explicit_row_not_a_virtual_crossover()->Result<()> {
+        let d=fixture()?;
+        d.execute("INSERT INTO entity VALUES(?1,'中间营业线','','line','operating','railway')",[id(62)])?;
+        d.execute("UPDATE edge SET forward=1,reverse=0 WHERE id=?",[id(11)])?;
+        d.execute("DELETE FROM line_member WHERE member_id=?",[id(11)])?;
+        d.execute("INSERT INTO line_member VALUES(?1,?2)",params![id(62),id(11)])?;
+        let result=transfer_points(&d,&id(60),&id(61),None)?;
+        assert_eq!(result["options"],json!([]));
+        let x=&result["intermediates"][0];
+        assert_eq!(x["line"]["id"],id(62));
+        assert_eq!(x["first"]["id"],id(1));
+        assert_eq!(x["second"]["id"],id(2));
+        assert_eq!(x["tracks"],json!([[id(11),true]]));
+        let rows=[
+            ChannelStep{entry:id(0),exit:id(0),line:Some(id(60)),connector:vec![]},
+            ChannelStep{entry:id(1),exit:id(1),line:Some(id(62)),connector:vec![]},
+            ChannelStep{entry:id(2),exit:id(2),line:Some(id(61)),connector:vec![]},
+            ChannelStep{entry:id(3),exit:id(3),line:None,connector:vec![]},
+        ];
+        assert_eq!(compose_edges(&d,&rows)?,vec![(id(10),true),(id(11),true),(id(12),true)]);
+        d.execute("UPDATE source_object SET tags=? WHERE ref='n1'",[r#"{"railway":"railway_crossing"}"#])?;
+        assert_eq!(transfer_points(&d,&id(60),&id(61),None)?["intermediates"],json!([]));
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires the read-only national map"]
+    fn live_beijing_west_station_choice_lists_other_fields_not_only_xichang()->Result<()> {
+        let db=Connection::open_with_flags(std::env::var("RS_PORT_TEST_CANONICAL")?,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let id=db.query_row("SELECT id FROM entity WHERE kind='station' AND class='rail_station' AND name='北京西'",[],|r|r.get(0))?;
+        let q=draft_line_choices(&db,Some(&Anchor{id,group:true}),None,None,None,None)?;
+        let options=q["options"].as_array().unwrap();
+        for name in ["北京直通线","京广高速京西联络线","京雄城际线"] {
+            assert!(options.iter().any(|x| x["name"]==name),"{name}: {options:?}");
+        }
+        eprintln!("{}",q);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires the read-only national map"]
+    fn live_ating_north_junction_does_not_collapse_to_anting_north_station()->Result<()> {
+        let db=Connection::open_with_flags(std::env::var("RS_PORT_TEST_CANONICAL")?,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let id=db.query_row("SELECT id FROM entity WHERE kind='facility' AND name='安亭北线路所' AND
+            class IN ('junction','crossover','spur_junction','signal_box')",[],|r|r.get(0))?;
+        let passenger:String=db.query_row("SELECT id FROM entity WHERE kind='station' AND class='rail_station' AND name='安亭北'",[],|r|r.get(0))?;
+        let a=Anchor{id,group:true};
+        assert_ne!(a.id,passenger);
+        let q=draft_line_choices(&db,Some(&a),None,None,None,None)?;
+        let options=q["options"].as_array().unwrap();
+        assert!(options.iter().any(|x|x["name"].as_str().is_some_and(|v|v.contains("沪宁"))),"{options:?}");
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires the read-only national map"]
+    fn live_beijing_connecting_line_reaches_the_tunnel_via_jinghu()->Result<()> {
+        let db=Connection::open_with_flags(std::env::var("RS_PORT_TEST_CANONICAL")?,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let line=|name:&str| -> Result<String>{
+            Ok(db.query_row("SELECT id FROM entity WHERE kind='line' AND name=?",[name],|r|r.get(0))?)
+        };
+        let result=transfer_points(&db,&line("北京联络线")?,&line("北京直通线")?,None)?;
+        let transfers=result["intermediates"].as_array().context("missing intermediate results")?;
+        let x=transfers.iter().find(|r|r["line"]["name"]=="京沪线").context("北京站出站缺少可验证京沪线接续")?;
+        assert_ne!(x["first"]["id"],x["second"]["id"]);
+        assert!(x["tracks"].as_array().is_some_and(|v|!v.is_empty()));
+        eprintln!("{}",x);
         Ok(())
     }
 
