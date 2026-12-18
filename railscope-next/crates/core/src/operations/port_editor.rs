@@ -1,7 +1,7 @@
 //! Exact directed port inspection and bounded search for local corridor drafts.
 //! Diagnostic counterfactuals never escape this module as publishable tracks.
 use super::*;
-use std::{cmp::Ordering,collections::{BinaryHeap,BTreeSet}};
+use std::{cmp::Ordering,collections::{BinaryHeap,BTreeMap,BTreeSet}};
 
 const LIMIT:usize=6_000;
 const MAX_DISTANCE:f64=160_000.;
@@ -21,12 +21,28 @@ pub struct Control {
     pub offset:Option<f64>,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+pub struct Anchor { pub id:String, #[serde(default)] pub group:bool }
+
+#[derive(Debug,Deserialize)]
+pub struct ChannelStep {
+    pub entry:String,
+    pub exit:String,
+    pub line:Option<String>,
+    #[serde(default)]
+    pub connector:Vec<Edge>,
+}
+
 #[derive(Deserialize)]
 #[serde(tag="operation",rename_all="snake_case")]
 pub enum Query {
     Track { id:String },
     SearchNodes { name:String },
     SearchPlaces { name:String },
+    ComposeChannel { name:String, steps:Vec<ChannelStep> },
+    AnchorPorts { place:Anchor, incoming:Option<String>, outgoing:Option<String> },
+    AnchorLines { from:Option<Anchor>, to:Option<Anchor>, name:Option<String> },
+    TransferPoints { incoming:String, outgoing:String, group:Option<Anchor> },
     PlacePorts { id:String, departure:bool, line:Option<String> },
     Preview { controls:Vec<Control>, previous:Option<Edge>, next:Option<Edge> },
 }
@@ -171,6 +187,305 @@ fn place_ports(db:&Connection,id:&str,departure:bool,line:Option<&str>)->Result<
     values.truncate(12);
     Ok(json!({"place":label,"options":values,"preferred":preferred,
       "note":"仅按源关联、选定线路和方向筛选；路径连通与时刻仍须预览"}))
+}
+
+// A named endpoint is the union of its mapped members, never its centroid.
+fn anchor_nodes(db:&Connection,a:&Anchor)->Result<BTreeSet<String>>{
+    identifier(&a.id)?;
+    if !a.group {
+        return Ok(point(db,&a.id)?.map(|_|a.id.clone()).into_iter().collect());
+    }
+    super::super::shared_corridor::place_members(db,&a.id)
+}
+
+fn incident_lines(db:&Connection,nodes:&BTreeSet<String>,departure:bool)->Result<BTreeMap<String,String>>{
+    let list=serde_json::to_string(nodes)?;
+    let mut stmt=db.prepare_cached("WITH ports AS MATERIALIZED (SELECT value id FROM json_each(?1)),
+      legal AS (SELECT t.id FROM ports p CROSS JOIN edge t ON t.from_node=p.id WHERE
+          CASE WHEN ?2 THEN t.forward ELSE t.reverse END
+          UNION SELECT t.id FROM ports p CROSS JOIN edge t ON t.to_node=p.id WHERE
+          CASE WHEN ?2 THEN t.reverse ELSE t.forward END)
+      SELECT DISTINCT l.id,l.name FROM legal q JOIN entity e ON e.id=q.id
+      JOIN line_member m ON m.member_id=q.id JOIN entity l ON l.id=m.line_id
+      WHERE e.kind='rail' AND e.status='operating' AND e.class NOT IN ('unknown','yard','spur','siding','freight')
+        AND l.kind='line' AND l.class='railway' AND l.status NOT IN ('planned','construction','disused') AND l.name<>'' ORDER BY l.name,l.id")?;
+    Ok(stmt.query_map(params![list,departure],|r|Ok((r.get(0)?,r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+fn anchor_ports(db:&Connection,place:&Anchor,incoming:Option<&str>,outgoing:Option<&str>)->Result<Value>{
+    if let (Some(a),Some(b))=(incoming,outgoing){return transfer_points(db,a,b,Some(place))}
+    for id in [incoming,outgoing].into_iter().flatten(){identifier(id)?}
+    let nodes=anchor_nodes(db,place)?;
+    let mut options=Vec::new();
+    for node in &nodes {
+        let n=BTreeSet::from([node.clone()]);
+        if incoming.is_some_and(|l|!incident_lines(db,&n,false).is_ok_and(|v|v.contains_key(l)))
+            ||outgoing.is_some_and(|l|!incident_lines(db,&n,true).is_ok_and(|v|v.contains_key(l))){continue}
+        if incoming.is_none()&&outgoing.is_none()&&incident_lines(db,&n,true)?.is_empty()
+            &&incident_lines(db,&n,false)?.is_empty(){continue}
+        if let Some(p)=point(db,node)?{
+            let details=super::super::shared_corridor::node_place(db,node)?;
+            options.push(json!({"id":node,"point":p,"name":details.map(|x|x.1).unwrap_or_else(||format!("内部端口 {}",options.len()+1)),"place_id":place.id}));
+        }
+    }
+    Ok(json!({"options":options,"limited":false}))
+}
+
+fn anchor_lines(db:&Connection,from:Option<&Anchor>,to:Option<&Anchor>,name:Option<&str>)->Result<Value>{
+    let from=from.map(|a|anchor_nodes(db,a)).transpose()?;
+    let to=to.map(|a|anchor_nodes(db,a)).transpose()?;
+    let prefix=name.unwrap_or("").trim();
+    ensure!(prefix.chars().count()<=45,"线路搜索名称过长");
+    let choices=match (&from,&to) {
+        (Some(a),_)=>incident_lines(db,a,true)?,
+        (None,Some(b))=>incident_lines(db,b,false)?,
+        (None,None) if prefix.is_empty()=>BTreeMap::new(),
+        (None,None)=>{
+            let hi=format!("{prefix}{}",char::MAX);
+            let mut q=db.prepare_cached("SELECT l.id,l.name FROM entity l WHERE l.kind='line' AND l.class='railway'
+                AND l.status NOT IN ('planned','construction','disused') AND l.name>=?1 AND l.name<?2
+                AND EXISTS (SELECT 1 FROM line_member m JOIN entity t ON t.id=m.member_id
+                  JOIN edge e ON e.id=t.id WHERE m.line_id=l.id AND t.kind='rail' AND t.status='operating'
+                  AND t.class NOT IN ('unknown','yard','spur','siding','freight') AND (e.forward OR e.reverse))
+                ORDER BY l.name,l.id LIMIT 48")?;
+            q.query_map(params![prefix,hi],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<rusqlite::Result<_>>()?
+        },
+    };
+    let targets=to.as_ref().filter(|_|from.is_some()).map(|b|incident_lines(db,b,false)).transpose()?;
+    let mut out=Vec::new();let mut limited=false;
+    for (id,label) in choices {
+        if !prefix.is_empty()&&!label.contains(prefix){continue}
+        if let (Some(a),Some(b),Some(t))=(&from,&to,&targets){
+            if !t.contains_key(&id){continue}
+            // All member endpoints participate in a single bounded,
+            // direction-aware walk. No projected-distance joins.
+            match reaches(db,&id,a,b)? {
+                Reach::Yes=>(),Reach::No=>continue,Reach::Limit=>{limited=true;continue;}
+            }
+        }
+        out.push(json!({"id":id,"name":label}));
+    }
+    out.sort_by(|a,b|a["name"].as_str().cmp(&b["name"].as_str()).then(a["id"].as_str().cmp(&b["id"].as_str())));
+    if out.len()>48 { limited=true;out.truncate(48); }
+    Ok(json!({"options":out,"limited":limited}))
+}
+
+enum Reach{Yes,No,Limit}
+fn reaches(db:&Connection,line:&str,from:&BTreeSet<String>,to:&BTreeSet<String>)->Result<Reach>{
+    use std::collections::{HashSet,VecDeque};
+    let mut net=seam::Network::new(db);
+    let mut queue=from.iter().cloned().map(|node|(node,None::<Edge>)).collect::<VecDeque<_>>();
+    let mut seen=HashSet::new();let mut checks=0;
+    let mut q=db.prepare_cached("SELECT t.id,1,t.to_node FROM edge t
+       WHERE t.from_node=?1 AND t.forward AND EXISTS(SELECT 1 FROM line_member m WHERE m.line_id=?2 AND m.member_id=t.id)
+       UNION ALL SELECT t.id,0,t.from_node FROM edge t
+       WHERE t.to_node=?1 AND t.reverse AND EXISTS(SELECT 1 FROM line_member m WHERE m.line_id=?2 AND m.member_id=t.id)")?;
+    if to.is_empty(){return Ok(Reach::No)}
+    while let Some((node,incoming))=queue.pop_front() {
+        if incoming.is_some()&&to.contains(&node){return Ok(Reach::Yes)}
+        let mut list=q.query(params![node,line])?;
+        while let Some(r)=list.next()?{
+            let id:String=r.get(0)?;let forward:bool=r.get(1)?;
+            let a=(id,forward);let next:String=r.get(2)?;
+            if seen.contains(&a){continue}
+            checks+=1;if checks>LIMIT{return Ok(Reach::Limit)}
+            if !track(db,&a.0).is_ok_and(|v|edge_allowed(&v,forward,Mode::Strict)){continue}
+            if incoming.as_ref().is_some_and(|b|!exact_join(db,&mut net,b,&a,&node)){continue}
+            seen.insert(a.clone());
+            queue.push_back((next,Some(a)));
+        }
+    }
+    Ok(Reach::No)
+}
+
+const CROSSOVER_SQL:&str="WITH RECURSIVE
+  a AS MATERIALIZED (
+    SELECT e.id,e.forward,e.reverse,e.from_node,e.to_node FROM line_member m
+    JOIN edge e ON e.id=m.member_id JOIN entity t ON t.id=e.id
+    WHERE m.line_id=?1 AND t.kind='rail' AND t.status='operating'
+      AND t.class NOT IN ('unknown','yard','siding','spur','freight')),
+  b AS MATERIALIZED (
+    SELECT e.id,e.forward,e.reverse,e.from_node,e.to_node FROM line_member m
+    JOIN edge e ON e.id=m.member_id JOIN entity t ON t.id=e.id
+    WHERE m.line_id=?2 AND t.kind='rail' AND t.status='operating'
+      AND t.class NOT IN ('unknown','yard','siding','spur','freight')),
+  arriving AS MATERIALIZED (SELECT id,1 f,to_node node FROM a WHERE forward
+      UNION ALL SELECT id,0,from_node FROM a WHERE reverse),
+  departing AS MATERIALIZED (SELECT id,1 f,from_node node FROM b WHERE forward
+      UNION ALL SELECT id,0,to_node FROM b WHERE reverse),
+  walk(entry,exit,last_edge,arr,dir,path,visited,meters,depth) AS (
+    SELECT node,node,id,id,f,json_array(),json_array(node),0.0,0 FROM arriving
+      WHERE ?3 IS NULL OR node IN (SELECT value FROM json_each(?3))
+    UNION ALL
+    SELECT w.entry,CASE WHEN x.from_node=w.exit THEN x.to_node ELSE x.from_node END,x.id,w.arr,w.dir,
+      json_insert(w.path,'$[#]',json_array(x.id,x.from_node=w.exit)),
+      json_insert(w.visited,'$[#]',CASE WHEN x.from_node=w.exit THEN x.to_node ELSE x.from_node END),w.meters+x.meters,w.depth+1
+    FROM walk w CROSS JOIN edge x ON (x.from_node=w.exit AND x.forward OR x.to_node=w.exit AND x.reverse)
+    CROSS JOIN entity t ON t.id=x.id
+    WHERE w.depth<3 AND x.id<>w.last_edge AND w.meters+x.meters<=600.0
+      AND t.kind='rail' AND t.status='operating' AND t.class='crossover'
+      AND NOT EXISTS (SELECT 1 FROM json_each(w.visited) j
+        WHERE j.value=CASE WHEN x.from_node=w.exit THEN x.to_node ELSE x.from_node END)
+      AND NOT EXISTS(SELECT 1 FROM line_member m WHERE m.member_id=x.id AND m.line_id IN (?1,?2))
+  )
+  SELECT DISTINCT w.entry,w.exit,w.arr,w.dir,b.id,b.f,w.path,w.meters
+  FROM walk w JOIN departing b ON b.node=w.exit AND w.last_edge<>b.id
+  WHERE w.depth>0 AND (?3 IS NULL OR w.exit IN (SELECT value FROM json_each(?3)))
+  ORDER BY w.meters,w.entry,w.exit,w.path LIMIT 2001";
+
+fn crossover_options(db:&Connection,net:&mut seam::Network<'_>,incoming:&str,outgoing:&str,restrict:Option<&str>)->Result<(Vec<Value>,bool)>{
+    if incoming==outgoing{return Ok((Vec::new(),false))}
+    let mut stmt=db.prepare_cached(CROSSOVER_SQL)?;
+    let mapped=stmt.query_map(params![incoming,outgoing,restrict],|r|Ok((
+        r.get::<_,String>(0)?,r.get::<_,String>(1)?,(r.get::<_,String>(2)?,r.get::<_,bool>(3)?),
+        (r.get::<_,String>(4)?,r.get::<_,bool>(5)?),r.get::<_,String>(6)?,r.get::<_,f64>(7)?
+    )))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut out:Vec<Value>=Vec::new();
+    let mut by_path=HashMap::new();
+    for (entry,exit,a,b,text,meters) in &mapped{
+        let path=serde_json::from_str::<Vec<(String,u8)>>(text)?.into_iter().map(|(id,d)|(id,d==1)).collect::<Vec<_>>();
+        let mut node=entry.clone();let mut previous=a;
+        let mut okay=true;
+        for edge in &path{
+            let t=track(db,&edge.0)?;
+            let (from,to)=oriented(&t,edge.1);
+            if from!=node||!exact_join(db,net,previous,edge,&node){okay=false;break}
+            previous=edge;node=to.into();
+        }
+        if !okay||node!=*exit||!exact_join(db,net,previous,b,exit){continue}
+        let id=(entry.clone(),exit.clone(),text.clone());
+        if let Some(i)=by_path.get(&id).copied(){
+            let row:&mut Value=&mut out[i];
+            row["pairs"].as_array_mut().unwrap().push(json!([a,b]));
+            continue
+        }
+        let entry_place=super::super::shared_corridor::node_place(db,entry)?;
+        let exit_place=super::super::shared_corridor::node_place(db,exit)?;
+        let owner=entry_place.filter(|a|exit_place.as_ref().is_some_and(|b|a.0==b.0));
+        let name=owner.as_ref().map(|p|format!("{} · 渡线 {:.0} m",p.1,meters))
+            .unwrap_or_else(||format!("未归属接轨端点 · 渡线 {:.0} m",meters));
+        by_path.insert(id,out.len());
+        out.push(json!({"id":exit,"entry":entry,"choice_key":format!("connector:{}",out.len()),
+          "point":point(db,entry)?,"exit_point":point(db,exit)?,"name":name,
+          "place_id":owner.map(|p|p.0),"connector":path,"meters":meters,"pairs":[[a,b]]}));
+    }
+    let limited=mapped.len()>2000||out.len()>48;
+    out.truncate(48);
+    Ok((out,limited))
+}
+
+// An explicit node can hold multiple port pairings. List it once and let
+// the user choose; neither coordinates nor two line labels prove a junction.
+fn transfer_points(db:&Connection,incoming:&str,outgoing:&str,group:Option<&Anchor>)->Result<Value>{
+    identifier(incoming)?;identifier(outgoing)?;
+    let restrict=group.map(|a|anchor_nodes(db,a)).transpose()?;
+    let restrict_json=restrict.as_ref().map(serde_json::to_string).transpose()?;
+    let mut q=db.prepare_cached("WITH in_tracks AS MATERIALIZED (
+      SELECT t.*,EXISTS(SELECT 1 FROM line_member x WHERE x.line_id=?2 AND x.member_id=t.id) also_out
+      FROM line_member m JOIN edge t ON t.id=m.member_id JOIN entity e ON e.id=t.id
+      WHERE m.line_id=?1 AND e.kind='rail' AND e.status='operating' AND e.class NOT IN ('unknown','yard','spur','siding','freight')),
+      out_tracks AS MATERIALIZED (
+      SELECT t.*,EXISTS(SELECT 1 FROM line_member x WHERE x.line_id=?1 AND x.member_id=t.id) also_in
+      FROM line_member m JOIN edge t ON t.id=m.member_id JOIN entity e ON e.id=t.id
+      WHERE m.line_id=?2 AND e.kind='rail' AND e.status='operating' AND e.class NOT IN ('unknown','yard','spur','siding','freight')),
+      a AS (SELECT id,1 f,to_node n,also_out FROM in_tracks WHERE forward UNION ALL SELECT id,0,from_node,also_out FROM in_tracks WHERE reverse),
+      b AS (SELECT id,1 f,from_node n,also_in FROM out_tracks WHERE forward UNION ALL SELECT id,0,to_node,also_in FROM out_tracks WHERE reverse)
+      SELECT DISTINCT a.n,a.id,a.f,b.id,b.f FROM a JOIN b ON a.n=b.n AND a.id<>b.id
+      WHERE (?1=?2 OR NOT(a.also_out AND b.also_in)) AND (?3 IS NULL OR a.n IN (SELECT value FROM json_each(?3)))
+      ORDER BY a.n,a.id,b.id LIMIT 2001")?;
+    let pairs=q.query_map(params![incoming,outgoing,restrict_json],|r|Ok((r.get::<_,String>(0)?,
+        (r.get::<_,String>(1)?,r.get::<_,bool>(2)?),(r.get::<_,String>(3)?,r.get::<_,bool>(4)?))))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut net=seam::Network::new(db);let mut options=BTreeMap::new();
+    for (node,a,b) in &pairs{
+        if !exact_join(db,&mut net,a,b,node){continue}
+        if let Some(pt)=point(db,node)?{
+            let entry=options.entry(node.clone()).or_insert_with(||json!({"id":node,"point":pt,"pairs":[]}));
+            entry["pairs"].as_array_mut().unwrap().push(json!([a,b]));
+        }
+    }
+    let limited=pairs.len()>2000||options.len()>48;
+    let mut out=options.into_iter().take(48).enumerate().map(|(i,(node,mut item))| -> Result<Value>{
+        let grouped=super::super::shared_corridor::node_place(db,&node)?;
+        let named:Option<String>=db.query_row("SELECT coalesce(json_extract(s.tags,'$.name:zh'),json_extract(s.tags,'$.name'))
+             FROM node n JOIN source_object s ON s.ref=n.source_ref WHERE n.id=?",[node],|r|r.get(0)).optional()?.flatten();
+        item["name"]=json!(grouped.as_ref().map(|p|p.1.clone()).or(named).unwrap_or_else(||format!("未归属接轨端点 {}",i+1)));
+        item["place_id"]=json!(grouped.map(|p|p.0));
+        Ok(item)
+    }).collect::<Result<Vec<_>>>()?;
+    let direct_count=out.len();
+    let (crossovers,capped)=crossover_options(db,&mut net,incoming,outgoing,restrict_json.as_deref())?;
+    let crossover_count=crossovers.len();
+    out.extend(crossovers);
+    let limited=limited||capped||out.len()>48;
+    out.truncate(48);
+    Ok(json!({"options":out,"limited":limited,"direct_count":direct_count,"crossover_count":crossover_count}))
+}
+
+fn compose_edges(db:&Connection,steps:&[ChannelStep])->Result<Vec<Edge>>{
+    ensure!((2..=384).contains(&steps.len()),"通道需要 2–384 个端点");
+    ensure!(steps.last().is_some_and(|s|s.line.is_none())&&steps[0].connector.is_empty()&&steps.last().unwrap().connector.is_empty(),
+        "首末站不能是渡线中间接点，末行不可填写线路");
+    let mut net=seam::Network::new(db);
+    let mut path=Vec::new();
+    let check_membership=db.prepare_cached("SELECT EXISTS(SELECT 1 FROM line_member WHERE member_id=?1 AND line_id IN (?2,?3))")?;
+    let mut check_membership=check_membership;
+    for (i,step) in steps.iter().enumerate(){
+        identifier(&step.entry)?;identifier(&step.exit)?;
+        let mut current=step.entry.clone();let mut meters=0.;let mut prev:Option<&Edge>=None;
+        ensure!(step.connector.len()<=3,"渡线候选上限为 3 个连续轨段");
+        for edge in &step.connector{
+            identifier(&edge.0)?;
+            let t=track(db,&edge.0)?;
+            let (from,to)=oriented(&t,edge.1);
+            ensure!(t.class=="crossover"&&edge_allowed(&t,edge.1,Mode::Strict)&&from==current
+                &&prev.is_none_or(|a|exact_join(db,&mut net,a,edge,from)),
+                "渡线与轨道方向或明确道岔接续不符");
+            let a=steps.get(i.wrapping_sub(1)).and_then(|s|s.line.as_deref()).context("渡线缺来向线路")?;
+            let b=step.line.as_deref().context("渡线缺去向线路")?;
+            ensure!(!check_membership.query_row(params![edge.0,a,b],|r|r.get::<_,bool>(0))?,"渡线不能重复替代相邻线路轨道");
+            meters+=t.meters;current=to.into();prev=Some(edge);
+        }
+        ensure!(current==step.exit&&meters<=600.,"渡线端口未接续或超过限定长度");
+    }
+    for (i,pair) in steps.windows(2).enumerate(){
+        let a=&pair[0];let b=&pair[1];
+        let line=a.line.as_ref().with_context(||format!("第 {} 行还没有线路",i+1))?;
+        identifier(line)?;
+        ensure!(a.exit!=b.entry,"第 {} 行的端点相同",i+1);
+        let controls=vec![
+            Control{node:a.exit.clone(),line:Some(line.clone()),via:None,label:None,offset:None},
+            Control{node:b.entry.clone(),line:None,via:None,label:None,offset:None},
+        ];
+        let previous=path.last();
+        let next=b.connector.first();
+        let route=match solve(db,&controls,previous,next,Mode::Strict,None)?{
+            Found::Path(p) if !p.is_empty()=>p,
+            Found::Limited=>bail!("第 {} 行达到搜索上限，未判定无解",i+1),
+            _=>bail!("第 {} 行未找到满足方向与相邻端口的连续径路",i+1),
+        };
+        path.extend(route);
+        path.extend(b.connector.iter().cloned());
+    }
+    ensure!(path.iter().map(|e|&e.0).collect::<BTreeSet<_>>().len()==path.len(),
+        "重复轨道或换向必须有独立的运行证据");
+    Ok(path)
+}
+fn compose_channel(db:&Connection,scope:&str,name:String,steps:&[ChannelStep])->Result<Value>{
+    let snapshot=scope.split_once(':').map_or(scope,|x|x.0);
+    let path=compose_edges(db,steps)?;
+    let mut corridor=Corridor{id:String::new(),version:0,name,snapshot_id:snapshot.into(),
+        origin_node_id:String::new(),destination_node_id:String::new(),
+        edge_refs:path.into_iter().enumerate().map(|(sequence,(edge_id,forward))|EdgeRef{
+            edge_id,sequence,forward,start_distance_m:0.,end_distance_m:0.,
+        }).collect(),
+        verification_status:"automatic_reference".into(),resolution_mode:"manual".into(),
+        source_id:"canonical-track-graph".into(),provenance:Provenance{
+            source_kind:"user_defined".into(),source_url_or_reference:"有向两列通道（实际线路与渡线端口编排）".into(),
+            source_timestamp:None,confidence:None,verified_by:None},
+        warnings:vec!["仅为有向拓扑参考，需复核逐站时刻和乘降证据".into()],candidates:Vec::new(),intent:Vec::new()};
+    corridors::preview(db,snapshot,&mut corridor)
 }
 
 fn edge_allowed(t:&Track,d:bool,mode:Mode)->bool {
@@ -370,6 +685,10 @@ pub(crate) fn execute(db:&Connection,scope:&str,q:Query)->Result<Value>{
         Query::Track{id}=>track_info(db,&id),
         Query::SearchNodes{name}=>node_search(db,&name),
         Query::SearchPlaces{name}=>search_places(db,&name),
+        Query::ComposeChannel{name,steps}=>compose_channel(db,scope,name,&steps),
+        Query::AnchorPorts{place,incoming,outgoing}=>anchor_ports(db,&place,incoming.as_deref(),outgoing.as_deref()),
+        Query::AnchorLines{from,to,name}=>anchor_lines(db,from.as_ref(),to.as_ref(),name.as_deref()),
+        Query::TransferPoints{incoming,outgoing,group}=>transfer_points(db,&incoming,&outgoing,group.as_ref()),
         Query::PlacePorts{id,departure,line}=>place_ports(db,&id,departure,line.as_deref()),
         Query::Preview{controls,previous,next}=>{
             valid_controls(db,&controls)?;
@@ -454,6 +773,74 @@ mod tests {
     }
 
     #[test]
+    fn two_column_choices_require_same_node_and_legal_direction() -> Result<()> {
+        let d=fixture()?;
+        for (i,name) in [(60,"A"),(61,"B")] {
+            d.execute("INSERT INTO entity VALUES(?1,?2,'','line','unknown','railway')",params![id(i),name])?;
+        }
+        assert_eq!(transfer_points(&d,&id(60),&id(61),None)?["options"],json!([]));
+        d.execute("UPDATE edge SET forward=1 WHERE id=?",[id(11)])?;
+        let points=transfer_points(&d,&id(60),&id(61),None)?;
+        assert_eq!(points["options"].as_array().unwrap().len(),1);
+        assert_eq!(points["options"][0]["id"],id(1));
+        let a=Anchor{id:id(1),group:false}; let b=Anchor{id:id(3),group:false};
+        assert_eq!(anchor_lines(&d,Some(&a),Some(&b),None)?["options"][0]["id"],id(61));
+        let coincident=Anchor{id:id(4),group:false};
+        assert_eq!(anchor_lines(&d,Some(&coincident),Some(&b),None)?["options"],json!([]));
+        d.execute("UPDATE source_object SET tags=? WHERE ref='n1'",[r#"{"railway":"railway_crossing"}"#])?;
+        assert_eq!(transfer_points(&d,&id(60),&id(61),None)?["options"],json!([]));
+        Ok(())
+    }
+
+    #[test]
+    fn named_station_group_unions_real_members_and_ignores_nearby_nodes() -> Result<()> {
+        let d=fixture()?;
+        for (i,name) in [(60,"A"),(61,"B")] {
+            d.execute("INSERT INTO entity VALUES(?1,?2,'','line','unknown','railway')",params![id(i),name])?;
+        }
+        d.execute_batch(r#"CREATE TABLE source_relation_member(relation_ref,member_ref,role);
+          INSERT INTO source_object VALUES ('area','{"public_transport":"stop_area"}');
+          INSERT INTO source_relation_member VALUES ('area','main-station','station'),('area','n0','stop'),('area','n4','stop');"#)?;
+        d.execute("INSERT INTO entity VALUES(?1,'Group','main-station','station','operating','rail_station')",[id(70)])?;
+        let a=Anchor{id:id(70),group:true};
+        assert_eq!(anchor_nodes(&d,&a)?,BTreeSet::from([id(0),id(4)]));
+        assert_eq!(super::super::super::shared_corridor::node_place(&d,&id(4))?,Some((id(70),"Group".into())));
+        assert!(super::super::super::shared_corridor::node_place(&d,&id(1))?.is_none());
+        let all=anchor_lines(&d,Some(&a),None,None)?;
+        assert_eq!(all["options"].as_array().unwrap().len(),2);
+        let z=Anchor{id:id(5),group:false};
+        let line=anchor_lines(&d,Some(&a),Some(&z),None)?;
+        assert_eq!(line["options"].as_array().unwrap().len(),1);
+        assert_eq!(line["options"][0]["id"],id(61));
+        Ok(())
+    }
+
+    #[test]
+    fn two_column_crossover_keeps_both_real_ends_and_composes_the_path()->Result<()> {
+        let d=fixture()?;
+        d.execute("UPDATE entity SET class='crossover' WHERE id=?",[id(11)])?;
+        d.execute("UPDATE edge SET forward=1,reverse=0 WHERE id=?",[id(11)])?;
+        d.execute("DELETE FROM line_member WHERE member_id=?",[id(11)])?;
+        let result=transfer_points(&d,&id(60),&id(61),None)?;
+        assert_eq!(result["direct_count"],0);
+        let x=&result["options"][0];
+        assert_eq!(x["entry"],id(1));
+        assert_eq!(x["id"],id(2));
+        assert_eq!(x["connector"],json!([[id(11),true]]));
+        let mut steps=vec![
+            ChannelStep{entry:id(0),exit:id(0),line:Some(id(60)),connector:vec![]},
+            ChannelStep{entry:id(1),exit:id(2),line:Some(id(61)),connector:vec![(id(11),true)]},
+            ChannelStep{entry:id(3),exit:id(3),line:None,connector:vec![]},
+        ];
+        assert_eq!(compose_edges(&d,&steps)?,vec![(id(10),true),(id(11),true),(id(12),true)]);
+        steps[1].connector[0].1=false;
+        assert!(compose_edges(&d,&steps).is_err());
+        d.execute("UPDATE entity SET class='yard' WHERE id=?",[id(11)])?;
+        assert_eq!(transfer_points(&d,&id(60),&id(61),None)?["options"],json!([]));
+        Ok(())
+    }
+
+    #[test]
     fn named_junction_in_two_lines_does_not_change_train_stops() -> Result<()> {
         let d=fixture()?;
         let nodes=execute(&d,"s",Query::SearchNodes{name:"线路所".into()})?;
@@ -507,6 +894,29 @@ mod tests {
         assert!(result["diagnostic"]["tracks"].is_null());
         d.execute("UPDATE source_object SET tags=? WHERE ref='n1'",[r#"{"railway":"railway_crossing"}"#])?;
         assert_eq!(preview(&d,controls)?["physical"],"no_shared_path");
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires the read-only national map"]
+    fn live_c101_crossover_choices_are_distinct_real_directed_ports()->Result<()> {
+        let db=Connection::open_with_flags(std::env::var("RS_PORT_TEST_CANONICAL")?,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let line=|name:&str| -> Result<String>{
+            Ok(db.query_row("SELECT id FROM entity WHERE kind='line' AND name=?",[name],|r|r.get(0))?)
+        };
+        let a=line("绥佳线")?;let b=line("哈佳线")?;
+        let search=anchor_lines(&db,None,None,Some("绥佳"))?;
+        assert!(search["options"].as_array().unwrap().iter().any(|r|r["id"]==a));
+        for (before,after) in [(&a,&b),(&b,&a)] {
+            let time=std::time::Instant::now();
+            let val=transfer_points(&db,before,after,None)?;
+            assert_eq!(val["direct_count"],0);
+            let x=val["options"].as_array().unwrap().iter().find(|r|r["connector"].as_array().unwrap().iter()
+                .any(|v|v[0]=="25d46bf7-5eaa-5143-b590-df9b98b714c5")).context("缺少 91 m 佳木斯实体渡线")?;
+            assert_ne!(x["entry"],x["id"]);
+            assert!(x["place_id"].is_null());
+            eprintln!("佳木斯候选 {} 条，查询 {} ms",val["crossover_count"],time.elapsed().as_millis());
+        }
         Ok(())
     }
 

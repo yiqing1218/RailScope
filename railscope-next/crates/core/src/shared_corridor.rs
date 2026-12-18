@@ -42,6 +42,47 @@ fn read_tracks(g:&Connection,path:&[Clip])->Result<HashMap<String,Track>> {
     Ok(out)
 }
 
+fn has_relation_members(g:&Connection)->Result<bool>{
+    Ok(g.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='source_relation_member')",
+        [],|r|r.get(0))?)
+}
+
+/// Explicit source membership only; the nearest facility is not an owner.
+pub(crate) fn node_place(g:&Connection,node:&str)->Result<Option<(String,String)>>{
+    let found=g.query_row("SELECT e.id,e.name FROM node n CROSS JOIN entity e ON e.source_ref=n.source_ref
+      WHERE n.id=?1 AND e.name<>'' AND (e.kind='station' AND e.class='rail_station'
+        OR e.kind='facility' AND instr(e.name,'线路所')>0 AND e.class IN ('junction','crossover','spur_junction','signal_box'))
+      AND e.status NOT IN ('planned','construction','disused')
+      ORDER BY e.kind='facility' DESC,e.id LIMIT 1",[node],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
+    if found.is_some()||!has_relation_members(g)? {return Ok(found)}
+    let mut stmt=g.prepare_cached("SELECT DISTINCT e.id,e.name FROM node n
+      CROSS JOIN source_relation_member a ON a.member_ref=n.source_ref AND a.role IN ('stop','stop_entry_only','stop_exit_only')
+      CROSS JOIN source_object rel ON rel.ref=a.relation_ref AND json_extract(rel.tags,'$.public_transport')='stop_area'
+      CROSS JOIN source_relation_member b ON b.relation_ref=rel.ref
+      CROSS JOIN entity e ON e.source_ref=b.member_ref AND e.kind='station' AND e.class='rail_station'
+      WHERE n.id=? AND e.name<>'' AND e.status NOT IN ('planned','construction','disused') LIMIT 2")?;
+    let rows=stmt.query_map([node],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok((rows.len()==1).then(||rows[0].clone()))
+}
+
+pub(crate) fn place_members(g:&Connection,id:&str)->Result<BTreeSet<String>>{
+    let owner:Option<String>=g.query_row("SELECT source_ref FROM entity WHERE id=?1 AND
+       (kind='station' AND class='rail_station' OR kind='facility' AND instr(name,'线路所')>0
+         AND class IN ('junction','crossover','spur_junction','signal_box'))
+       AND status NOT IN ('planned','construction','disused')",[id],|r|r.get(0)).optional()?;
+    let Some(owner)=owner else{return Ok(BTreeSet::new())};
+    let mut direct=g.prepare_cached("SELECT id FROM node WHERE network='rail' AND (id=?1 OR source_ref=?2)")?;
+    let mut out=direct.query_map(params![id,owner],|r|r.get(0))?.collect::<rusqlite::Result<BTreeSet<_>>>()?;
+    if has_relation_members(g)? {
+        let mut stmt=g.prepare_cached("SELECT DISTINCT n.id FROM source_relation_member a
+          CROSS JOIN source_object rel ON rel.ref=a.relation_ref AND json_extract(rel.tags,'$.public_transport')='stop_area'
+          CROSS JOIN source_relation_member b ON b.relation_ref=rel.ref AND b.role IN ('stop','stop_entry_only','stop_exit_only')
+          CROSS JOIN node n ON n.source_ref=b.member_ref AND n.network='rail' WHERE a.member_ref=?")?;
+        out.extend(stmt.query_map([owner],|r|r.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?);
+    }
+    Ok(out)
+}
+
 fn end(g:&Connection,id:&str,label:Option<&str>,clip:&Clip,arrival:bool)->Result<Value>{
     let r:Option<(f64,f64,Option<String>)>=g.query_row(
         "SELECT n.longitude,n.latitude,coalesce(nullif(json_extract(o.tags,'$.name:zh'),''),nullif(json_extract(o.tags,'$.name'),''))
@@ -50,10 +91,11 @@ fn end(g:&Connection,id:&str,label:Option<&str>,clip:&Clip,arrival:bool)->Result
     let f=if arrival{clip.3}else{clip.2};
     let clipped=(f-if clip.1==arrival{1.}else{0.}).abs()>1e-8;
     let precise=r.as_ref().and_then(|x|x.2.as_deref());
-    let name=label.or(precise).map(str::to_owned).unwrap_or_else(||
+    let place=node_place(g,id)?;
+    let name=label.or(place.as_ref().map(|p|p.1.as_str())).or(precise).map(str::to_owned).unwrap_or_else(||
         if clipped{"股道内定位点".into()}else{"未命名接轨点".into()});
     Ok(json!({"id":id,"name":name,"point":r.map(|(x,y,_)|[x,y]),"clip":clipped,
-        "track":clip.0,"forward":clip.1,"fraction":f}))
+        "track":clip.0,"forward":clip.1,"fraction":f,"place_id":place.map(|p|p.0)}))
 }
 fn direction(t:Option<&Track>,d:bool)->bool{
     t.is_some_and(|x|x.active&&(if d{x.forward}else{x.reverse}))
@@ -149,7 +191,9 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
             "corridor":cid,"reference_source":source,"refs":refs,"rows":rows,"first":a,"last":z}));
     }
     let mut rows=Vec::new();
+    let mut projection=Vec::new();
     if let Some(v)=local {
+        projection=partial_projection(g,&v)?;
         // An unbound run is not a corridor. These are repair windows, not
         // concatenated full edges pretending to be a connected shared route.
         // The repair engine owns the clipped candidates and exact station seams.
@@ -167,7 +211,63 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
             }
         }
     }
-    Ok(json!({"day":day,"run":run,"code":name,"group":null,"refs":[],"rows":rows,"first":a,"last":z}))
+    Ok(json!({"day":day,"run":run,"code":name,"group":null,"refs":[],"rows":rows,"projection":projection,"first":a,"last":z}))
+}
+
+// Only explicitly checked physical rows can seed the channel editor. The
+// stop-by-stop diagnostic stays in the drawer. Contiguous unresolved windows
+// become one blank red gap bounded by the nearest verified physical ports.
+fn partial_projection(g:&Connection,v:&Value)->Result<Vec<Value>> {
+    let Some(all)=v["rows"].as_array() else{return Ok(Vec::new())};
+    let mut out=Vec::new();
+    let mut gap:Option<(usize,usize)>=None;
+    let mut last:Value=Value::Null;
+    let mut group:Vec<Clip>=Vec::new();
+    let mut first_idx=0usize;
+    let flush=|out:&mut Vec<Value>,group:&mut Vec<Clip>,first:usize,last:&mut Value|->Result<()>{
+        if !group.is_empty(){
+            let spans=project(g,group,None,None,true)?;
+            for mut row in spans{
+                row["local_index"]=json!(first);
+                *last=row["to"].clone();
+                out.push(row);
+            }
+            group.clear();
+        }
+        Ok(())
+    };
+    for (i,row) in all.iter().enumerate(){
+        let confirmed=row["status"]=="ok"&&row["control_error"].is_null();
+        let tracks=if confirmed{serde_json::from_value::<Vec<(String,bool)>>(row["tracks"].clone()).unwrap_or_default()}else{Vec::new()};
+        let tracks=tracks.into_iter().map(|(id,f)|(id,f,if f {0.} else {1.},if f {1.} else {0.})).collect::<Vec<_>>();
+        if tracks.is_empty(){
+            flush(&mut out,&mut group,first_idx,&mut last)?;
+            gap=Some((gap.map_or(i,|x|x.0),i));
+            continue
+        }
+        let joins=v["joins"].get(i.saturating_sub(1)).map(|j|&j["status"]);
+        if !group.is_empty()&&joins.is_none_or(|j|j!="ok"&&j!="bound"){
+            flush(&mut out,&mut group,first_idx,&mut last)?;
+            gap=Some((i.saturating_sub(1),i));
+        }
+        if let Some((a,z))=gap.take(){
+            let tr=read_tracks(g,&tracks)?;
+            let x=&tracks[0];
+            let start=tr.get(&x.0).map_or("",|t|oriented(t,x.1).0);
+            out.push(gap_row(&last,&end(g,start,None,x,false)?,all,a,z));
+        }
+        if group.is_empty(){first_idx=i;}
+        group.extend(tracks);
+    }
+    flush(&mut out,&mut group,first_idx,&mut last)?;
+    if let Some((a,z))=gap{out.push(gap_row(&last,&Value::Null,all,a,z));}
+    Ok(out)
+}
+
+fn gap_row(from:&Value,to:&Value,windows:&[Value],a:usize,z:usize)->Value{
+    json!({"from":from,"to":to,"status":"failed","local_index":a,
+      "reason":"本段走行路径未核定","diagnostics":windows[a..=z].iter().enumerate().map(|(i,r)|
+        json!({"index":a+i,"from":r["from_name"],"to":r["to_name"],"reason":r["reason"]})).collect::<Vec<_>>()})
 }
 
 fn repair_windows(v:&Value)->Vec<Value> {
@@ -211,6 +311,35 @@ mod tests{
     assert_eq!(q[1]["local_index"],1);
     assert_eq!(q[1]["from"]["id"],"b");
     assert!(q[0]["trace"].is_null());
+ }
+ #[test]
+ fn unbound_projection_merges_unproved_station_windows_and_keeps_exact_track(){
+    let d=Connection::open_in_memory().unwrap();
+    d.execute_batch(r#"
+      CREATE TABLE node(id,longitude,latitude,source_ref);
+      CREATE TABLE edge(id,from_node,to_node,forward,reverse,meters);
+      CREATE TABLE source_object(ref,tags);
+      CREATE TABLE entity(id,name,source_ref,kind,status,class);
+      CREATE TABLE line_member(line_id,member_id);
+      INSERT INTO source_object VALUES ('p','{}'),('q','{}');
+      INSERT INTO node VALUES ('p',1.,2.,'p'),('q',1.01,2.01,'q');
+      INSERT INTO edge VALUES ('edge','p','q',1,0,180.);
+      INSERT INTO entity VALUES ('edge','rail segment','edge','rail','operating','conventional'),
+        ('L','干线','L','line','operating','railway');
+      INSERT INTO line_member VALUES ('L','edge');
+    "#).unwrap();
+    let v=json!({"rows":[
+      {"status":"unknown","from_name":"首站","to_name":"不会成为端点的途经站"},
+      {"status":"failed","from_name":"不会成为端点的途经站","to_name":"另一途经站"},
+      {"status":"ok","tracks":[["edge",true]],"from_name":"另一途经站","to_name":"末站"}
+    ]});
+    let r=partial_projection(&d,&v).unwrap();
+    assert_eq!(r.len(),2);
+    assert_eq!(r[0]["status"],"failed");
+    assert_eq!(r[0]["diagnostics"].as_array().unwrap().len(),2);
+    assert_eq!(r[0]["to"]["id"],"p");
+    assert_eq!(r[1]["from"]["id"],"p");
+    assert_eq!(r[1]["trace"],json!([["edge",true]]));
  }
  #[test]
  fn stops_do_not_split_track_sequence_but_switch_and_opposing_direction_do(){
