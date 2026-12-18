@@ -15,6 +15,7 @@ from collections import Counter, defaultdict
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
+from timetable_clock_corrections import corrected_arrival_index
 
 from research_graph import RailGraph, distance
 
@@ -301,6 +302,11 @@ class Schedule:
             station = self.station(row['station_id'],name,directory.get(row['station_id'],{}))
             stops.append((key,i,station,row['reported_train_code'] or code,clock(row['arrival_gtfs']),
                           clock(row['departure_gtfs']),row['evidence_kind'],source_id('plan:',row['source_id'])))
+        correction = corrected_arrival_index(key,[(src["station_id"], st[4], st[5]) for src, st in zip(values, stops, strict=True)])
+        if correction:
+            i, at = correction
+            st = stops[i]
+            stops[i] = (*st[:4], at, *st[5:])
         times = [x for stop in stops for x in stop[4:6] if x is not None]
         reason = 'no_timetable'
         corridor,parts = None,[]

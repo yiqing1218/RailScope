@@ -1,3 +1,4 @@
+import {formatServiceClock} from './service-clock'
 import {useEffect,useMemo,useState} from 'react'
 import {invoke} from '@tauri-apps/api/core'
 import {ClipboardList,Crosshair,GitPullRequest,Search} from 'lucide-react'
@@ -32,7 +33,7 @@ const matchesRun=(r:Run,q:string)=>[r.id,r.code,r.origin,r.destination].some(x=>
 const title=(x:Issue)=>[x.from_station?.[0],x.via_station?.[0],x.to_station?.[0]].filter(Boolean).join(' → ')||kind[x.reason]||x.reason
 const state=(x:Issue)=>x.archived?'历史诊断':x.reason==='override'?'已应用':x.reason==='undone'?'已撤销':x.runs.some(r=>r.revision)?'有草稿':['pending','pending_pair'].includes(x.reason)?'待诊断':'待补证据'
 const xy=(s?:Station|null):[number,number]|undefined=>s&&s[2]!=null&&s[3]!=null?[s[2],s[3]]:undefined
-const fmt=(s:number|null)=>s==null?'—':(s>=86400?'次日 ':'')+String(Math.floor(s/3600)%24).padStart(2,'0')+':'+String(Math.floor(s/60)%60).padStart(2,'0')
+const fmt=formatServiceClock
 
 export function NationalRepair({snapshot,day,line,detail,show,focus,chooseRun,edit,openLocal,refresh,selectedTrack}:{snapshot:string;day:string;line?:RepairLine;detail?:PlanDetail|null;
   show:(geometry:Geometry|null)=>void;focus:(points:[number,number][])=>void;chooseRun:(id:string)=>void;
