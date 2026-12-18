@@ -14,6 +14,7 @@ use std::{
 };
 use uuid::Uuid;
 
+pub(crate) mod branch_search;
 mod corridors;
 pub(crate) mod local_corridor;
 pub(crate) mod port_editor;
