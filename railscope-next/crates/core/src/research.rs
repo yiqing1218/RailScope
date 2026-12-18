@@ -934,7 +934,7 @@ fn load_targets(db:&Connection, targets:&[OverrideTarget])->Result<Vec<Vec<Value
     }).collect()
 }
 fn validated_path(db:&Connection,work:&Connection,canonical:&Connection,snapshot:&str,
-    corridor:&str,version:u32,target:&OverrideTarget)->Result<PathOverride>{
+    corridor:&str,version:u32,target:&OverrideTarget,scope:&str)->Result<PathOverride>{
     let stops=load_targets(db,std::slice::from_ref(target))?.pop().context("缺少停站")?;
     let anchors=stops.iter().map(|s|s["rail_id"].as_str().map(str::to_owned)
         .with_context(||format!("{} 缺少轨道绑定",s["name"]))).collect::<Result<Vec<_>>>()?;
@@ -948,7 +948,21 @@ fn validated_path(db:&Connection,work:&Connection,canonical:&Connection,snapshot
         ensure!((0..=259200).contains(&a)&&(a..=259200).contains(&d),"{} 到发时序不成立",s["name"]);
     }
     let durations=stops.windows(2).map(|p|p[1]["arrival"].as_i64().unwrap()-p[0]["departure"].as_i64().unwrap()).collect::<Vec<_>>();
-    let (name,legs)=crate::operations::national_override_path(work,canonical,snapshot,corridor,version,&anchors,&durations)?;
+    let (name,legs,contacts)=crate::operations::national_override_path(work,canonical,snapshot,corridor,version,&anchors,&durations)?;
+    // Seam publications are pinned to the examined dated instance and revision.
+    crate::operations::seam::publication_table(work)?;
+    let seam_publication:Option<(String,String,u32)>=work.query_row(
+        "SELECT day,run,replay_revision FROM ops_seam_publication WHERE scope=? AND corridor=? AND version=?",
+        params![scope,corridor,version],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
+    let seam_source:bool=work.query_row("SELECT coalesce(json_extract(payload,'$.source_id'),'')='national-seam-repair'
+        FROM ops_corridor WHERE snapshot=? AND id=? AND version=?",params![snapshot,corridor,version],|r|r.get(0))?;
+    ensure!(!seam_source||seam_publication.is_some(),"局部接缝修复缺少当前快照与运营实例验证记录");
+    if let Some((day,run,revision))=seam_publication {
+        ensure!(day==target.day&&run==target.id,"局部接缝修复仅适用于原运行实例和运营日");
+        ensure!(revision==history_revision(work,scope,target)?,"运行实例修订已更新，请重新验证接缝");
+        let calls=anchors.iter().zip(&stops).map(|(station,s)|(station.clone(),s["arrival"].as_i64().unwrap(),s["departure"].as_i64().unwrap())).collect::<Vec<_>>();
+        crate::operations::seam::verify_passengers(work,canonical,scope,&day,&run,&calls,&contacts)?;
+    }
     ensure!(legs.len()==durations.len()&&legs.iter().all(|l|point_at(l,0.5).is_some()),"整趟回放插值失败");
     Ok(PathOverride{name,corridor_id:corridor.into(),version,stops,legs})
 }
@@ -987,7 +1001,7 @@ pub fn change(path:&Path,work:&mut Connection, canonical:&Connection,snapshot:&s
             load_targets(&db,&targets)?;
             let reports=targets.iter().map(|t|->Result<Value>{
                 let revision=history_revision(&tx,scope,t)?;
-                Ok(match validated_path(&db,&tx,canonical,snapshot,&corridor_id,version,t) {
+                Ok(match validated_path(&db,&tx,canonical,snapshot,&corridor_id,version,t,scope) {
                     Ok(v)=>json!({"id":t.id,"day":t.day,"revision":revision,"ok":true,"name":v.name,
                         "checks":["目标运营日","真实节点与有向股道","允许的拓扑接续","停站顺序及原始时刻","整趟回放插值"]}),
                     Err(e)=>json!({"id":t.id,"day":t.day,"revision":revision,"ok":false,"error":format!("{e:#}")}),
@@ -1001,7 +1015,7 @@ pub fn change(path:&Path,work:&mut Connection, canonical:&Connection,snapshot:&s
             for t in &targets{
                 let revision=history_revision(&tx,scope,t)?;
                 ensure!(expected.get(&t.id)==Some(&revision),"{} 的版本已变化，请重新预检",t.id);
-                let payload=validated_path(&db,&tx,canonical,snapshot,&corridor_id,version,t)
+                let payload=validated_path(&db,&tx,canonical,snapshot,&corridor_id,version,t,scope)
                     .with_context(||format!("{} 整趟验证失败",t.id))?;
                 write_revision(&tx,scope,t,revision,"applied",&source,Some(&serde_json::to_string(&payload)?))?;
             }
@@ -1024,7 +1038,7 @@ pub fn change(path:&Path,work:&mut Connection, canonical:&Connection,snapshot:&s
             load_targets(&db,&targets)?;
             for t in &targets{
                 let revision=history_revision(&tx,scope,t)?;
-                let payload=validated_path(&db,&tx,canonical,snapshot,&corridor_id,version,t)?;
+                let payload=validated_path(&db,&tx,canonical,snapshot,&corridor_id,version,t,scope)?;
                 write_revision(&tx,scope,t,revision,"applied","通道工作区",Some(&serde_json::to_string(&payload)?))?;
             }
             targets.len()

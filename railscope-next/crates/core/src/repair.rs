@@ -92,19 +92,6 @@ fn audit(dir:Option<&Path>, day:&str, topology:Option<&str>, pinned:bool)->Audit
     Audit {status:if fresh {"current"} else {"stale"},rule:rule.clone(),cases}
 }
 
-/// A first failing join remains evidence only for its exact run, date and topology.
-pub(crate) fn local_join(canonical_path:&Path,day:&str,run:&str)->Option<Value> {
-    let dir=std::path::PathBuf::from(std::env::var_os("RAILSCOPE_REPAIR_AUDIT")?);
-    let summary:Value=serde_json::from_slice(&fs::read(dir.join("summary.json")).ok()?).ok()?;
-    if summary["day"]!=day||summary["topology"]!=fingerprint(canonical_path).ok()?.as_str(){return None}
-    let witness=entries(&dir.join("run-evidence.jsonl")).find(|x|x["run"]==run&&x["reason"]=="transfer_incompatible")?;
-    let outgoing=witness["first_seq"].as_u64()?;
-    let index=outgoing.checked_sub(1)?;
-    if !witness["station_join"].is_object() {return None}
-    Some(json!({"index":index,"status":"failed","reason":"已核查的到达走法与出发候选无法接续",
-       "evidence":witness["station_join"],"rule":summary["rule"],"topology":summary["topology"]}))
-}
-
 fn table(db:&Connection)->Result<()> {
     db.execute_batch("CREATE TABLE IF NOT EXISTS national_repair_draft (
       scope TEXT NOT NULL, day TEXT NOT NULL, run TEXT NOT NULL, issue TEXT NOT NULL, revision INTEGER NOT NULL,

@@ -61,7 +61,7 @@ const nationalLayers=[nationalRouteCasing,nationalRoute,nationalStops,nationalHa
 const trainLabels=trainKinds.map(mode=>`${mode}-train-label`)
 const corridorInventory = 'saved-corridors'
 export const corridorColors = {rail:'#7550b9',metro:'#05887e'}
-const overlays=[...trainMarkers,...trainLabels,...nationalLayers,'train-route','corridor-route',corridorInventory,'operation-focus','exact-point','exact-line','exact-area',editId]
+const overlays=[...trainMarkers,...trainLabels,...nationalLayers,'train-route','corridor-route','seam-arrival','seam-departure','seam-alternative','seam-contact',corridorInventory,'operation-focus','exact-point','exact-line','exact-area',editId]
 const layerIds: Record<LayerGroup, string[]> = {
   geography:['land','base-green','base-water','context-base-green','context-base-water'],
   referenceRoads:['base-road','context-base-road'],waterLines:['base-water-line','context-base-water-line'],buildings:['base-buildings'],
@@ -79,7 +79,7 @@ const layerIds: Record<LayerGroup, string[]> = {
   interchanges:[],metroFacilities:[...facilityLayers('urban'),'urban-facility-points','metro-entrances','metro-site-fill','metro-site-outline'],
   metroTechnical:['metro-device-symbols'],
   road:['road'],roadConstruction:['road-construction',constructionNames[2]],roadPlanned:['road-proposed',plannedNames[2]],roadNames:['road-names'],roadSites:['poi','poi-area'],
-  route:['train-route',nationalRoute,nationalRouteCasing,nationalStops],corridor:[corridorInventory,'corridor-route','operation-focus'],
+  route:['train-route',nationalRoute,nationalRouteCasing,nationalStops],corridor:[corridorInventory,'corridor-route','operation-focus','seam-arrival','seam-departure','seam-alternative','seam-contact'],
   railTrains:[trainMarkers[0],trainLabels[0],nationalMarker,nationalLabel,nationalHalo,nationalSelectedLabel],metroTrains:[trainMarkers[1],trainLabels[1]],edit:['exact-point','exact-line','exact-area',editId],
 }
 const interactiveLayers = [editId,...Object.values(layerIds).flat().filter(id=>!baseLayers.includes(id)&&!overlays.includes(id)&&id!=='poi-labels').reverse()]
@@ -153,6 +153,7 @@ export class MapController {
           [focusStationSource]:{type:'geojson',promoteId:'rid',data:{...empty,features:[]}},
           exact: { type: 'geojson', data: { ...empty, features: [] } },
           'train-path': { type: 'geojson', data: { ...empty, features: [] } },
+          'seam-preview': { type: 'geojson', data: { ...empty, features: [] } },
           'corridor-path': { type: 'geojson', data: { ...empty, features: [] } },
           [corridorInventory]: { type: 'geojson', data: { ...empty, features: [] } },
           'operation-focus': { type:'geojson',data:{ ...empty,features:[] } },
@@ -382,6 +383,14 @@ export class MapController {
     this.map.addLayer({id:'corridor-route',source:'corridor-path',type:'line',
       layout:{'line-cap':'round','line-join':'round'},
       paint:{'line-color':'#26798c','line-width':4.25,'line-opacity':.83}})
+    for(const [role,color] of [['arrival','#2365c0'],['departure','#be6418'],['alternative','#7c3ca9']] as const){
+      this.map.addLayer({id:'seam-'+role,source:'seam-preview',type:'line',
+        filter:['==',['get','role'],role],layout:{'line-cap':'round','line-join':'round'},
+        paint:{'line-color':color,'line-width':5,'line-opacity':.9,'line-dasharray':[2.3,1.3]}})
+    }
+    this.map.addLayer({id:'seam-contact',source:'seam-preview',type:'circle',filter:['==',['geometry-type'],'Point'],
+      paint:{'circle-radius':7,'circle-color':['match',['get','role'],'arrival','#2365c0','departure','#be6418','#7c3ca9'],
+        'circle-stroke-color':'#fff','circle-stroke-width':2}})
     this.map.addLayer({id:'operation-focus',source:'operation-focus',type:'line',
       layout:{'line-cap':'round','line-join':'round'},
       paint:{'line-color':['to-color',['get','tint'],'#218697'],'line-width':4.5,'line-opacity':.94}},'train-route')
@@ -1137,6 +1146,11 @@ export class MapController {
   setExact(geometry: Geometry | null) {
     const source = this.map.getSource('exact') as GeoJSONSource | undefined
     source?.setData({ type: 'FeatureCollection', features: geometry ? [{ type: 'Feature', properties: {}, geometry }] : [] })
+  }
+
+  setSeamPreview(features:FeatureCollection|null){
+    const source=this.map.getSource('seam-preview') as GeoJSONSource|undefined
+    source?.setData(features??{type:'FeatureCollection',features:[]})
   }
 
   setCorridorPath(geometry:Geometry|null){

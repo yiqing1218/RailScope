@@ -24,6 +24,7 @@ export function NationalCorridorApply({snapshot,run,show,refresh,initialCorridor
   const [error,setError]=useState('')
   const reviewRevision=('manual_corridor' in run)?(run as PlanRun&{manual_corridor?:{review_revision?:number}}).manual_corridor?.review_revision:undefined
   const target=options.find(x=>corridorKey(x)===chosen)
+  const datedSeam=target?.source_id==='national-seam-repair'
   useEffect(()=>{
     if(!open)return
     let live=true
@@ -35,6 +36,7 @@ export function NationalCorridorApply({snapshot,run,show,refresh,initialCorridor
   },[snapshot,run.day,open])
   useEffect(()=>()=>show(null),[show])
   useEffect(()=>{setChecks([]);setConfirmed(false)},[chosen,batch])
+  useEffect(()=>{if(datedSeam)setBatch([])},[datedSeam])
   async function perform(action:'apply'|'clear'|'preview'|'search'|'check'){
     if(sending.current)return
     sending.current=true
@@ -82,7 +84,7 @@ export function NationalCorridorApply({snapshot,run,show,refresh,initialCorridor
       <button className="secondary compact" disabled={busy||!target} onClick={()=>void perform('preview')}>预览通道</button>
       {'manual_corridor' in run&&<button className="secondary compact" disabled={busy} onClick={()=>void perform('clear')} >撤销运行覆盖</button>}
     </div>
-    <details><summary>手动加入同日其他车次（已勾选 {batch.length}）</summary>
+    {datedSeam?<p className="corridor-hint">此接缝修订限定当前运行实例和运营日。</p>:<details><summary>手动加入同日其他车次（已勾选 {batch.length}）</summary>
       <label>车次搜索<input value={query} onChange={e=>setQuery(e.target.value)}
         onKeyDown={e=>{if(e.key==='Enter'&&query.trim())void perform('search')}}/></label>
       <button className="secondary compact" disabled={busy||!query.trim()} onClick={()=>void perform('search')}>搜索</button>
@@ -93,7 +95,7 @@ export function NationalCorridorApply({snapshot,run,show,refresh,initialCorridor
         }}/>
         {x.display_code??x.code} · {x.origin} → {x.destination}
       </label></li>)}</ul>
-    </details>
+    </details>}
     <div className="repair-values">
       <div><b>原值</b><span>{run.corridor??'缺完整径路'}</span></div>
       <div><b>草稿值</b><span>{target?target.name+' · v'+target.version:'尚未选通道'}</span></div>

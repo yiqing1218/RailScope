@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 mod corridors;
 pub(crate) mod local_corridor;
+pub(crate) mod seam;
 mod cycles;
 mod legacy;
 mod schedule;
@@ -1621,18 +1622,28 @@ impl Clock {
     }
 }
 
-use super::*;
-
-pub fn national_override_path(
+pub(crate) fn national_override_path(
     workspace: &Connection, canonical: &Connection, snapshot: &str, id: &str, version: u32,
     stops: &[String], durations: &[i64],
-) -> Result<(String, Vec<Vec<[f64;3]>>)> {
+) -> Result<(String, Vec<Vec<[f64;3]>>, Vec<PassengerContact>)> {
     ensure!(stops.len() >= 2 && stops.len() == durations.len()+1, "MISSING_TIMETABLE");
     let mut path: Corridor = from_row(workspace,
         "SELECT payload FROM ops_corridor WHERE snapshot=?1 AND id=?2 AND version=?3 AND NOT EXISTS(SELECT 1 FROM ops_corridor_archive WHERE id=?2)",
         params![snapshot,id,version])?.context("Unknown saved corridor version")?;
-    let tracks=validate_corridor(canonical,snapshot,&mut path)?;
-    corridors::validate_intent(canonical,&path)?;
+    validate_national_path(canonical,snapshot,&mut path,stops,durations)
+}
+#[derive(Serialize)]
+pub(crate) struct PassengerContact {
+    node:String,
+    incoming:Option<(String,bool)>,
+    outgoing:Option<(String,bool)>,
+}
+fn validate_national_path(
+    canonical:&Connection,snapshot:&str,path:&mut Corridor,stops:&[String],durations:&[i64],
+)->Result<(String,Vec<Vec<[f64;3]>>,Vec<PassengerContact>)>{
+    ensure!(stops.len()>=2&&stops.len()==durations.len()+1,"MISSING_TIMETABLE");
+    let tracks=validate_corridor(canonical,snapshot,path)?;
+    corridors::validate_intent(canonical,path)?;
     ensure!(tracks.iter().all(|v| v.kind=="rail" && !matches!(v.class.as_str(),"yard"|"siding"|"spur"|"freight")), "Corridor is not an operating passenger rail path");
     let unique: std::collections::BTreeSet<_> = path.edge_refs.iter().map(|r| &r.edge_id).collect();
     ensure!(unique.len()==tracks.len(), "Repeated edge or reversal requires separate operation evidence");
@@ -1674,5 +1685,10 @@ pub fn national_override_path(
         ensure!(*seconds>0 && total>0. && total <= *seconds as f64*400./3.6, "Timetable cannot accommodate corridor");
         legs.push(leg);
     }
-    Ok((path.name,legs))
+    let contacts=positions.iter().map(|&position|PassengerContact{
+        node:nodes[position].to_owned(),
+        incoming:position.checked_sub(1).map(|i|{let edge=&path.edge_refs[i];(edge.edge_id.clone(),edge.forward)}),
+        outgoing:path.edge_refs.get(position).map(|edge|(edge.edge_id.clone(),edge.forward)),
+    }).collect();
+    Ok((path.name.clone(),legs,contacts))
 }

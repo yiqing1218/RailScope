@@ -9,6 +9,8 @@ pub(crate) struct Patch {
     to: String,
     line: String,
     tracks: Vec<(String, bool)>,
+    #[serde(default)]
+    candidate: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -16,12 +18,11 @@ pub struct Query {
     pub(crate) day: String,
     pub(crate) line: Option<String>,
     pub(crate) run: Option<String>,
-    #[serde(skip)]
-    pub(crate) archive_join: Option<Value>,
     origin: Option<String>,
     version: Option<u32>,
     edits: Option<Vec<Patch>>,
     expected: Option<u32>,
+    expected_replay: Option<u32>,
     #[serde(default)]
     save: bool,
     #[serde(default)]
@@ -43,14 +44,10 @@ struct Row {
     points: Vec<[f64; 2]>,
     original_candidates: Vec<Vec<(String, bool)>>,
     reason: &'static str,
-}
-
-fn rail_profile(code: &str) -> &'static str {
-    match code.as_bytes().first() {
-        Some(b'G') => "fast",
-        Some(b'D' | b'C' | b'S') => "mixed",
-        _ => "classic",
-    }
+    layer: seam::Layer,
+    to_call: String,
+    coordinates: Option<[f64;2]>,
+    fast: bool,
 }
 
 const PROFILE: &str = "replace(replace(l.profile,'turns-v1:',''),'evidence-v1:','')";
@@ -209,9 +206,7 @@ fn archive_rows(db:&Connection, canonical:&Connection, day:&str, run:&str) -> Re
     let compiled=corridor.as_deref().map(|id|compiled_route(db,day,run,id,&calls)).transpose()?;
     let mut clock = reason=="source_time_conflict" || calls.len()<2;
     let mut rows = Vec::new();
-    let sql = format!("SELECT l.edges,l.points FROM leg l WHERE l.origin=?1 AND l.destination=?2
-        AND {PROFILE} GLOB (?3 || '*') AND json_array_length(l.edges)>0 ORDER BY l.id LIMIT 9");
-    let mut find = db.prepare(&sql)?;
+    let mut network=seam::Network::new(canonical);
     for (index,pair) in calls.windows(2).enumerate() {
         let (a,b) = (&pair[0],&pair[1]);
         let time_conflict = a.5.zip(a.6).is_some_and(|(arr,dep)|arr>dep)
@@ -219,7 +214,9 @@ fn archive_rows(db:&Connection, canonical:&Connection, day:&str, run:&str) -> Re
             || a.6.zip(b.5).is_none_or(|(dep,arr)|arr<=dep);
         clock |= time_conflict;
         let mut row = Row { from_name:a.1.clone(), to_name:b.1.clone(), from_station:a.2.clone(),
-            to_station:b.2.clone(), ..Row::default() };
+            to_station:b.2.clone(), to_call:b.0.clone(),
+            coordinates:b.3.zip(b.4).map(|(x,y)|[x,y]),
+            fast:matches!(code.as_bytes().first(),Some(b'G'|b'D'|b'C'|b'S')), ..Row::default() };
         if let Some(bound)=&compiled {
             if let Some(leg)=bound.parts.get(index).filter(|leg|bound.parts.len()+1==calls.len()
                     && leg.origin==a.0 && leg.destination==b.0 && leg.points.len()>1 && !leg.clips.is_empty()) {
@@ -233,22 +230,15 @@ fn archive_rows(db:&Connection, canonical:&Connection, day:&str, run:&str) -> Re
             rows.push(row);
             continue;
         }
-        let mut candidates:Vec<(Vec<Clip>,Vec<[f64;2]>)> = Vec::new();
-        let mut out=find.query(params![a.0,b.0,rail_profile(&code)])?;
-        while let Some(r)=out.next()? {
-            let clips:Vec<Clip>=serde_json::from_str(&r.get::<_,String>(0)?)?;
-            if candidates.iter().any(|(old,_)|*old==clips) {continue}
-            let shape=serde_json::from_str::<Vec<[f64;3]>>(&r.get::<_,String>(1)?)?
-                .into_iter().map(|p|[p[0],p[1]]).collect();
-            candidates.push((clips,shape));
-        }
-        row.original_candidates=candidates.iter().map(|(clips,_)|
-            clips.iter().map(|(id,forward,_,_)|(id.clone(),*forward)).collect()).collect();
-        row.reason = if time_conflict { "clock" } else if a.2.is_none() || b.2.is_none() { "station" }
-            else if candidates.is_empty() { "missing" } else { "candidate" };
-        if let [(clips,points)]=candidates.as_slice() {
-            row.points=points.clone();
-            whole_clip_nodes(canonical,&mut row,clips);
+        row.layer=network.catalog(db,&a.0,&b.0,b.5.zip(a.6).map(|(arr,dep)|arr-dep),
+            network.station_known(a.2.as_deref())&&network.station_known(b.2.as_deref()),row.fast)?;
+        row.original_candidates=row.layer.candidates.iter().filter(|c|c.rejected.is_none()).map(|c|
+            c.clips.iter().map(|(id,forward,_,_)|(id.clone(),*forward)).collect()).collect();
+        row.reason = if time_conflict { "clock" } else if !row.layer.station_known { "station" }
+            else if row.layer.candidates.is_empty() { "missing" } else { "candidate" };
+        if let [candidate]=row.layer.candidates.clone().as_slice() {
+            row.points=candidate.points.clone();
+            whole_clip_nodes(canonical,&mut row,&candidate.clips);
         }
         rows.push(row);
     }
@@ -309,21 +299,25 @@ fn point(canonical:&Connection,id:&str) -> Result<Option<[f64;2]>> {
        |r|Ok([r.get(0)?,r.get(1)?])).optional()?)
 }
 
-fn drafts(work:&Connection,scope:&str,key:&str) -> Result<(u32,Vec<Patch>)> {
+fn drafts(work:&Connection,scope:&str,key:&str) -> Result<(u32,Vec<Patch>,String)> {
     work.execute_batch("CREATE TABLE IF NOT EXISTS ops_local_corridor_patch(
        scope TEXT NOT NULL, origin TEXT NOT NULL, revision INTEGER NOT NULL,
        source TEXT NOT NULL, edits TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
        PRIMARY KEY(scope,origin,revision))")?;
-    let draft:Option<(u32,String)>=work.query_row(
-        "SELECT revision,edits FROM ops_local_corridor_patch WHERE scope=? AND origin=? ORDER BY revision DESC LIMIT 1",
-        params![scope,key],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
-    match draft {Some((revision,text))=>Ok((revision,serde_json::from_str(&text)?)),None=>Ok((0,Vec::new()))}
+    let draft:Option<(u32,String,String)>=work.query_row(
+        "SELECT revision,edits,source FROM ops_local_corridor_patch WHERE scope=? AND origin=? ORDER BY revision DESC LIMIT 1",
+        params![scope,key],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
+    match draft {Some((revision,text,source))=>Ok((revision,serde_json::from_str(&text)?,source)),None=>Ok((0,Vec::new(),String::new()))}
 }
 
 pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connection, snapshot:&str, scope:&str, q:Query) -> Result<Value> {
     NaiveDate::parse_from_str(&q.day,"%Y-%m-%d")?;
     let pinned:String=db.query_row("SELECT value FROM meta WHERE key='snapshot'",[],|r|r.get(0))?;
     ensure!(pinned==snapshot,"计划库和拓扑快照不一致");
+    if let Some(run)=q.run.as_deref() {
+        ensure!(db.query_row("SELECT EXISTS(SELECT 1 FROM run WHERE id=? AND day=? AND record='dated_plan')",
+            params![run,q.day],|r|r.get::<_,bool>(0))?,"运行实例与运营日不匹配");
+    }
     if q.origin.is_none() && q.run.is_none() {return library(db,work,canonical,snapshot,&q)}
     let (base,name,mut rows,clock,key,reference)=if let Some(id)=&q.origin {
         let version=q.version.context("必须明确选择通道版本")?;
@@ -333,14 +327,19 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
         let name=corridor.name.clone();
         let reference=json!({"id":id,"version":version,"source":corridor.provenance.source_url_or_reference,
             "verification":corridor.verification_status});
-        (Some(corridor),name,rows,false,format!("corridor:{id}:{version}"),Some(reference))
+        (Some(corridor),name,rows,false,q.run.as_ref().map_or_else(||format!("corridor:{id}:{version}"),|run|format!("run:{}:{run}:corridor:{id}:{version}",q.day)),Some(reference))
     }else{
         let run=q.run.as_deref().context("请选择运行实例")?;
         let (name,rows,clock,reference)=archive_rows(db,canonical,&q.day,run)?;
         let label=if reference.is_some(){"当前参考径路"}else{"局部修复"};
         (None,format!("{name} {label}"),rows,clock,format!("run:{}:{run}",q.day),reference)
     };
-    let (revision,existing)=drafts(work,scope,&key)?;
+    let (revision,existing,draft_source)=drafts(work,scope,&key)?;
+    let is_seam=q.run.is_some()&&q.origin.is_none()&&reference.is_none();
+    let mut network=seam::Network::new(canonical);
+    ensure!(q.expected.is_none_or(|expected|expected==revision),"草稿已在其他会话更新");
+    let replay_revision=q.run.as_deref().map(|run|seam::replay_revision(work,scope,&q.day,run)).transpose()?.unwrap_or(0);
+    ensure!(q.expected_replay.is_none_or(|expected|expected==replay_revision),"运行实例修订已更新，请重新读取");
     let edits=q.edits.unwrap_or(existing);
     ensure!(edits.len()<=48,"一次最多记录 48 行修复");
     let mut changed=BTreeSet::new();
@@ -348,28 +347,53 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
     for edit in &edits {
         let row=rows.get_mut(edit.index).context("修复行超出原序列")?;
         ensure!(changed.insert(edit.index)&&edit.tracks.len()<=1500,"修复行重复，或轨道数量超限");
+        if let Some(key)=&edit.candidate {
+            let candidate=row.layer.candidates.iter().find(|c|&c.key==key).cloned().context("当前快照中未找到所选候选")?;
+            ensure!(candidate.rejected.is_none(),"当前候选不符合有向轨道约束");
+            row.layer.candidates=vec![candidate.clone()];
+            row.layer.limited=false;
+            row.from.clear(); row.to.clear(); row.tracks.clear();
+            row.display_tracks=candidate.clips.iter().map(|x|(x.0.clone(),x.1)).collect();
+            row.points=candidate.points.clone();
+            row.reason="candidate";
+            whole_clip_nodes(canonical,row,&candidate.clips);
+            continue;
+        }
         row.from=edit.from.trim().into();
         row.to=edit.to.trim().into();
         row.line=edit.line.trim().into();
         row.tracks=edit.tracks.clone();
         row.display_tracks.clear();
         row.reason=if row.line.is_empty() {"needs_line"}else{""};
+        if is_seam {
+            row.layer.candidates=vec![network.manual(&row.tracks,row.fast)];
+            row.layer.limited=false;
+        }
     }
+    let chain=is_seam.then(||seam::analyse(&mut network,&rows.iter().map(|r|r.layer.clone()).collect::<Vec<_>>()));
+
     let mut views=Vec::new();
     let mut checks=Vec::new();
     for (index,row) in rows.iter().enumerate() {
         let verified=physical_row(canonical,row);
-        let status=match (row.reason,&verified) {
+        let mut status=match (row.reason,&verified) {
             ("bound",_)=>("bound","已入库，使用当前车次回放区间".to_owned()),
             ("bound_unaligned",_)=>("unknown","整趟已有径路，当前停站与已有分段待对齐".to_owned()),
             ("needs_line",_)=>("failed","请填写有证据的经由线路".to_owned()),
             ("clock",_)=>("separate","时刻冲突，须独立核对".to_owned()),
             ("station",_)=>("unknown","缺站点绑定".to_owned()),
-            ("missing",_)=>("failed","当前计划缺同方向区间候选，物理断点待定位".to_owned()),
+            ("missing",_)=>("unknown","当前计划缺区间候选，实际轨道接点待核实".to_owned()),
             ("candidate",Err(_))=>("unknown","已存局部候选，未确认进出站端".to_owned()),
             (_,Err(e))=>("failed",e.to_string()),
             (_,Ok(_))=>("ok","方向及物理边连续".to_owned()),
         };
+        if let Some(chain)=&chain {
+            let v=&chain.rows[index];
+            if (row.reason!=""&&row.reason!="needs_line"&&row.reason!="clock"&&status.0!="ok")||(status.0=="ok"&&matches!(v["status"].as_str(),Some("separate"|"failed"|"unknown"))) {
+                status=(match v["status"].as_str().unwrap_or("unknown") {"failed"=>"failed","separate"=>"separate","candidate"=>"candidate","unverified"=>"unverified",_=>"unknown"},
+                    v["reason"].as_str().unwrap_or("").to_owned());
+            }
+        }
         let shapes=if row.reason=="bound"||row.reason=="candidate" {
             if row.points.len()>1 {vec![row.points.clone()]}else{Vec::new()}
         }else{
@@ -386,11 +410,34 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
             "display_tracks":row.display_tracks,"candidates":raw.original_candidates,"points":points,
             "geometry":{"type":"MultiLineString","coordinates":shapes},
             "original":{ "from":raw.from,"to":raw.to,"line":raw.line,"tracks":raw.tracks }}));
+        if let Some(chain)=&chain {
+            let view=views.last_mut().unwrap();
+            view["diagnostic"]=chain.rows[index].clone();
+            view["candidate_options"]=if changed.contains(&index) {
+                let mut alternatives=rows.iter().map(|r|r.layer.clone()).collect::<Vec<_>>();
+                alternatives[index]=originals[index].layer.clone();
+                seam::analyse(&mut network,&alternatives).rows[index]["candidates"].clone()
+            } else {chain.rows[index]["candidates"].clone()};
+            view["selected_candidate"]=json!(edits.iter().find(|e|e.index==index).and_then(|e|e.candidate.clone()));
+        }
         checks.push(status.0);
     }
     let mut joins=Vec::new();
     for (i,pair) in rows.windows(2).enumerate() {
-        if checks[i]=="bound" && checks[i+1]=="bound" {
+        if let Some(chain)=&chain {
+            let mut join=chain.joins[i].clone();
+            join["station"]=pair[0].to_name.clone().into();
+            join["station_id"]=pair[0].to_call.clone().into();
+            join["points"]=json!([pair[0].coordinates].into_iter().flatten().collect::<Vec<_>>());
+            if checks[i]=="ok"&&checks[i+1]=="ok" {
+                match boundary(canonical,&pair[0],&pair[1]) {
+                    Ok(()) if join["status"]!="failed" => {join["status"]="ok".into();},
+                    Err(e)=>{join["status"]="failed".into();join["kind"]="physical_boundary".into();join["reason"]=e.to_string().into();},
+                    _=>{}
+                }
+            }
+            joins.push(join);
+        } else if checks[i]=="bound" && checks[i+1]=="bound" {
             joins.push(json!({"index":i,"status":"bound","reason":"沿用已入库的同车次参考接续"}));
         } else if checks[i]=="ok" && checks[i+1]=="ok" {
             let result=boundary(canonical,&pair[0],&pair[1]);
@@ -398,14 +445,16 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
                 "reason":result.err().map(|e|e.to_string()), "arrival":pair[0].to, "departure":pair[1].from,
                 "points":[point(canonical,&pair[0].to)?,point(canonical,&pair[1].from)?]}));
         } else {
-            let untouched=!changed.contains(&i)&&!changed.contains(&(i+1));
-            let known=q.archive_join.as_ref().filter(|j|q.origin.is_none()&&untouched&&j["index"]==i);
-            joins.push(known.cloned().unwrap_or_else(||json!({"index":i,"status":"unknown","reason":"一侧股道或端点仍待核实"})));
+            joins.push(json!({"index":i,"status":"unknown","reason":"一侧股道或端点仍待核实"}));
         }
     }
     let failed=checks.iter().filter(|x|**x=="failed").count()+joins.iter().filter(|v|v["status"]=="failed").count();
-    let ready=!clock&&!rows.is_empty()&&checks.iter().all(|v|*v=="ok")&&joins.iter().all(|x|x["status"]=="ok");
-    let mut publish_error=None;
+    let ready=!clock&&!rows.is_empty()&&checks.iter().all(|v|*v=="ok")&&joins.iter().all(|x|x["status"]=="ok")&&chain.as_ref().is_none_or(|c|c.complete);
+    let mut publish_error=if chain.as_ref().is_some_and(|c|c.complete)&&!ready {
+        Some("参考候选链贯通，仍需核对正式通道端点、停车位置及乘降证据。".to_owned())
+    }else{None};
+    let mut passenger_verified=false;
+    let mut whole_verified=false;
     let mut assembled=None;
     if ready && !changed.is_empty() {
         let refs=rows.iter().flat_map(|r|&r.tracks).enumerate().map(|(sequence,(id,forward))|EdgeRef {
@@ -415,7 +464,7 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
             version:base.as_ref().map(|c|c.version).unwrap_or(0),name:name.clone(),snapshot_id:snapshot.into(),
             origin_node_id:String::new(),destination_node_id:String::new(),
             edge_refs:refs,verification_status:"automatic_reference".into(),resolution_mode:"manual".into(),
-            source_id:"local-corridor-repair".into(),provenance:Provenance{
+            source_id:if q.run.is_some(){"national-seam-repair".into()}else{"local-corridor-repair".into()},provenance:Provenance{
                 source_kind:"user_defined".into(),source_url_or_reference:q.source.clone().unwrap_or_else(||"工作区局部编排草稿".into()),
                 source_timestamp:None,confidence:None,verified_by:None},warnings:Vec::new(),candidates:Vec::new(),
             intent:Vec::new()};
@@ -425,7 +474,22 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
         }
         let unique=corridor.edge_refs.iter().map(|r|&r.edge_id).collect::<BTreeSet<_>>().len()==corridor.edge_refs.len();
         match (unique,validate_corridor(canonical,snapshot,&mut corridor).and_then(|_|corridors::validate_intent(canonical,&corridor))) {
-            (true,Ok(_))=>assembled=Some(corridor),
+            (true,Ok(_))=>{
+                if let Some(run)=q.run.as_deref() {
+                    let result=(|| -> Result<()>{
+                        let mut stmt=db.prepare("SELECT t.rail_id,s.arrival,s.departure FROM stop s JOIN station t ON t.id=s.station WHERE s.run=? ORDER BY s.seq")?;
+                        let calls=stmt.query_map([run],|r|Ok((r.get::<_,String>(0)?,r.get::<_,i64>(1)?,r.get::<_,i64>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+                        let anchors=calls.iter().map(|c|c.0.clone()).collect::<Vec<_>>();
+                        let durations=calls.windows(2).map(|p|p[1].1-p[0].2).collect::<Vec<_>>();
+                        let (_,_,contacts)=validate_national_path(canonical,snapshot,&mut corridor,&anchors,&durations)?;
+                        whole_verified=true;
+                        seam::verify_passengers(work,canonical,scope,&q.day,run,&calls,&contacts)?;
+                        passenger_verified=true;
+                        Ok(())
+                    })();
+                    match result {Ok(())=>assembled=Some(corridor),Err(e)=>publish_error=Some(e.to_string())}
+                } else {assembled=Some(corridor);whole_verified=true;}
+            },
             (false,_)=>publish_error=Some("重复轨道或折返需要单独许可".to_owned()),
             (_,Err(e))=>publish_error=Some(e.to_string()),
         }
@@ -436,18 +500,44 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
         let source=q.source.as_deref().map(str::trim).filter(|s|!s.is_empty()&&s.len()<=1200).context("请记录证据来源")?;
         ensure!(q.expected==Some(revision),"草稿已在其他会话更新");
         let tx=work.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let (current,_)=drafts(&tx,scope,&key)?;
+        let (current,_,_)=drafts(&tx,scope,&key)?;
         ensure!(current==revision,"草稿已在其他会话更新");
+        if let Some(run)=q.run.as_deref() {
+            ensure!(q.expected_replay==Some(replay_revision)&&seam::replay_revision(&tx,scope,&q.day,run)?==replay_revision,
+                "运行实例修订已更新，请重新读取");
+        }
         if q.publish {
             let corridor=assembled.clone().context("仍有缺口或时刻冲突，不能发布完整通道")?;
-            published=Some(save_corridor_in_snapshot(&tx,canonical,snapshot,corridor)?);
+            let value=save_corridor_in_snapshot(&tx,canonical,snapshot,corridor)?;
+            if let Some(run)=q.run.as_deref() {
+                ensure!(seam::replay_revision(&tx,scope,&q.day,run)?==replay_revision,"运行实例修订已更新");
+                seam::publication_table(&tx)?;
+                tx.execute("INSERT INTO ops_seam_publication VALUES(?,?,?,?,?,?)",
+                    params![scope,q.day,run,value.id,value.version,replay_revision])?;
+            }
+            published=Some(value);
         }
         saved_revision+=1;
         tx.execute("INSERT INTO ops_local_corridor_patch(scope,origin,revision,source,edits) VALUES(?,?,?,?,?)",
             params![scope,key,saved_revision,source,serde_json::to_string(&edits)?])?;
         tx.commit()?;
     }
-    Ok(json!({"name":name,"scope":scope,"reference":reference,"rows":views,"joins":joins,"failed":failed,"clock_conflict":clock,
+    let problems=views.iter().enumerate().flat_map(|(i,v)| {
+        let mut found=Vec::new();
+        if matches!(v["status"].as_str(),Some("failed"|"separate"|"unknown")) {
+            found.push(json!({"index":i,"target":"row","station":format!("{} → {}",rows[i].from_name,rows[i].to_name),
+                "status":v["status"],"kind":v["diagnostic"]["kind"],"reason":v["reason"]}));
+        }
+        if let Some(j)=joins.get(i) && matches!(j["status"].as_str(),Some("failed"|"unknown")) {
+            found.push(json!({"index":i,"target":"join","station":rows[i].to_name,"status":j["status"],
+                "kind":j["kind"],"reason":j["reason"]}));
+        }
+        found
+    }).collect::<Vec<_>>();
+    let first=problems.iter().find(|p|matches!(p["status"].as_str(),Some("failed"|"separate"))).cloned();
+    Ok(json!({"name":name,"scope":scope,"day":q.day,"run":q.run,"snapshot":snapshot,
+        "replay_revision":replay_revision,"draft_source":q.source.unwrap_or(draft_source),"problems":problems,"first":first,
+        "whole_verified":whole_verified,"passenger_verified":passenger_verified,"chain_complete":chain.as_ref().is_some_and(|c|c.complete),"search_limited":chain.as_ref().is_some_and(|c|c.limited),"reference":reference,"rows":views,"joins":joins,"failed":failed,"clock_conflict":clock,
         "revision":saved_revision,"changed":changed,"edits":edits,"ready":assembled.is_some(),
         "publish_error":publish_error,"published":published}))
 }
@@ -463,11 +553,39 @@ mod tests {
 
     fn id(n:usize)->String {format!("12340000-0000-0000-0000-{n:012}")}
     fn patch(i:usize,edge:usize,forward:bool)->Patch {
-        Patch {index:i,from:id(i+1),to:id(i+2),line:id(80),tracks:vec![(id(edge),forward)]}
+        Patch {index:i,from:id(i+1),to:id(i+2),line:id(80),tracks:vec![(id(edge),forward)],candidate:None}
     }
     fn command(edits:Option<Vec<Patch>>,revision:Option<u32>,save:bool,publish:bool)->Query {
-        Query{day:DAY.into(),line:None,run:Some("r".into()),archive_join:None,origin:None,version:None,
-            edits,expected:revision,save,publish,source:Some("controlled test".into())}
+        Query{day:DAY.into(),line:None,run:Some("r".into()),origin:None,version:None,
+            edits,expected:revision,expected_replay:Some(0),save,publish,source:Some("controlled test".into())}
+    }
+    #[test]
+    #[ignore = "requires local read-only December snapshot"]
+    fn live_g7314_seam() -> Result<()> {
+        let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../data/processed/railscope-next");
+        let db=Connection::open_with_flags(root.join("research/research.sqlite"),rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let canonical=Connection::open_with_flags(root.join("packs/china-osm-202609-v3/canonical.sqlite"),rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let mut work=Connection::open_in_memory()?;
+        initialize(&work)?;
+        for day in ["2026-12-03","2026-12-18"] {
+            let mut query=command(None,None,false,false);
+            query.day=day.into();
+            query.run=Some(format!("GTFS:{}:52000G731402",day.replace('-',"")));
+            let result=execute(&db,&mut work,&canonical,"china-osm-202609-v3","live_test",query)?;
+            let joins=result["joins"].as_array().unwrap();
+            eprintln!("{} first={} seam={}",day,result["first"],json!({"index":joins[6]["index"],"local_pairs":joins[6]["local_pairs"],
+                "left_count":joins[6]["left_count"],"right_count":joins[6]["right_count"],
+                "upstream_pairs":joins[6]["upstream_pairs"],"status":joins[6]["status"]}));
+            assert_eq!(result["first"]["index"],6);
+            assert_eq!(result["first"]["station"],"昆山南");
+            assert_eq!(result["first"]["target"],"join");
+            assert_eq!(joins[6]["left_count"],5);
+            assert_eq!(joins[6]["right_count"],3);
+            assert_eq!(joins[6]["local_pairs"],3);
+            assert_eq!(joins[6]["upstream_pairs"],0);
+            assert_eq!(result["ready"],false);
+        }
+        Ok(())
     }
     #[test]
     fn bound_run_uses_its_stored_clipped_parts_in_order() -> Result<()> {
@@ -561,12 +679,13 @@ mod tests {
         }
         let run_query=|work:&mut Connection,q|execute(&db,work,&canonical,SNAP,SCOPE,q);
         let baseline=run_query(&mut work,command(None,None,false,false))?;
-        assert_eq!(baseline["failed"],2);
+        assert_eq!(baseline["failed"],0);
+        assert_eq!(baseline["rows"][1]["status"],"unknown");
         let first=run_query(&mut work,command(Some(vec![patch(1,102,true)]),Some(0),true,false))?;
-        assert_eq!(first["failed"],1);
-        assert_eq!(first["rows"][0],baseline["rows"][0]);
-        assert_eq!(first["rows"][2],baseline["rows"][2]);
-        assert_eq!(first["rows"][3],baseline["rows"][3]);
+        assert_eq!(first["failed"],0);
+        assert_eq!(first["rows"][0]["original"],baseline["rows"][0]["original"]);
+        assert_eq!(first["rows"][2]["original"],baseline["rows"][2]["original"]);
+        assert_eq!(first["rows"][3]["original"],baseline["rows"][3]["original"]);
         assert_eq!(first["changed"],json!([1]));
         assert_eq!(first["joins"][0]["status"],"ok");
         assert_eq!(first["joins"][1]["status"],"ok");
@@ -582,12 +701,26 @@ mod tests {
         assert_eq!(near["joins"][0]["status"],"failed");
         let batch_window=run_query(&mut work,command(Some(vec![patch(0,101,true),patch(1,102,true),patch(2,103,true)]),None,false,false))?;
         assert_eq!(batch_window["changed"],json!([0,1,2]));
-        assert_eq!(batch_window["rows"][3],baseline["rows"][3]);
-        assert_eq!(batch_window["failed"],1);
+        assert_eq!(batch_window["rows"][3]["original"],baseline["rows"][3]["original"]);
+        assert_eq!(batch_window["failed"],0);
         let edits=vec![patch(1,102,true),patch(3,104,true)];
         let mut conflict=command(Some(edits.clone()),Some(0),false,true);
         conflict.run=Some("clock".into());
         assert!(run_query(&mut work,conflict).is_err());
+        let unchecked=run_query(&mut work,command(Some(edits.clone()),Some(1),false,false))?;
+        assert_eq!(unchecked["whole_verified"],true);
+        assert_eq!(unchecked["passenger_verified"],false);
+        assert_eq!(unchecked["ready"],false);
+        seam::passenger_table(&work)?;
+        for n in 1..=5 {
+            canonical.execute("INSERT INTO entity VALUES(?,'facility','operating','platform',?)",params![id(200+n),format!("fixture-platform-{n}")])?;
+            let contact=PassengerContact{
+                node:id(n),
+                incoming:(n>1).then(||(id(100+n-1),true)),
+                outgoing:(n<5).then(||(id(100+n),true))};
+            work.execute("INSERT INTO ops_passenger_call_evidence VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                params![SCOPE,DAY,"r",(n-1) as i64,id(n),serde_json::to_string(&contact)?,(100*n) as i64,(100*n) as i64,id(200+n),"controlled fixture","fixture reviewer"])?;
+        }
         let fixed=run_query(&mut work,command(Some(edits),Some(1),false,true))?;
         assert_eq!(fixed["failed"],0);
         let next=fixed["published"]["id"].as_str().unwrap();
@@ -599,6 +732,7 @@ mod tests {
         assert!(research::project(&path,&work,SCOPE,Read::Run{id:"r".into()})?["manual_corridor"].is_null());
         research::change(&path,&mut work,&canonical,SNAP,SCOPE,commit(vec![target("r")]))?;
         assert_eq!(research::project(&path,&work,SCOPE,Read::Run{id:"r".into()})?["manual_corridor"]["id"],next);
+        assert!(run_query(&mut work,command(None,Some(2),true,false)).is_err());
         let frame=||Read::Frame{day:DAY.into(),seconds:250};
         assert_eq!(research::project(&path,&work,SCOPE,frame())?[0]["id"],"r");
         assert!(research::project(&path,&work,SCOPE,Read::Run{id:"other".into()})?["manual_corridor"].is_null());

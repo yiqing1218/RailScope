@@ -2,6 +2,7 @@ import {useEffect,useMemo,useState} from 'react'
 import {invoke} from '@tauri-apps/api/core'
 import {ClipboardList,Crosshair,GitPullRequest,Search} from 'lucide-react'
 import type {Geometry} from 'geojson'
+import type {SeamDiagnosis} from './corridor-local'
 import type {PlanDetail} from './research-data'
 
 export type RepairLine={id:string;name:string}
@@ -35,13 +36,21 @@ const fmt=(s:number|null)=>s==null?'—':(s>=86400?'次日 ':'')+String(Math.flo
 
 export function NationalRepair({snapshot,day,line,detail,show,focus,chooseRun,edit,openLocal,refresh,selectedTrack}:{snapshot:string;day:string;line?:RepairLine;detail?:PlanDetail|null;
   show:(geometry:Geometry|null)=>void;focus:(points:[number,number][])=>void;chooseRun:(id:string)=>void;
-  edit:(run:PlanDetail,from?:string,to?:string)=>void;openLocal:(id:string,index:number)=>void;refresh:number;selectedTrack?:string}){
+  edit:(run:PlanDetail,from?:string,to?:string)=>void;openLocal:(id:string,index?:number,join?:boolean)=>void;refresh:number;selectedTrack?:string}){
+  const [seam,setSeam]=useState<SeamDiagnosis>()
+  useEffect(()=>{
+    setSeam(undefined)
+    if(!detail||detail.day!==day||detail.corridor)return
+    let alive=true
+    void request<SeamDiagnosis>(snapshot,'local',{query:{day,run:detail.id}}).then(value=>{if(alive)setSeam(value)}).catch(()=>{})
+    return ()=>{alive=false}
+  },[snapshot,day,detail?.id,detail?.corridor,refresh])
   const [board,setBoard]=useState<Board>()
   const [track,setTrack]=useState<LineResult>()
   const [query,setQuery]=useState('')
   const [filter,setFilter]=useState('')
   const [status,setStatus]=useState('')
-  const [tab,setTab]=useState<'groups'|'line'|'train'>('groups')
+  const [tab,setTab]=useState<'groups'|'line'|'train'>(detail?'train':'groups')
   const [selection,setSelection]=useState<{key:string;id:string}>()
   const [dir,setDir]=useState('relation_forward')
   const [broken,setBroken]=useState(true)
@@ -165,7 +174,11 @@ export function NationalRepair({snapshot,day,line,detail,show,focus,chooseRun,ed
     </div>}
     {tab==='train'&&(detail?<div className="repair-train">
       <div className="repair-tools"><b>{detail.display_code??detail.code}</b><time>{detail.day}</time>
-        {currentForRun.length>0&&<button className="secondary compact" onClick={()=>select(currentForRun[0],detail.id)}>定位第一个问题</button>}</div>
+        {currentForRun.length>0&&!seam&&detail.corridor&&<button className="secondary compact" onClick={()=>select(currentForRun[0],detail.id)}>定位第一个问题</button>}</div>
+      {!detail.corridor&&<button className="local-first" onClick={()=>openLocal(detail.id,seam?.first?.index,seam?.first?.target==='join')}>
+        <Crosshair size={16}/><span>{seam?.first?'首个已定位卡点 · '+seam.first.station:'打开当前车次接缝诊断'}<small>{seam?.first?.reason??'按本运营日、实例和快照核验'}</small></span></button>}
+      {seam?.problems.filter(p=>p.status==='failed'||p.status==='separate').map(p=><button key={p.target+p.index} className="local-problem" data-state={p.status}
+        onClick={()=>openLocal(detail.id,p.index,p.target==='join')}>{p.station} · {p.reason}</button>)}
       <table><thead><tr><th>停站</th><th>到达</th><th>停车</th><th>出发</th></tr></thead><tbody>{detail.stops.map(s=><tr key={s.seq} data-issue={currentForRun.some(x=>x.runs.find(r=>r.id===detail.id)?.seq===s.seq)}>
         <td>{s.name}</td><td>{fmt(s.arrival)}</td><td>{s.arrival!=null&&s.departure!=null?Math.max(0,s.departure-s.arrival)+' 秒':'—'}</td><td>{fmt(s.departure)}</td>
       </tr>)}</tbody></table>
