@@ -1,7 +1,8 @@
 $ErrorActionPreference='Stop'
 if($env:RAILSCOPE_NEXT_RESEARCH -ne 'D:\RailScope\data\processed\railscope-next\research\research.sqlite'){ throw "Wrong research database" }
 $here=$PSScriptRoot
-$profileDir=Join-Path $here 'formal-dated-exact-reuse\profile'
+if ($env:RS_REUSE_BATCH -eq '1218-crossing-straight') { $env:RS_REUSE_REPORT='formal-dated-1218-crossing' } elseif ($env:RS_REUSE_BATCH -eq '1218-yard-inherit') { $env:RS_REUSE_REPORT='formal-dated-1218-yard' } elseif ($env:RS_REUSE_BATCH -eq '1218-effective') { $env:RS_REUSE_REPORT='formal-dated-1218-effective' } else { $env:RS_REUSE_REPORT='formal-dated-exact-reuse' }
+$profileDir=Join-Path $here (Join-Path $env:RS_REUSE_REPORT 'profile')
 New-Item -ItemType Directory -Path $profileDir | Out-Null
 $env:RAILSCOPE_NEXT_PROFILE=$profileDir
 $env:RAILSCOPE_NEXT_PACKS='D:\RailScope\data\processed\railscope-next\packs'

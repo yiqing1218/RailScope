@@ -1,6 +1,6 @@
 import {strict as assert} from 'node:assert'
 import {readFile,writeFile} from 'node:fs/promises'
-const cases=JSON.parse(await readFile('formal-dated-exact-reuse/native-cases.json','utf8')),port=process.argv[2]??'9269'
+const folder=process.env.RS_REUSE_REPORT??'formal-dated-exact-reuse'; const cases=JSON.parse(await readFile(folder+'/native-cases.json','utf8')),port=process.argv[2]??'9269'
 const wait=async(f)=>{for(let i=0;i<160;i++){try{const v=await f();if(v)return v}catch{} await new Promise(r=>setTimeout(r,500))}throw Error('native IPC startup timed out')}
 const page=await wait(async()=> (await (await fetch('http://127.0.0.1:'+port+'/json/list')).json()).find(t=>t.type==='page'&&t.webSocketDebuggerUrl&&t.url.includes('tauri.localhost')))
 const ws=new WebSocket(page.webSocketDebuggerUrl);await new Promise((y,n)=>{ws.onopen=y;ws.onerror=n})
@@ -31,5 +31,5 @@ try{
   }
   assert.deepEqual(await pos(q.target,q.source_day,q.seconds[0]),[]);wrong_day_checks++;
  }
- const r={days:cases.length,positives,wrong_day_checks};await writeFile('formal-dated-exact-reuse/native-verified.json',JSON.stringify(r));console.log(JSON.stringify(r));
+ const r={days:new Set(cases.map(c=>c.day)).size,cases:cases.length,positives,wrong_day_checks};await writeFile(folder+'/native-verified.json',JSON.stringify(r));console.log(JSON.stringify(r));
 }finally{ws.close()}

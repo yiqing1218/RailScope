@@ -5,7 +5,9 @@ from pathlib import Path
 P=Path(__file__).resolve().parent
 M=runpy.run_path(str(P/'scan-dated-reuse.py'))
 opened,BASE,CAN,graph_sig,h,partition,eligible_label,Scoped=(M[x] for x in ('opened','BASE','CAN','graph_sig','h','partition','eligible_label','Scoped'))
-O=P/'formal-dated-exact-reuse'; R=O/'rollback.json'; CAND=P/'dated-reuse-candidates.json'; STAGE=P/'dated-reuse-validated.json'
+BATCH=os.getenv('RS_REUSE_BATCH','exact')
+assert BATCH in ('exact','1218-effective','1218-yard-inherit','1218-crossing-straight')
+O=P/('formal-dated-exact-reuse' if BATCH=='exact' else 'formal-dated-1218-crossing' if BATCH=='1218-crossing-straight' else 'formal-dated-1218-yard' if BATCH=='1218-yard-inherit' else 'formal-dated-1218-effective'); R=O/'rollback.json'; CAND=P/'dated-reuse-candidates.json'; STAGE=P/('dated-reuse-validated.json' if BATCH=='exact' else 'dated-reuse-1218-crossing-validated.json' if BATCH=='1218-crossing-straight' else 'dated-reuse-1218-yard-validated.json' if BATCH=='1218-yard-inherit' else 'dated-reuse-1218-effective-validated.json')
 def one(c,s,a=()):return c.execute(s,a).fetchone()
 def rd(p):return json.loads(p.read_text('utf8'))
 def js(x):return json.dumps(x,ensure_ascii=False,separators=(',',':'))
@@ -121,11 +123,12 @@ def publish(mode):
    def still(s,sd,fp,dig):return h(calls(c,s))==fp and h(motions(c,s,sd))==dig
    for d,t,sd,s,co,fp,reason,period,dig,ts,sc in rows0:
     if not check_target(c,t,d,s,sd,co,reason,fp,period) or not still(s,sd,fp,dig):continue
-    proof=h(['RAILSCOPE_SAME_PERIOD_EXACT_TIMETABLE_V1',q['graph'],period,s,sd,t,d,co,fp,dig])
+    proof=h(['RAILSCOPE_SAME_PERIOD_EXACT_TIMETABLE_V1',q['graph'],BATCH,period,s,sd,t,d,co,fp,dig])
     assert c.execute("update run set corridor=?,reason='' where id=? and day=? and corridor is null",(co,t,d)).rowcount==1
     c.execute('insert into train_motion_reuse values (?,?,?,?,?)',(t,d,s,sd,proof))
     selected.append([t,d,s,sd,co,reason,proof]);dated[d]+=1
-    if d not in samples or h(t)<h(samples[d]['target']):samples[d]=dict(target=t,source=s,day=d,source_day=sd,corridor=co,seconds=ts[1:2] or ts,stop_count=sc)
+    slot=d if BATCH=='exact' else d+':'+str(int(h(t)[:8],16)%(4 if BATCH=='1218-yard-inherit' else 12))
+    if slot not in samples or h(t)<h(samples[slot]['target']):samples[slot]=dict(target=t,source=s,day=d,source_day=sd,corridor=co,seconds=ts[1:2] or ts,stop_count=sc)
    assert selected
    save(R,dict(graph=q['graph'],mode=mode,rows=selected))
    save(O/'native-cases.json',list(samples.values()))
@@ -139,7 +142,7 @@ def publish(mode):
  try:
   subprocess.run(['powershell.exe','-NoProfile','-File',str(P/'verify-dated-reuse.ps1')],cwd=P,env=os.environ|{'RAILSCOPE_NEXT_RESEARCH':str(BASE)},check=True,timeout=650)
   n=rd(O/'native-verified.json')
-  assert n['days']==len(samples) and n['positives']==sum(len(v['seconds']) for v in samples.values()) and n['wrong_day_checks']==len(samples)
+  assert n['cases']==len(samples) and n['positives']==sum(len(v['seconds']) for v in samples.values()) and n['wrong_day_checks']==len(samples)
   assert graph_sig()==q['graph']
   with closing(opened(BASE)) as c:
    for t,d,s,sd,co,reason,proof in selected:
