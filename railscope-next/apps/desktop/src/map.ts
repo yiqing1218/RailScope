@@ -383,6 +383,8 @@ export class MapController {
     this.map.addLayer({id:'corridor-route',source:'corridor-path',type:'line',
       layout:{'line-cap':'round','line-join':'round'},
       paint:{'line-color':'#26798c','line-width':4.25,'line-opacity':.83}})
+    this.map.addLayer({id:'seam-context',source:'seam-preview',type:'line',filter:['==',['get','role'],'context'],
+      paint:{'line-color':'#798c98','line-width':1.4,'line-opacity':.72}})
     for(const [role,color] of [['arrival','#2365c0'],['departure','#be6418'],['alternative','#7c3ca9']] as const){
       this.map.addLayer({id:'seam-'+role,source:'seam-preview',type:'line',
         filter:['==',['get','role'],role],layout:{'line-cap':'round','line-join':'round'},

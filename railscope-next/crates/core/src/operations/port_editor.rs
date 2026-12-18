@@ -217,14 +217,42 @@ pub(crate) fn verify(db:&Connection,controls:&[Control],tracks:&[Edge])->Result<
     stable_motion_path(db,controls,tracks)
 }
 
+fn nearby_track_context(db:&Connection,used:&BTreeSet<&str>,b:[f64;4])->Result<Vec<Value>>{
+    if b[2]-b[0]>0.027||b[3]-b[1]>0.027 {return Ok(Vec::new())}
+    if !db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='spatial')",[],|r|r.get::<_,bool>(0))?{
+        return Ok(Vec::new())
+    }
+    let pad=0.004;
+    let mut sql=db.prepare_cached("SELECT DISTINCT e.id,g.wgs84_wkb FROM spatial s
+        CROSS JOIN geometry g ON g.rowid=s.rowid JOIN entity e ON e.id=g.entity_id
+        WHERE s.max_x>=? AND s.max_y>=? AND s.min_x<=? AND s.min_y<=?
+          AND e.kind='rail' AND e.status='operating' LIMIT 220")?;
+    let mut query=sql.query(params![b[0]-pad,b[1]-pad,b[2]+pad,b[3]+pad])?;
+    let mut context=Vec::new();
+    while let Some(r)=query.next()? {
+        let id=r.get::<_,String>(0)?;
+        if used.contains(id.as_str()){continue}
+        let Ok(Geometry::LineString(shape))=Wkb(r.get::<_,Vec<u8>>(1)?).to_geo() else {continue};
+        let coords:Vec<_>=shape.0.iter().map(|v|[v.x,v.y]).collect();
+        if coords.len()>1 {context.push(json!({"type":"Feature","geometry":{"type":"LineString","coordinates":coords},
+            "properties":{"role":"context","edge":id}}));}
+    }
+    Ok(context)
+}
+
 fn payload(db:&Connection,tracks:&[Edge],diagnostic:bool)->Result<Value>{
     let mut features=Vec::new();
+    let mut bounds=[f64::INFINITY,f64::INFINITY,f64::NEG_INFINITY,f64::NEG_INFINITY];
     let mut conflicts=Vec::new();
     for (edge,f) in tracks {
         let t=track(db,edge)?;
         let info=track_info(db,edge)?;
         let dangerous=!edge_allowed(&t,*f,Mode::Strict);
         let coords:Vec<_>=if *f {t.shape}else{t.shape.into_iter().rev().collect()};
+        for [x,y] in &coords {
+            bounds[0]=bounds[0].min(*x);bounds[1]=bounds[1].min(*y);
+            bounds[2]=bounds[2].max(*x);bounds[3]=bounds[3].max(*y);
+        }
         let bearing=coords.windows(2).find_map(|p|{
             let (a,b)=(p[0],p[1]);
             let east=(b[0]-a[0])*a[1].to_radians().cos();
@@ -237,6 +265,9 @@ fn payload(db:&Connection,tracks:&[Edge],diagnostic:bool)->Result<Value>{
         if let Some(heading)=bearing {features.push(json!({"type":"Feature","geometry":{"type":"Point","coordinates":coords[coords.len()/2]},
             "properties":{"role":"direction","heading":heading}}));}
         if dangerous {conflicts.push(json!({"track":info,"forward":f}));}
+    }
+    if bounds.iter().all(|x|x.is_finite()) {
+        features.extend(nearby_track_context(db,&tracks.iter().map(|(id,_)|id.as_str()).collect(),bounds)?);
     }
     Ok(json!({"tracks":if diagnostic{None}else{Some(tracks)},"conflicts":conflicts,
         "geometry":{"type":"FeatureCollection","features":features}}))

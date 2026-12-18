@@ -71,7 +71,7 @@ export function PortCorridor({snapshot,from,to,controls,tracks,selectedTrack,map
   }
   function show(candidate:Candidate,k:number){
     setShown(k);map?.setCorridorPath(null);map?.setSeamPreview(candidate.geometry)
-    const pts=candidate.geometry.features.flatMap(item=>item.geometry.type==='LineString'?item.geometry.coordinates:[])
+    const pts=candidate.geometry.features.flatMap(item=>item.geometry.type==='LineString'&&item.properties?.role!=='context'?item.geometry.coordinates:[])
     if(pts.length){const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);map?.fit([Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],15)}
   }
   async function lookup(){
@@ -109,6 +109,13 @@ export function PortCorridor({snapshot,from,to,controls,tracks,selectedTrack,map
           state:'requires_independent_operating_evidence_and_impact_review',changes_graph:false}}})
       setMessage('独立的基础设施证据草稿已保存。未更改方向、未更新通道；后续仍需核查历史影响。')
     }catch(e){setMessage(describeError(e))}finally{drafting.current=false}
+  }
+  const groups=new Map<string, {track:TrackInfo;forward:boolean;fragments:string[]}>()
+  for(const c of result?.diagnostic?.conflicts??[]){
+    const key=JSON.stringify([c.track.source,c.forward,c.track.status,c.track.class,c.track.tags.oneway])
+    const previous=groups.get(key)
+    if(previous)previous.fragments.push(c.track.id)
+    else groups.set(key,{...c,fragments:[c.track.id]})
   }
   return <details className="dossier-subsection port-corridor">
     <summary>有向端口编排 · 可在站内插入节点和线路</summary>
@@ -162,11 +169,12 @@ export function PortCorridor({snapshot,from,to,controls,tracks,selectedTrack,map
       <div className="local-validation"><span>物理拓扑：{state[result.physical]}</span><span>方向/进路：{outcome[result.direction]}</span>
         <span>本车实际采用：未证实</span><span>整趟校验：请返回“预览并应用”</span></div>
       {result.alternative_search_limited&&<small>候选枚举有限，不保证已找出全部走法。</small>}
-      {result.diagnostic?.conflicts.map(c=><p className="port-conflict" key={c.track.id}>
+      {[...groups.values()].map(c=><details className="port-conflict" key={c.track.id}><summary>
         {c.track.name||'未命名轨道'} · {c.track.source} · 请求{c.forward?'顺':'逆'}源方向
         {c.track.tags.oneway!=null?' · oneway='+String(c.track.tags.oneway):''}
-        {' · '+c.track.status+' / '+c.track.class}。仅诊断，不可选为正式候选。
-      </p>)}
+        {' · '+c.track.status+' / '+c.track.class}{c.fragments.length>1?' · '+c.fragments.length+' 个图包轨段':''}。仅诊断，不可选为正式候选。</summary>
+        <ul>{c.fragments.map(e=><li key={e}><code>{e}</code></li>)}</ul>
+      </details>)}
       {!!result.diagnostic?.conflicts.length&&run&&<details className="dossier-subsection">
         <summary>另存基础设施证据草稿 · 不更改轨道或径路</summary>
         <label>拟适用起日<input type="date" value={effective} onChange={e=>setEffective(e.target.value)}/></label>
