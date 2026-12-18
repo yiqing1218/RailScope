@@ -1,0 +1,12 @@
+# R207 Guangzhou east station throat references
+The 2026-12-03 archive has 69 runs affected by the Guangzhou east-throat diamond at OSM node 13748926176 (ways 931676519 and 931676520). A diamond does not grant a way-to-way switch here. Only 40 runs have this sole archived crossing root; 33 of these were verified for each of 2026-12-03 and 2026-12-18. The other seven and the 29 runs with additional roots were not modified. D7334 is not included. These are automatic plan references, not dispatch or berth assignments.
+
+- `r207-guangzhou-east-throat-69.py`: diagnose prior failures without changing formal data.
+- `R207-guangzhou-east-full-terminal-v2.py`: regenerate the selected strict regional candidate witnesses. Shenzhen station is the national rail station (SZQ, not Shenzhen North or Metro); use clear exact platform-face contacts.
+- `r207-guangzhou-east-fixture.py`: build an isolated minimum native replay fixture. Validate 66 Run requests, 2,166 motion/dwell points, and 132 wrong-date checks before publication.
+- `publish-r207-guangzhou-east-69.py`: archived, guarded publisher; preflight snapshots the source/gates/map and exact membership, publish changes only the approved unbound instances, and undo restores the verified before state. **Already applied; do not rerun.**
+- `verify-r207-guangzhou-east-formal.py`: read-only verification of all 66 published rows against the rollback/readback receipts and the original native suite.
+
+Scripts use the local RailScope workspace and existing support modules (apply-dated-reuse.py, frontier_exact, throat, all_faces, date_fixture, and the native fixture-replay executable under r135-dated-terminal). Keep source quarantine snapshots, exact-passenger analysis, route witness JSON, fixture DB and replay/rollback receipts in their established local workspaces. They are not vendored or rewritten by this checkpoint. Public GTFS source archives and the canonical map must match the signed evidence before use; a full standalone re-run requires those local inputs. The canonical graph SHA is 99f3f6a354c9bbff0139467cbf7a8126677db36ba25cf02d30ee2958139b5656.
+
+Production verification: 66 exact row readbacks; 42 native Run/Frame checks and 84 wrong-day negatives. Reused 18 shared directed alignments and 24 legs, plus 33 identical cross-day motion streams. 12/03 8470 to 8503; 12/18 7762 to 7795 at this checkpoint. Original stops and timetable were unchanged.
