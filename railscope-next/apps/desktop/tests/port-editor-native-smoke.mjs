@@ -19,7 +19,7 @@ async function wait(f,label){
 }
 const page=await wait(async()=>{
   const p=await (await fetch(address+'/json/list')).json()
-  return p.find(t=>t.type==='page'&&t.webSocketDebuggerUrl&&t.url.includes('tauri.localhost'))
+  return p.find(t=>t.type==='page'&&t.webSocketDebuggerUrl&&(t.url.includes('tauri.localhost')||t.url.startsWith('http://127.0.0.1:1420/')))
 },'native Tauri WebView')
 const ws=new WebSocket(page.webSocketDebuggerUrl)
 await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true})})
