@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 mod corridors;
 pub(crate) mod local_corridor;
+pub(crate) mod port_editor;
 pub(crate) mod seam;
 mod cycles;
 mod legacy;

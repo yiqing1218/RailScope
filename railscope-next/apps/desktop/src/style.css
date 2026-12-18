@@ -1114,3 +1114,5 @@ summary { cursor: pointer; color: #3b575c; }
 .local-candidates select {width:100%;max-width:100%}
 .local-candidates details>button+button {margin-top:5px}
 .local-selected {border-left:3px solid var(--atlas-accent);padding:5px 8px;background:var(--atlas-raised);display:grid;gap:4px}
+
+.port-corridor{border-left:2px solid #147f95;padding-left:9px}.port-steps{list-style:none;margin:8px 0;padding:0;display:grid;gap:4px}.port-steps>li{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.port-steps button[aria-current=true]{border-color:#167a90;color:#136977;background:#ecf7f9}.port-track{display:grid;gap:4px;margin:8px 0;padding:8px;background:#eaf3f6;border-radius:7px}.port-conflict{border-left:3px solid #c03646;color:#9e2433;padding:5px 8px;background:#fff0f1;border-radius:0 6px 6px 0}

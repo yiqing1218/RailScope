@@ -11,6 +11,10 @@ pub(crate) struct Patch {
     tracks: Vec<(String, bool)>,
     #[serde(default)]
     candidate: Option<String>,
+    #[serde(default, skip_serializing_if="Vec::is_empty")]
+    controls: Vec<port_editor::Control>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    map_scope: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -48,6 +52,8 @@ struct Row {
     to_call: String,
     coordinates: Option<[f64;2]>,
     fast: bool,
+    controlled: bool,
+    control_error: Option<String>,
 }
 
 const PROFILE: &str = "replace(replace(l.profile,'turns-v1:',''),'evidence-v1:','')";
@@ -247,6 +253,7 @@ fn archive_rows(db:&Connection, canonical:&Connection, day:&str, run:&str) -> Re
 }
 
 fn physical_row(canonical:&Connection, row:&Row) -> Result<Vec<Track>> {
+    if let Some(error)=&row.control_error {bail!("{error}")}
     ensure!(!row.from.is_empty()&&!row.to.is_empty()&&!row.tracks.is_empty(), "请指定真实起终节点和有向轨道");
     if !row.line.is_empty() {
         identifier(&row.line)?;
@@ -274,11 +281,11 @@ fn physical_row(canonical:&Connection, row:&Row) -> Result<Vec<Track>> {
     Ok(tracks)
 }
 
-fn check_transfer(canonical:&Connection,a:&str,b:&str,node:&str)->Result<()> {
+pub(super) fn check_transfer(canonical:&Connection,a:&str,b:&str,node:&str)->Result<()> {
     ensure!(a!=b,"重复轨道或折返需要单独许可");
     ensure!(!is_diamond(canonical,node)?,"节点 {} 为交叉，缺少站内转接证据",node);
     let (degree, switch, same_source):(u32,bool,bool)=canonical.query_row(
-        "SELECT (SELECT count(*) FROM edge t JOIN entity e ON e.id=t.id WHERE (t.from_node=?1 OR t.to_node=?1) AND e.kind='rail' AND e.status='operating'),
+        "SELECT (SELECT count(*) FROM edge t CROSS JOIN entity e ON e.id=t.id WHERE (t.from_node=?1 OR t.to_node=?1) AND e.kind='rail' AND e.status='operating'),
          EXISTS(SELECT 1 FROM node n JOIN source_object s ON s.ref=n.source_ref WHERE n.id=?1 AND json_extract(s.tags,'$.railway')='switch'),
          EXISTS(SELECT 1 FROM entity p JOIN entity n ON n.source_ref=p.source_ref WHERE p.id=?2 AND n.id=?3)",
         params![node,a,b],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
@@ -347,6 +354,23 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
     for edit in &edits {
         let row=rows.get_mut(edit.index).context("修复行超出原序列")?;
         ensure!(changed.insert(edit.index)&&edit.tracks.len()<=1500,"修复行重复，或轨道数量超限");
+        if !edit.controls.is_empty() {
+            ensure!(edit.map_scope.as_deref()==Some(scope),"图包版本已更新，请重新进图并预览端口");
+            ensure!(edit.candidate.is_none()&&edit.controls.len()<=18,"端点编辑与整段候选必须分开使用");
+            row.controlled=true;
+            row.from=edit.controls.first().unwrap().node.clone();
+            row.to=edit.controls.last().unwrap().node.clone();
+            row.line.clear(); // each leg already carries its own opt-in line constraint
+            row.tracks=edit.tracks.clone();
+            row.display_tracks=edit.tracks.clone();
+            row.control_error=port_editor::verify(canonical,&edit.controls,&row.tracks).err().map(|e|e.to_string());
+            row.reason="";
+            if is_seam {
+                row.layer.candidates=vec![network.manual(&row.tracks,row.fast)];
+                row.layer.limited=false;
+            }
+            continue;
+        }
         if let Some(key)=&edit.candidate {
             let candidate=row.layer.candidates.iter().find(|c|&c.key==key).cloned().context("当前快照中未找到所选候选")?;
             ensure!(candidate.rejected.is_none(),"当前候选不符合有向轨道约束");
@@ -408,6 +432,7 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
         views.push(json!({"index":index,"status":status.0,"reason":status.1,"from_name":row.from_name,"to_name":row.to_name,
             "from_station":row.from_station,"to_station":row.to_station,"from":row.from,"to":row.to,"line":row.line,"tracks":row.tracks,
             "display_tracks":row.display_tracks,"candidates":raw.original_candidates,"points":points,
+            "port_edited":row.controlled,"control_error":row.control_error,
             "geometry":{"type":"MultiLineString","coordinates":shapes},
             "original":{ "from":raw.from,"to":raw.to,"line":raw.line,"tracks":raw.tracks }}));
         if let Some(chain)=&chain {
@@ -535,7 +560,7 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
         found
     }).collect::<Vec<_>>();
     let first=problems.iter().find(|p|matches!(p["status"].as_str(),Some("failed"|"separate"))).cloned();
-    Ok(json!({"name":name,"scope":scope,"day":q.day,"run":q.run,"snapshot":snapshot,
+    Ok(json!({"name":name,"scope":scope,"day":q.day,"run":q.run,"snapshot":snapshot,"graph_scope":scope,
         "replay_revision":replay_revision,"draft_source":q.source.unwrap_or(draft_source),"problems":problems,"first":first,
         "whole_verified":whole_verified,"passenger_verified":passenger_verified,"chain_complete":chain.as_ref().is_some_and(|c|c.complete),"search_limited":chain.as_ref().is_some_and(|c|c.limited),"reference":reference,"rows":views,"joins":joins,"failed":failed,"clock_conflict":clock,
         "revision":saved_revision,"changed":changed,"edits":edits,"ready":assembled.is_some(),
@@ -553,7 +578,7 @@ mod tests {
 
     fn id(n:usize)->String {format!("12340000-0000-0000-0000-{n:012}")}
     fn patch(i:usize,edge:usize,forward:bool)->Patch {
-        Patch {index:i,from:id(i+1),to:id(i+2),line:id(80),tracks:vec![(id(edge),forward)],candidate:None}
+        Patch {index:i,from:id(i+1),to:id(i+2),line:id(80),tracks:vec![(id(edge),forward)],candidate:None,controls:Vec::new(),map_scope:None}
     }
     fn command(edits:Option<Vec<Patch>>,revision:Option<u32>,save:bool,publish:bool)->Query {
         Query{day:DAY.into(),line:None,run:Some("r".into()),origin:None,version:None,
@@ -562,7 +587,7 @@ mod tests {
     #[test]
     #[ignore = "requires local read-only December snapshot"]
     fn live_g7314_seam() -> Result<()> {
-        let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../data/processed/railscope-next");
+        let root=std::env::var_os("RS_PORT_TEST_DATA").map(std::path::PathBuf::from).unwrap_or_else(||std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../data/processed/railscope-next"));
         let db=Connection::open_with_flags(root.join("research/research.sqlite"),rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         let canonical=Connection::open_with_flags(root.join("packs/china-osm-202609-v3/canonical.sqlite"),rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         let mut work=Connection::open_in_memory()?;
@@ -681,7 +706,19 @@ mod tests {
         let baseline=run_query(&mut work,command(None,None,false,false))?;
         assert_eq!(baseline["failed"],0);
         assert_eq!(baseline["rows"][1]["status"],"unknown");
-        let first=run_query(&mut work,command(Some(vec![patch(1,102,true)]),Some(0),true,false))?;
+        let mut controlled=patch(1,102,true);
+        controlled.controls=vec![
+            port_editor::Control {node:id(2),line:Some(id(80)),via:Some((id(102),true)),offset:None,label:None},
+            port_editor::Control {node:id(3),line:None,via:None,offset:None,label:None}
+        ];
+        controlled.map_scope=Some("fixture:old".into());
+        assert!(run_query(&mut work,command(Some(vec![controlled.clone()]),Some(0),true,false)).is_err());
+        controlled.map_scope=Some(SCOPE.into());
+        let first=run_query(&mut work,command(Some(vec![controlled.clone()]),Some(0),true,false))?;
+        assert_eq!(first["rows"][1]["port_edited"],true);
+        let reopened=run_query(&mut work,command(None,None,false,false))?;
+        assert_eq!(reopened["edits"][0]["controls"],first["edits"][0]["controls"]);
+
         assert_eq!(first["failed"],0);
         assert_eq!(first["rows"][0]["original"],baseline["rows"][0]["original"]);
         assert_eq!(first["rows"][2]["original"],baseline["rows"][2]["original"]);
@@ -703,7 +740,7 @@ mod tests {
         assert_eq!(batch_window["changed"],json!([0,1,2]));
         assert_eq!(batch_window["rows"][3]["original"],baseline["rows"][3]["original"]);
         assert_eq!(batch_window["failed"],0);
-        let edits=vec![patch(1,102,true),patch(3,104,true)];
+        let edits=vec![controlled,patch(3,104,true)];
         let mut conflict=command(Some(edits.clone()),Some(0),false,true);
         conflict.run=Some("clock".into());
         assert!(run_query(&mut work,conflict).is_err());

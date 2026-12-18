@@ -1,0 +1,414 @@
+//! Exact directed port inspection and bounded search for local corridor drafts.
+//! Diagnostic counterfactuals never escape this module as publishable tracks.
+use super::*;
+use std::{cmp::Ordering,collections::{BinaryHeap,BTreeSet}};
+
+const LIMIT:usize=6_000;
+const MAX_DISTANCE:f64=160_000.;
+type Edge=(String,bool);
+type Key=(usize,String,Option<Edge>);
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct Control {
+    pub node:String,
+    #[serde(default)]
+    pub line:Option<String>,
+    #[serde(default)]
+    pub via:Option<Edge>,
+    #[serde(default)]
+    pub label:Option<String>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub offset:Option<f64>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag="operation",rename_all="snake_case")]
+pub enum Query {
+    Track { id:String },
+    SearchNodes { name:String },
+    Preview { controls:Vec<Control>, previous:Option<Edge>, next:Option<Edge> },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode { Strict, Direction, Lifecycle }
+#[derive(Clone, Debug)]
+struct State { key:Key, cost:f64 }
+impl PartialEq for State {fn eq(&self,o:&Self)->bool{self.cmp(o)==Ordering::Equal}}
+impl Eq for State {}
+impl PartialOrd for State {fn partial_cmp(&self,o:&Self)->Option<Ordering>{Some(self.cmp(o))}}
+impl Ord for State {
+    fn cmp(&self,o:&Self)->Ordering {o.cost.total_cmp(&self.cost).then_with(||self.key.cmp(&o.key))}
+}
+
+enum Found { Path(Vec<Edge>), Missing, Limited }
+
+fn point(db:&Connection,node:&str) -> Result<Option<[f64;2]>> {
+    Ok(db.query_row("SELECT longitude,latitude FROM node WHERE id=?",[node],|r|Ok([r.get(0)?,r.get(1)?])).optional()?)
+}
+
+fn lines(db:&Connection,id:&str)->Result<Vec<Value>> {
+    Ok(db.prepare_cached("SELECT DISTINCT e.id,e.name FROM line_member m JOIN entity e ON m.line_id=e.id WHERE m.member_id=? AND e.kind='line' ORDER BY e.name,e.id")?
+        .query_map([id],|r|Ok(json!({"id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?})))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+fn track_info(db:&Connection,id:&str)->Result<Value>{
+    let t=track(db,id)?;
+    ensure!(t.kind=="rail","仅能选用国铁轨道");
+    let (name,source,tags):(String,String,String)=db.query_row(
+      "SELECT COALESCE(e.name,''),e.source_ref,COALESCE(o.tags,'{}') FROM entity e JOIN source_object o ON e.source_ref=o.ref WHERE e.id=?",
+      [id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
+    let (from,to)=(point(db,&t.from)?,point(db,&t.to)?);
+    let lines=lines(db,id)?;
+    Ok(json!({"id":id,"name":name,"source":source,"tags":serde_json::from_str::<Value>(&tags)?,"class":t.class,"status":t.status,
+        "from":t.from,"to":t.to,"from_point":from,"to_point":to,"forward":t.forward,"reverse":t.reverse,"geometry":t.shape,"lines":lines}))
+}
+
+fn node_search(db:&Connection,q:&str)->Result<Value>{
+    let search=q.trim();
+    ensure!(!search.is_empty()&&search.chars().count()<=60,"输入 1–60 字的站场、线路所或道岔名称");
+    // Search graph nodes only. A named cartography object cannot alias a graph
+    // port unless it has the exact source reference or exact canonical ID.
+    let xml=db.prepare_cached("SELECT n.id,COALESCE(e.name,json_extract(s.tags,'$.name'),''),n.longitude,n.latitude,
+       COALESCE(json_extract(s.tags,'$.railway'),''),n.source_ref
+       FROM node n LEFT JOIN source_object s ON s.ref=n.source_ref LEFT JOIN entity e ON e.id=n.id
+       WHERE n.network='rail' AND ((instr(COALESCE(e.name,''),?1)>0) OR instr(COALESCE(json_extract(s.tags,'$.name'),''),?1)>0)
+         AND EXISTS(SELECT 1 FROM edge t WHERE t.from_node=n.id OR t.to_node=n.id)
+       ORDER BY CASE WHEN COALESCE(e.name,json_extract(s.tags,'$.name'))=?1 THEN 0 ELSE 1 END, n.id LIMIT 45")?
+       .query_map([search],|r|Ok(json!({"id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"point":[r.get::<_,f64>(2)?,r.get::<_,f64>(3)?],
+            "kind":r.get::<_,String>(4)?,"source":r.get::<_,String>(5)?})))?
+       .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(json!(xml))
+}
+
+fn edge_allowed(t:&Track,d:bool,mode:Mode)->bool {
+    if t.kind!="rail" {return false}
+    if mode!=Mode::Lifecycle && (t.status!="operating"||matches!(t.class.as_str(),"unknown"|"spur"|"yard"|"siding"|"freight")) {return false}
+    mode!=Mode::Strict||usable(t,"rail",d).is_ok()
+}
+
+fn exact_join(db:&Connection,net:&mut seam::Network<'_>,a:&Edge,b:&Edge,node:&str)->bool{
+    let aclip=(a.0.clone(),a.1,if a.1{0.}else{1.},if a.1{1.}else{0.});
+    let bclip=(b.0.clone(),b.1,if b.1{0.}else{1.},if b.1{1.}else{0.});
+    local_corridor::check_transfer(db,&a.0,&b.0,node).is_ok() && net.contact(&aclip,&bclip).is_ok()
+}
+
+fn solve(db:&Connection,controls:&[Control],previous:Option<&Edge>,next:Option<&Edge>,mode:Mode,banned:Option<&str>)->Result<Found>{
+    let mut net=seam::Network::new(db);
+    let start=(0,controls[0].node.clone(),previous.cloned());
+    let mut queue=BinaryHeap::from([State{key:start.clone(),cost:0.}]);
+    let mut best=HashMap::from([(start.clone(),0.)]);
+    let mut parents:HashMap<Key,Key>=HashMap::new();
+    let mut count=0;
+    let mut capped=false;
+    let mut local:HashMap<String,Track>=HashMap::new();
+    let mut neighbors=db.prepare_cached("SELECT t.id,1 FROM edge t CROSS JOIN entity e ON e.id=t.id
+        WHERE t.from_node=?1 AND e.kind='rail' AND (?2 IS NULL OR EXISTS(SELECT 1 FROM line_member m WHERE m.line_id=?2 AND m.member_id=t.id))
+        UNION ALL SELECT t.id,0 FROM edge t CROSS JOIN entity e ON e.id=t.id
+        WHERE t.to_node=?1 AND e.kind='rail' AND (?2 IS NULL OR EXISTS(SELECT 1 FROM line_member m WHERE m.line_id=?2 AND m.member_id=t.id))
+        ORDER BY 1,2")?;
+    while let Some(State{key,cost})=queue.pop() {
+        if best.get(&key).is_some_and(|p|*p<cost){continue}
+        let (i,node,incoming)=(&key.0,&key.1,&key.2);
+        if *i+1==controls.len() {
+            if next.is_some_and(|n|incoming.as_ref().is_none_or(|a|!exact_join(db,&mut net,a,n,node))){continue}
+            let mut out=Vec::new();
+            let mut step=key;
+            while step!=start {
+                out.push(step.2.clone().context("径路搜索状态缺少来向")?);
+                step=parents.remove(&step).context("径路搜索回溯中断")?;
+            }
+            out.reverse();
+            return Ok(Found::Path(out));
+        }
+        count+=1;
+        if count>LIMIT{return Ok(Found::Limited)}
+        let control=&controls[*i];
+        let pinned=if &control.node==node {control.via.as_ref()}else{None};
+        let target=&controls[*i+1].node;
+        let mut rows=neighbors.query(params![node,control.line])?;
+        while let Some(row)=rows.next()? {
+            let id:String=row.get(0)?;
+            let dir:bool=row.get(1)?;
+            if banned==Some(id.as_str())||pinned.is_some_and(|p|p.0!=id||p.1!=dir) {continue}
+            let t=if let Some(t)=local.get(&id){t.clone()}else {
+                let Ok(t)=track(db,&id) else {continue};
+                local.insert(id.clone(),t.clone());
+                t
+            };
+            if !edge_allowed(&t,dir,mode){continue}
+            let step=(id,dir);
+            if incoming.as_ref().is_some_and(|a|!exact_join(db,&mut net,a,&step,node)){continue}
+            let exit=oriented(&t,dir).1;
+            let distance=cost+t.meters;
+            if !distance.is_finite()||distance<=cost {continue}
+            if distance>MAX_DISTANCE {capped=true;continue}
+            let state=(if exit==target{*i+1}else{*i},exit.into(),Some(step));
+            if best.get(&state).is_none_or(|c|distance<*c){
+                let mut ancestor=&key;
+                let mut looped=ancestor.1==exit;
+                while !looped {
+                    let Some(old)=parents.get(ancestor) else {break};
+                    looped=old.1==exit;
+                    ancestor=old;
+                }
+                if looped {continue}
+                best.insert(state.clone(),distance);parents.insert(state.clone(),key.clone());queue.push(State{key:state,cost:distance});
+            }
+        }
+    }
+    Ok(if capped {Found::Limited}else{Found::Missing})
+}
+
+fn valid_controls(db:&Connection,controls:&[Control])->Result<()>{
+    ensure!((2..=18).contains(&controls.len()),"请选择 2–18 个轨道端点");
+    let mut seen=BTreeSet::new();
+    for (i,port) in controls.iter().enumerate() {
+        identifier(&port.node)?;
+        ensure!(seen.insert(&port.node),"不支持重复端点；折返必须单独核实");
+        ensure!(point(db,&port.node)?.is_some(),"端点不存在于当前图版本");
+        if let Some(line)=&port.line {identifier(line)?;}
+        if let Some((edge,_))=&port.via {identifier(edge)?;}
+        if let Some(offset)=port.offset {
+            ensure!(i>0&&i+1<controls.len()&&(0.<offset&&offset<1.)&&offset.is_finite(),
+                "轨内定位点只允许在通道中间，且不得超出轨段");
+            let (edge,forward)=port.via.as_ref().context("轨内定位点必须固定实际轨道及方向")?;
+            let t=track(db,edge)?;
+            ensure!(oriented(&t,*forward).0==port.node,"轨内定位点不在指定端口的出发轨道");
+            ensure!(controls[i-1].line==port.line,"轨内定位点不是道岔，不得在这里切换线路");
+        }
+
+        ensure!(port.label.as_ref().is_none_or(|x|x.chars().count()<=120),"端点描述过长");
+        ensure!(i+1<controls.len()||port.line.is_none()&&port.via.is_none(),"终点不能再指定出发线路");
+    }
+    Ok(())
+}
+
+fn stable_motion_path(db:&Connection,controls:&[Control],tracks:&[Edge])->Result<()> {
+    valid_controls(db,controls)?;
+    ensure!(!tracks.is_empty()&&tracks.len()<=1500,"请选择已预览的物理路径");
+    let mut i=0;
+    let mut cursor=controls[0].node.clone();
+    let mut net=seam::Network::new(db);
+    let mut prior=None;
+    let mut exact_nodes=BTreeSet::from([cursor.clone()]);
+    for edge in tracks {
+        ensure!(i+1<controls.len(),"径路超过指定终点");
+        let start=&controls[i];
+        let track=track(db,&edge.0)?;
+        ensure!(edge_allowed(&track,edge.1,Mode::Strict),"轨道方向或营业类别不允许");
+        let (a,b)=oriented(&track,edge.1);
+        ensure!(a==cursor,"轨道未使用同一物理节点衔接");
+        if a==start.node && let Some(via)=&start.via {ensure!(via==edge,"指定的出发股道与候选不一致");}
+        if let Some(line)=&start.line {
+            ensure!(db.query_row("SELECT EXISTS(SELECT 1 FROM line_member WHERE line_id=? AND member_id=?)",params![line,edge.0],|r|r.get::<_,bool>(0))?,
+                "候选没有沿用户选定的线路");
+        }
+        if let Some(old)=prior {ensure!(exact_join(db,&mut net,old,edge,a),"指定轨道间没有已证实的物理转接");}
+        ensure!(exact_nodes.insert(b.into()),"候选重复经过物理节点");
+        if b==controls[i+1].node {i+=1;} cursor=b.into();
+        prior=Some(edge);
+    }
+    ensure!(i+1==controls.len(),"候选遗漏一个或多个控制端点");
+    Ok(())
+}
+
+pub(crate) fn verify(db:&Connection,controls:&[Control],tracks:&[Edge])->Result<()>{
+    stable_motion_path(db,controls,tracks)
+}
+
+fn payload(db:&Connection,tracks:&[Edge],diagnostic:bool)->Result<Value>{
+    let mut features=Vec::new();
+    let mut conflicts=Vec::new();
+    for (edge,f) in tracks {
+        let t=track(db,edge)?;
+        let info=track_info(db,edge)?;
+        let dangerous=!edge_allowed(&t,*f,Mode::Strict);
+        let coords:Vec<_>=if *f {t.shape}else{t.shape.into_iter().rev().collect()};
+        let bearing=coords.windows(2).find_map(|p|{
+            let (a,b)=(p[0],p[1]);
+            let east=(b[0]-a[0])*a[1].to_radians().cos();
+            let north=b[1]-a[1];
+            (east.hypot(north)>1e-8).then(||east.atan2(north).to_degrees())
+        });
+        features.push(json!({"type":"Feature","geometry":{"type":"LineString","coordinates":coords},
+            "properties":{"role":if dangerous{"conflict"}else if diagnostic{"alternative"}else{"departure"},"edge":edge,
+                "forward":f}}));
+        if let Some(heading)=bearing {features.push(json!({"type":"Feature","geometry":{"type":"Point","coordinates":coords[coords.len()/2]},
+            "properties":{"role":"direction","heading":heading}}));}
+        if dangerous {conflicts.push(json!({"track":info,"forward":f}));}
+    }
+    Ok(json!({"tracks":if diagnostic{None}else{Some(tracks)},"conflicts":conflicts,
+        "geometry":{"type":"FeatureCollection","features":features}}))
+}
+
+pub(crate) fn execute(db:&Connection,scope:&str,q:Query)->Result<Value>{
+    match q {
+        Query::Track{id}=>track_info(db,&id),
+        Query::SearchNodes{name}=>node_search(db,&name),
+        Query::Preview{controls,previous,next}=>{
+            valid_controls(db,&controls)?;
+            let from=&controls[0].node;
+            let to=&controls.last().unwrap().node;
+            if let Some((id,f))=&previous {let t=track(db,id)?;ensure!(edge_allowed(&t,*f,Mode::Strict)&&oriented(&t,*f).1==from,"来向端口与起点不一致");}
+            if let Some((id,f))=&next {let t=track(db,id)?;ensure!(edge_allowed(&t,*f,Mode::Strict)&&oriented(&t,*f).0==to,"出向端口与终点不一致");}
+            let exact=solve(db,&controls,previous.as_ref(),next.as_ref(),Mode::Strict,None)?;
+            if let Found::Path(first)=exact {
+                stable_motion_path(db,&controls,&first)?;
+                let mut variants=vec![payload(db,&first,false)?];
+                let mut seen=BTreeSet::from([first.clone()]);
+                let mut limited=false;
+                for (edge,_) in first.iter().take(8) {
+                    match solve(db,&controls,previous.as_ref(),next.as_ref(),Mode::Strict,Some(edge))? {
+                        Found::Path(alt) if seen.insert(alt.clone()) => {
+                            if stable_motion_path(db,&controls,&alt).is_ok(){variants.push(payload(db,&alt,false)?);}
+                        }
+                        Found::Limited=>limited=true,
+                        _=>{}
+                    }
+                    if variants.len()>=3 {break}
+                }
+                return Ok(json!({"scope":scope,"physical":"connected","direction":"matched","use_evidence":"unverified",
+                    "whole":"not_checked","alternative_search_limited":limited||first.len()>8,"variants":variants}));
+            }
+            if matches!(exact,Found::Limited) {return Ok(json!({"scope":scope,"physical":"unknown","direction":"search_limit","use_evidence":"unverified","whole":"not_checked","variants":[]}));}
+            for (mode,why) in [(Mode::Direction,"direction_conflict"),(Mode::Lifecycle,"classification_conflict")] {
+                match solve(db,&controls,previous.as_ref(),next.as_ref(),mode,None)? {
+                    Found::Path(path)=>return Ok(json!({"scope":scope,"physical":"connected","direction":why,"use_evidence":"unverified",
+                        "whole":"not_checked","variants":[],"diagnostic":payload(db,&path,true)?})),
+                    Found::Limited=>return Ok(json!({"scope":scope,"physical":"unknown","direction":"search_limit","use_evidence":"unverified","whole":"not_checked","variants":[]})),
+                    Found::Missing=>{}
+                }
+            }
+            Ok(json!({"scope":scope,"physical":"no_shared_path","direction":"unknown","use_evidence":"unverified","whole":"not_checked","variants":[]}))
+        }
+    }
+}
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id(i:usize)->String {format!("11110000-0000-0000-0000-{i:012}")}
+    fn geometry(a:[f64;2],b:[f64;2])->Vec<u8>{
+        let mut w=vec![1,2,0,0,0,2,0,0,0];
+        for n in a.into_iter().chain(b){w.extend(n.to_le_bytes());}
+        w
+    }
+    fn fixture()->Result<Connection>{
+        let d=Connection::open_in_memory()?;
+        d.execute_batch("CREATE TABLE node(id,longitude,latitude,network,source_ref);
+            CREATE TABLE edge(id,from_node,to_node,forward,reverse,meters);
+            CREATE TABLE entity(id,name,source_ref,kind,status,class);
+            CREATE TABLE geometry(entity_id,wgs84_wkb);
+            CREATE TABLE source_object(ref,tags);
+            CREATE TABLE line_member(line_id,member_id)")?;
+        let pts=[[121.,31.],[121.001,31.],[121.002,31.],[121.003,31.], [121.001,31.],[121.002,31.0001]];
+        for (i,[x,y]) in pts.iter().copied().enumerate() {
+            let src=format!("n{i}");
+            d.execute("INSERT INTO source_object VALUES(?,?)",params![src,if i==1{r#"{"railway":"switch","name":"线路所"}"#}else{"{}"}])?;
+            d.execute("INSERT INTO node VALUES(?1,?2,?3,'rail',?4)",params![id(i),x,y,src])?;
+        }
+        for (j,a,b,direction,speed) in [(10,0,1,true,"ordinary"),(11,1,2,false,"ordinary"),(12,2,3,true,"ordinary"),(13,4,5,true,"ordinary")] {
+            let src=format!("w{j}");
+            d.execute("INSERT INTO source_object VALUES(?,?)",params![src,if direction{"{}"}else{r#"{"oneway":"yes"}"#}])?;
+            d.execute("INSERT INTO edge VALUES(?1,?2,?3,?4,?5,100)",params![id(j),id(a),id(b),direction,!direction])?;
+            d.execute("INSERT INTO entity VALUES(?1,?2,?3,'rail','operating',?4)",params![id(j),format!("track {j}"),src,speed])?;
+            d.execute("INSERT INTO geometry VALUES(?,?)",params![id(j),geometry(pts[a],pts[b])])?;
+        }
+        for (line,edge) in [(60,10),(61,11),(61,12),(61,13)] {
+            d.execute("INSERT INTO line_member VALUES(?,?)",params![id(line),id(edge)])?;
+        }
+        Ok(d)
+    }
+    fn c(i:usize,line:Option<usize>)->Control {Control {node:id(i),line:line.map(id),via:None,label:None,offset:None}}
+    fn preview(d:&Connection,controls:Vec<Control>)->Result<Value>{
+        execute(d,"snapshot:digest",Query::Preview{controls,previous:None,next:None})
+    }
+
+    #[test]
+    fn named_junction_in_two_lines_does_not_change_train_stops() -> Result<()> {
+        let d=fixture()?;
+        let nodes=execute(&d,"s",Query::SearchNodes{name:"线路所".into()})?;
+        assert_eq!(nodes[0]["id"],id(1));
+        d.execute("UPDATE edge SET forward=1 WHERE id=?",[id(11)])?;
+        let controls=vec![c(0,Some(60)),c(1,Some(61)),c(3,None)];
+        let result=preview(&d,controls.clone())?;
+        assert_eq!(result["scope"],"snapshot:digest");
+        assert_eq!(result["direction"],"matched");
+        let tracks:Vec<Edge>=serde_json::from_value(result["variants"][0]["tracks"].clone())?;
+        assert_eq!(tracks,vec![(id(10),true),(id(11),true),(id(12),true)]);
+        verify(&d,&controls,&tracks)?;
+        assert!(verify(&d,&[c(0,Some(60)),c(3,None)],&tracks).is_err());
+        assert_eq!(result["use_evidence"],"unverified");
+        assert_eq!(result["whole"],"not_checked");
+        Ok(())
+    }
+
+    #[test]
+    fn directed_conflict_reports_source_and_forbids_saving_candidate() -> Result<()> {
+        let d=fixture()?;
+        let controls=vec![c(0,Some(60)),c(1,Some(61)),c(3,None)];
+        let result=preview(&d,controls.clone())?;
+        assert_eq!(result["physical"],"connected");
+        assert_eq!(result["direction"],"direction_conflict");
+        assert_eq!(result["diagnostic"]["conflicts"][0]["track"]["source"],"w11");
+        assert_eq!(result["diagnostic"]["conflicts"][0]["track"]["tags"]["oneway"],"yes");
+        assert!(result["diagnostic"]["tracks"].is_null());
+        assert_eq!(result["variants"],json!([]));
+        assert!(verify(&d,&controls,&[(id(10),true),(id(11),true),(id(12),true)]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn equal_coordinates_do_not_connect_distinct_nodes() -> Result<()> {
+        let d=fixture()?;
+        let result=preview(&d,vec![c(0,None),c(5,None)])?;
+        assert_eq!(result["physical"],"no_shared_path");
+        assert_eq!(result["variants"],json!([]));
+        Ok(())
+    }
+
+    #[test]
+    fn reject_both_diamond_transfer_and_unproved_yard_for_publication() -> Result<()> {
+        let d=fixture()?;
+        let controls=vec![c(0,None),c(3,None)];
+        d.execute("UPDATE edge SET forward=1 WHERE id=?",[id(11)])?;
+        d.execute("UPDATE entity SET class='yard' WHERE id=?",[id(11)])?;
+        let result=preview(&d,controls.clone())?;
+        assert_eq!(result["direction"],"classification_conflict");
+        assert!(result["diagnostic"]["tracks"].is_null());
+        d.execute("UPDATE source_object SET tags=? WHERE ref='n1'",[r#"{"railway":"railway_crossing"}"#])?;
+        assert_eq!(preview(&d,controls)?["physical"],"no_shared_path");
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires the read-only national map test snapshot"]
+    fn live_hongqiao_direction_counterfactual_is_never_publishable()->Result<()> {
+        let path=std::env::var("RS_PORT_TEST_CANONICAL")?;
+        let db=Connection::open_with_flags(path,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let anchor=|source:&str| -> Result<String> {
+            Ok(db.query_row("SELECT id FROM node WHERE source_ref=? AND network='rail'",[source],|r|r.get(0))?)
+        };
+        let a=anchor("osm:node:1944212447")?;
+        let z=anchor("osm:node:3488419734")?;
+        let close=anchor("osm:node:3488419732")?;
+        let edge:String=db.query_row("SELECT t.id FROM edge t JOIN entity e ON e.id=t.id WHERE e.source_ref='osm:way:1160950973' AND t.to_node=?",
+            [&a],|r|r.get(0))?;
+        let r=preview(&db,vec![Control{node:a,line:None,via:Some((edge,false)),label:Some("虹桥北咽喉".into()),offset:None},
+            Control{node:close,line:None,via:None,label:Some("渡线接入端".into()),offset:None},
+            Control{node:z,line:None,via:None,label:Some("虹安端口".into()),offset:None}])?;
+        eprintln!("{}",json!({"physical":r["physical"],"direction":r["direction"],"sources":r["diagnostic"]["conflicts"].as_array().map(|c|
+            c.iter().map(|x|x["track"]["source"].clone()).collect::<Vec<_>>())}));
+        assert_eq!(r["direction"],"direction_conflict");
+        let conflicts=r["diagnostic"]["conflicts"].as_array().context("no direction evidence")?;
+        let ways=conflicts.iter().filter_map(|x|x["track"]["source"].as_str()).collect::<BTreeSet<_>>();
+        assert_eq!(ways,BTreeSet::from(["osm:way:1160950973","osm:way:406263721"]));
+        assert!(r["diagnostic"]["tracks"].is_null());
+        assert_eq!(r["variants"],json!([]));
+        Ok(())
+    }
+}

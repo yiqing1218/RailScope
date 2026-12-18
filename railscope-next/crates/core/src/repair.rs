@@ -11,6 +11,7 @@ use std::{collections::{BTreeMap, BTreeSet, HashMap}, fs, io::{BufRead, BufReade
 pub enum Request {
     Board { day: String },
     Local { query: crate::operations::local_corridor::Query },
+    Ports { query: crate::operations::port_editor::Query },
     Line { id: String },
     Station { id: String },
     Probe { day: String, id: String },
@@ -399,6 +400,6 @@ pub fn execute(path:&Path,canonical_path:&Path,canonical:&Connection,work:&mut C
             tx.commit()?;
             Ok(json!({"revision":revision+1,"status":"draft"}))
         }
-        Request::Line{..}|Request::Local{..}=>unreachable!()
+        Request::Line{..}|Request::Local{..}|Request::Ports{..}=>unreachable!()
     }
 }

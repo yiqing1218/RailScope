@@ -388,7 +388,12 @@ export class MapController {
         filter:['==',['get','role'],role],layout:{'line-cap':'round','line-join':'round'},
         paint:{'line-color':color,'line-width':5,'line-opacity':.9,'line-dasharray':[2.3,1.3]}})
     }
-    this.map.addLayer({id:'seam-contact',source:'seam-preview',type:'circle',filter:['==',['geometry-type'],'Point'],
+    this.map.addLayer({id:'seam-direction',source:'seam-preview',type:'symbol',
+      filter:['==',['get','role'],'direction'],layout:{'text-field':'▲','text-size':12,'text-rotate':['get','heading'],
+        'text-rotation-alignment':'map','text-allow-overlap':false},paint:{'text-color':'#14283b','text-halo-color':'#fff','text-halo-width':1}})
+    this.map.addLayer({id:'seam-conflict',source:'seam-preview',type:'line',filter:['==',['get','role'],'conflict'],
+      paint:{'line-color':'#e43a48','line-width':6,'line-dasharray':[1.1,.85]}})
+    this.map.addLayer({id:'seam-contact',source:'seam-preview',type:'circle',filter:['all',['==',['geometry-type'],'Point'],['!=',['get','role'],'direction']],
       paint:{'circle-radius':7,'circle-color':['match',['get','role'],'arrival','#2365c0','departure','#be6418','#7c3ca9'],
         'circle-stroke-color':'#fff','circle-stroke-width':2}})
     this.map.addLayer({id:'operation-focus',source:'operation-focus',type:'line',

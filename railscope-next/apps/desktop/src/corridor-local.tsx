@@ -6,17 +6,18 @@ import type {MapController} from './map'
 import {corridorKey,describeError,opsApi,type ControlPoint,type Corridor} from './operations-api'
 import type {PlanDetail} from './research-data'
 import type {RepairLine} from './national-repair'
+import {PortCorridor,type PortStep} from './port-corridor'
 
 type Track=[string,boolean]
-type Patch={index:number;from:string;to:string;line:string;tracks:Track[];candidate?:string|null}
+type Patch={index:number;from:string;to:string;line:string;tracks:Track[];candidate?:string|null;controls?:PortStep[];map_scope?:string}
 type Candidate={key:string;lines:string[];seconds:number;rejected:string|null;within_time:boolean;from_upstream:boolean;to_downstream:boolean;
   left_matches:number|null;right_matches:number|null;edge_count:number;track_ids:string[];departure:[string,boolean,number];arrival:[string,boolean,number];points:[number,number][]}
 type Problem={index:number;target:'row'|'join';station:string;status:string;reason:string;kind:string}
 export type SeamDiagnosis={first?:Problem;problems:Problem[];day:string;run:string;snapshot:string}
 type Row=Patch&{status:string;reason:string;from_name:string;to_name:string;from_station:string|null;to_station:string|null;
-  candidate_options?:Candidate[];selected_candidate?:string;display_tracks:Track[];points:[number,number][];geometry:Geometry;original:Omit<Patch,'index'>;candidates:Track[][]}
+  control_error?:string;port_edited?:boolean;candidate_options?:Candidate[];selected_candidate?:string;display_tracks:Track[];points:[number,number][];geometry:Geometry;original:Omit<Patch,'index'>;candidates:Track[][]}
 type Join={index:number;station?:string;location?:string;kind?:string;left_count?:number;right_count?:number;local_pairs?:number;upstream_pairs?:number;pair_choices?:{left:string;right:string;upstream:boolean;downstream:boolean}[];rejected_reasons?:string[];status:string;reason:string|null;arrival?:string;departure?:string;points?:([number,number]|null)[]}
-type Result=SeamDiagnosis&{name:string;draft_source:string;replay_revision:number;chain_complete:boolean;whole_verified:boolean;passenger_verified:boolean;search_limited:boolean;rows:Row[];joins:Join[];failed:number;clock_conflict:boolean;revision:number;
+type Result=SeamDiagnosis&{name:string;graph_scope:string;draft_source:string;replay_revision:number;chain_complete:boolean;whole_verified:boolean;passenger_verified:boolean;search_limited:boolean;rows:Row[];joins:Join[];failed:number;clock_conflict:boolean;revision:number;
   changed:number[];edits:Patch[];ready:boolean;reference?:{id:string;version?:number;source:string;verification:string};publish_error?:string;published?:Corridor}
 type Gap={from_id:string;to_id:string;from:string;to:string;profile:string;affected:number;runs:{id:string;code:string;index:number}[]}
 type Library={corridors:Pick<Corridor,'id'|'version'|'name'>[];gaps:Gap[];published:{id:string;code:string;origin:string;destination:string;corridor:string}[]}
@@ -120,12 +121,12 @@ export function LocalCorridorRepair({snapshot,day,line,run,focus,chooseRun,map,s
   },[active,activeJoin,result?.run])
   function openRow(index:number,join?:Join){
     if(!result)return
-    setActive(index);setActiveJoin(join?.index);setWindow(!join&&result.rows[index]?.status==='bound'?undefined:join?[index,index+1]:[index,index]);showRows(result,index,join)
+    setActive(index);setActiveJoin(join?.index);setWindow(join?[index,index+1]:[index,index]);showRows(result,index,join)
   }
   function adjust(index:number, update:Partial<Patch>){
     if(!result||!windowRows||index<windowRows[0]||index>windowRows[1])return
     setEdits(old=>[...old.filter(x=>x.index!==index),{
-      index,...result.rows[index].original,...old.find(x=>x.index===index),...update,
+      index,...result.rows[index].original,...old.find(x=>x.index===index),controls:undefined,map_scope:undefined,...update,
     }].sort((a,b)=>a.index-b.index))
     setStale(true)
   }
@@ -212,6 +213,12 @@ export function LocalCorridorRepair({snapshot,day,line,run,focus,chooseRun,map,s
                   if(join&&activeJoin!=null)showRows(result,joinIndex,join,[...edits.filter(e=>e.index!==i),edit])
                   else map?.setSeamPreview({type:'FeatureCollection',features:[{type:'Feature',properties:{role:'alternative'},geometry:{type:'LineString',coordinates:c.points}}]})
                 }}/>}
+              <PortCorridor snapshot={snapshot} from={row.original.from} to={row.original.to}
+                controls={input.controls} tracks={input.tracks} selectedTrack={selectedTrack} map={map} day={day} run={activeRun} index={i}
+                previous={result.rows[i-1]?.status==='ok'&&result.rows[i-1]?.to===row.original.from?result.rows[i-1]?.tracks.at(-1):undefined}
+                next={result.rows[i+1]?.status==='ok'&&result.rows[i+1]?.from===row.original.to?result.rows[i+1]?.tracks[0]:undefined}
+                onEdit={(controls,tracks)=>adjust(i,{controls,tracks,map_scope:result.graph_scope,candidate:null,line:''})}/>
+              {row.control_error&&<p className="port-conflict" role="alert">{row.control_error}</p>}
               <details className="dossier-subsection"><summary>高级 · 端点、轨道与方向</summary>
               <div className="local-inputs">
                 <NodeField label="起点／出站节点" station={row.from_station} snapshot={snapshot} value={input.from}

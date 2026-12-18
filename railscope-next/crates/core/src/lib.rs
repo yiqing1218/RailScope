@@ -206,6 +206,7 @@ impl Engine {
             let canonical=pack.connection()?;
             let scope=format!("{snapshot}:{digest}");
             match request {
+                repair::Request::Ports{query}=>operations::port_editor::execute(&canonical,&scope,query),
                 repair::Request::Local{query}=>{
                     let timetable=rusqlite::Connection::open_with_flags(&path,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
                     operations::local_corridor::execute(&timetable,db,&canonical,snapshot,&scope,query)
