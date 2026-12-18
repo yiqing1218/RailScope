@@ -438,7 +438,9 @@ function EndpointCell({snapshot,end,locked,incoming,fromPlace,outgoing,disabled,
   const pair=!!incoming&&!!outgoing
   const shouldFind=!!g||pair
   const typed=(!locked&&name.trim())||''
-  const useLine=!locked&&!!incoming&&(!end||!!typed)
+  // When both lines are set, actual transfer ports take priority over the
+  // one-line catalogue. Typing still lets the user propose a named location.
+  const useLine=!locked&&!!incoming&&(!!typed||!end&&!pair)
   useEffect(()=>{
     if(!open||!useLine){setLinePlaces([]);setLineMessage('');setLineLoading(false);return}
     let live=true

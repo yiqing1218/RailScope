@@ -258,7 +258,7 @@ fn anchor_lines(db:&Connection,from:Option<&Anchor>,to:Option<&Anchor>,name:Opti
                 AND EXISTS (SELECT 1 FROM line_member m JOIN entity t ON t.id=m.member_id
                   JOIN edge e ON e.id=t.id WHERE m.line_id=l.id AND t.kind='rail' AND t.status='operating'
                   AND t.class NOT IN ('unknown','yard','spur','siding','freight') AND (e.forward OR e.reverse))
-                ORDER BY l.name,l.id LIMIT 48")?;
+                ORDER BY l.name,l.id LIMIT 49")?;
             q.query_map(params![prefix,hi],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<rusqlite::Result<_>>()?
         },
     };
@@ -477,17 +477,24 @@ fn draft_line_choices(db:&Connection,from:Option<&Anchor>,to:Option<&Anchor>,nam
             if let Some(label)=row {add(id,&label,"catalog");}
         }
     }
-    if !map_pick&&!name.is_empty()&&options.is_empty(){
+    let mut catalog_limited=false;
+    if !map_pick&&!name.is_empty(){
+        // An explicit search can discover the second line before a transfer
+        // point is picked. Never let one unrelated local match hide the named
+        // catalogue line, but keep all local/connected choices ordered first.
         let catalog=anchor_lines(db,None,None,Some(name))?;
+        catalog_limited=catalog["limited"].as_bool().unwrap_or(false);
         if let Some(rows)=catalog["options"].as_array(){
             for v in rows {
                 if let (Some(id),Some(label))=(v["id"].as_str(),v["name"].as_str()){
-                    options.push(json!({"id":id,"name":label,"evidence":"catalog"}));
+                    if added.insert(id.to_string()){
+                        options.push(json!({"id":id,"name":label,"evidence":"catalog"}));
+                    }
                 }
             }
         }
     }
-    let limited=limited||options.len()>48;
+    let limited=limited||catalog_limited||options.len()>48;
     options.truncate(48);
     Ok(json!({"options":options,"limited":limited}))
 }
@@ -1025,9 +1032,10 @@ mod tests {
         let a=Anchor{id:id(0),group:false};let z=Anchor{id:id(3),group:false};
         assert!(anchor_lines(&d,Some(&a),Some(&z),None)?["options"].as_array().unwrap().is_empty());
         let d0=draft_line_choices(&d,Some(&a),Some(&z),Some("广深"),None,None)?;
-        assert_eq!(d0["options"],json!([{"id":id(60),"name":"广深线","evidence":"departing"}]));
+        assert_eq!(d0["options"],json!([{"id":id(60),"name":"广深线","evidence":"departing"},
+            {"id":id(61),"name":"广深港高速线","evidence":"catalog"}]));
         let pick=draft_line_choices(&d,Some(&a),Some(&z),None,None,Some(&id(10)))?;
-        assert_eq!(pick["options"],d0["options"]);
+        assert_eq!(pick["options"],json!([d0["options"][0].clone()]));
         let catalog=draft_line_choices(&d,Some(&a),Some(&z),Some("广深港"),None,None)?;
         assert_eq!(catalog["options"][0]["evidence"],"catalog");
         let narrow=draft_line_choices(&d,Some(&a),Some(&Anchor{id:id(1),group:false}),None,None,None)?;
