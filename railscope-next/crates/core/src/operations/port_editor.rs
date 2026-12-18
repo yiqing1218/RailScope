@@ -48,6 +48,8 @@ pub enum Query {
     TransferPoints { incoming:String, outgoing:String, group:Option<Anchor> },
     PlacePorts { id:String, departure:bool, line:Option<String> },
     Preview { controls:Vec<Control>, previous:Option<Edge>, next:Option<Edge> },
+    BranchChoices { from:Anchor,to:Option<Anchor>,line:Option<String>,max_meters:u32,
+        from_port:Option<super::branch_search::Port>,to_port:Option<super::branch_search::Port> },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -934,6 +936,53 @@ fn solve(db:&Connection,controls:&[Control],previous:Option<&Edge>,next:Option<&
     Ok(if capped {Found::Limited}else{Found::Missing})
 }
 
+/// Adapt exact named groups/clip anchors to the same bounded core used for
+/// surgical directed search. A missing group never falls back to proximity.
+fn branch_choices(db:&Connection,from:&Anchor,to:Option<&Anchor>,line:Option<&str>,
+    max_meters:u32,from_port:Option<&super::branch_search::Port>,
+    to_port:Option<&super::branch_search::Port>)->Result<Value>{
+    use super::branch_search as branch;
+    ensure!(to.is_some()^line.is_some(),"选择终点或线路其中一项");
+    ensure!((100..=60_000).contains(&max_meters),"搜索范围限 100 米到 60 公里");
+    let start=if let Some(port)=from_port {
+        branch::Anchor::Ports{ports:vec![port.clone()]}
+    }else{
+        branch::Anchor::Nodes{ids:anchor_nodes(db,from)?.into_iter().collect()}
+    };
+    let finish=if let Some(port)=to_port{
+        ensure!(to.is_some(),"股道端点需配属终点");
+        branch::Anchor::Ports{ports:vec![port.clone()]}
+    }else if let Some(a)=to{
+        branch::Anchor::Nodes{ids:anchor_nodes(db,a)?.into_iter().collect()}
+    }else{
+        branch::Anchor::Line{line_id:line.unwrap().into(),nearby_ports:Vec::new()}
+    };
+    if [&start,&finish].iter().any(|x|matches!(x,branch::Anchor::Nodes{ids} if ids.is_empty())) {
+        return Ok(json!({"options":[],"reason":"anchor_has_no_exact_port","limited":false,"visited":0}))
+    }
+    let result=branch::search(db,&start,&finish,branch::Limits{
+        max_meters:f64::from(max_meters),..Default::default()
+    },&std::sync::atomic::AtomicBool::new(false))?;
+    let mut names=HashMap::<String,Vec<Value>>::new();
+    let mut options=Vec::new();
+    for path in &result.candidates{
+        let mut runs=Vec::<Vec<Value>>::new();
+        for c in &path.clips {
+            let row=match names.entry(c.0.clone()){
+                std::collections::hash_map::Entry::Occupied(e)=>e.into_mut(),
+                std::collections::hash_map::Entry::Vacant(e)=>e.insert(lines(db,&c.0)?),
+            };
+            if !row.is_empty()&&runs.last()!=Some(row){runs.push(row.clone());}
+        }
+        options.push(json!({"meters":path.meters,"tracks":path.clips,"line_runs":runs,"evidence":"directed_topology_only"}));
+    }
+    let limited=result.state_limit||result.length_limit||result.depth_limit||result.candidate_limit;
+    Ok(json!({"options":options,"limited":limited,"visited":result.expanded,
+        "state_limit":result.state_limit,"length_limit":result.length_limit,"depth_limit":result.depth_limit,
+        "candidate_limit":result.candidate_limit,
+        "reason":if !options.is_empty() {"branches"} else if limited {"search_limited"} else {"no_directed_branch"}}))
+}
+
 fn valid_controls(db:&Connection,controls:&[Control])->Result<()>{
     ensure!((2..=18).contains(&controls.len()),"请选择 2–18 个轨道端点");
     let mut seen=BTreeSet::new();
@@ -1058,6 +1107,8 @@ pub(crate) fn execute(db:&Connection,scope:&str,q:Query)->Result<Value>{
         Query::DraftLineChoices{from,to,name,line_id,edge_id}=>draft_line_choices(db,from.as_ref(),to.as_ref(),name.as_deref(),line_id.as_deref(),edge_id.as_deref()),
         Query::LinePlaces{line,from,name}=>line_places(db,&line,from.as_deref(),name.as_deref()),
         Query::TransferPoints{incoming,outgoing,group}=>transfer_points(db,&incoming,&outgoing,group.as_ref()),
+        Query::BranchChoices{from,to,line,max_meters,from_port,to_port}=>
+            branch_choices(db,&from,to.as_ref(),line.as_deref(),max_meters,from_port.as_ref(),to_port.as_ref()),
         Query::PlacePorts{id,departure,line}=>place_ports(db,&id,departure,line.as_deref()),
         Query::Preview{controls,previous,next}=>{
             valid_controls(db,&controls)?;
@@ -1330,6 +1381,26 @@ mod tests {
         assert_ne!(x["first"]["id"],x["second"]["id"]);
         assert!(x["tracks"].as_array().is_some_and(|v|!v.is_empty()));
         eprintln!("{}",x);
+        Ok(())
+    }
+
+    #[test]
+    fn scoped_branch_search_discovers_paths_with_partial_constraints() -> Result<()> {
+        let d=fixture()?;
+        for (i,name) in [(60,"A"),(61,"B")] {
+            d.execute("INSERT INTO entity VALUES(?1,?2,'','line','operating','railway')",params![id(i),name])?;
+        }
+        let start=Anchor{id:id(0),group:false};let end=Anchor{id:id(3),group:false};
+        d.execute("UPDATE edge SET forward=1 WHERE id=?",[id(11)])?;
+        let path=json!([[id(10),true,0.0,1.0],[id(11),true,0.0,1.0],[id(12),true,0.0,1.0]]);
+        let q=branch_choices(&d,&start,Some(&end),None,1000,None,None)?;
+        assert_eq!(q["options"][0]["tracks"],path);
+        let r=branch_choices(&d,&start,None,Some(&id(61)),1000,None,None)?;
+        assert_eq!(r["options"][0]["tracks"],json!([[id(10),true,0.0,1.0],[id(11),true,0.0,1.0]]));
+        d.execute("UPDATE source_object SET tags=? WHERE ref='n1'",[r#"{"railway":"railway_crossing"}"#])?;
+        assert_eq!(branch_choices(&d,&start,Some(&end),None,1000,None,None)?["options"],json!([]));
+        assert!(branch_choices(&d,&start,None,None,1000,None,None).is_err());
+        assert!(branch_choices(&d,&start,Some(&end),None,60_001,None,None).is_err());
         Ok(())
     }
 

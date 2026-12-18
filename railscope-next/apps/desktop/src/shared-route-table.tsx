@@ -6,7 +6,7 @@ import type {Summary} from './api'
 import type {MapLinePick} from './map-corridor-pick'
 import {describeError,opsApi,type ControlStep,type Corridor,type CorridorPreview} from './operations-api'
 
-type End={id:string;name:string;point?:[number,number];nearby?:boolean;clip?:boolean;place_id?:string;group?:boolean;entry?:string;choice_key?:string;connector?:[string,boolean][];evidence?:string;source_ref?:string;reference?:string}
+type End={id:string;name:string;point?:[number,number];nearby?:boolean;clip?:boolean;place_id?:string;group?:boolean;entry?:string;choice_key?:string;connector?:[string,boolean][];track?:string;forward?:boolean;fraction?:number;evidence?:string;source_ref?:string;reference?:string}
 type LineEvidence='connected'|'departing'|'arriving'|'station_record'|'nearby'|'catalog'
 type Line={id:string;name:string;evidence?:LineEvidence}
 const evidenceLabel:Record<LineEvidence,string>={connected:'两端可接',departing:'起点可选 · 后续待核验',arriving:'终点可接 · 来向待核验',
@@ -16,6 +16,8 @@ type Segment={from:End|null;to:End|null;line_id?:string|null;line_name?:string|n
 type Readback={group?:string|null;reference_source?:string;refs:{code:string;run:string}[];rows:Segment[];
   projection?:Segment[];first:string;last:string}
 type Draft={key:number;end:End|null;line:Line|null;segment?:Segment;status:string}
+type BranchResult={options:{meters:number;tracks:[string,boolean,number,number][];line_runs:Line[][]}[];
+  reason:string;limited:boolean;visited:number}
 type LocalCheck={row:number;messages:string[]}
 type SavedRow=Pick<Draft,"key"|"end"|"line"|"status">
 type Saved={revision:number;proposed:{signature:string;order:number[];edits:SavedRow[]}}
@@ -31,6 +33,8 @@ const query=<T,>(snapshot:string,operation:string,args:Record<string,unknown>)=>
   invoke<T>('national_repair',{snapshot,request:{action:'ports',query:{operation,...args}}})
 const anchor=(e:End|null|undefined,arrival=false)=>e?.id?{id:(e.group||e.clip)&&e.place_id?e.place_id:arrival?e.entry??e.id:e.id,group:!!(e.group||(e.clip&&e.place_id))}:null
 const lineCatalogAnchor=(e:End|null|undefined)=>e?.place_id&&!e.nearby?{id:e.place_id,group:true}:anchor(e)
+const preciseBranchPort=(e:End|null|undefined)=>e?.track&&typeof e.forward==='boolean'&&typeof e.fraction==='number'?
+  {edge:e.track,forward:e.forward,fraction:e.fraction}:null
 const endpointKey=(e:End)=>JSON.stringify([e.entry??e.id,e.id,e.connector??[]])
 const fixed=(label:string,group?:string|null,source?:End|null):End=>source?.id?
   {...source,name:label,place_id:group??source.place_id}:{id:group??'',name:label,place_id:group??undefined,group:!!group}
@@ -50,6 +54,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
   const [result,setResult]=useState<CorridorPreview>(),[pending,setPending]=useState(false)
   const [changed,setChanged]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
   const [localCheck,setLocalCheck]=useState<LocalCheck>()
+  const [branch,setBranch]=useState<{row:number;result:BranchResult;mode:string}>()
   const [mapChoices,setMapChoices]=useState<{key:number;lines:Line[]}>()
   const handledMapPick=useRef<number|undefined>(undefined)
   const nextKey=useRef(10000)
@@ -62,7 +67,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
   useEffect(()=>{
     let live=true
     setRows([]);setData(undefined);setChanged(false);setPending(false);setResult(undefined)
-    setActive(undefined);setRepair(undefined);setLocalCheck(undefined);setMapChoices(undefined);setNotice('');setError('');setRevision(0);base.current=[];signature.current=''
+    setActive(undefined);setRepair(undefined);setLocalCheck(undefined);setBranch(undefined);setMapChoices(undefined);setNotice('');setError('');setRevision(0);base.current=[];signature.current=''
     void Promise.all([
       invoke<Readback>('national_repair',{snapshot,request:{action:'shared',day:run.day,run:run.id}}),
       repairCall<Saved|null>('draft').catch(()=>null)
@@ -100,7 +105,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
   },[highlight,data])
   function change(v:Draft[]){
     if(!enabled)return
-    setRows(v);setChanged(true);setResult(undefined);setLocalCheck(undefined);setNotice('');setError('');show(null)
+    setRows(v);setChanged(true);setResult(undefined);setLocalCheck(undefined);setBranch(undefined);setNotice('');setError('');show(null)
   }
   function endpoint(i:number,e:End){
     change(rows.map((v,j)=>j===i?{...v,end:e,status:j===rows.length-1?'terminal':v.status==='failed'?'failed':'pending'}:
@@ -130,7 +135,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
     if(!enabled)return
     setRows(current=>current.map((r,i)=>r.key===key&&i<current.length-1?
       {...r,line,status:r.status==='failed'?'failed':'pending'}:r))
-    setChanged(true);setResult(undefined);setLocalCheck(undefined);setMapChoices(undefined);setError('');show(null)
+    setChanged(true);setResult(undefined);setLocalCheck(undefined);setBranch(undefined);setMapChoices(undefined);setError('');show(null)
     setNotice(fromMap?'已填入 '+line.name+'。只改草稿，未校验或应用。':'')
   }
   useEffect(()=>{
@@ -229,6 +234,18 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
       setLocalCheck({row:key,messages})
     }finally{setPending(false)}
   }
+  async function scanBranch(mode:'ends'|'line'){
+    if(!enabled||!selected)return
+    const a=anchor(selected.end), b=mode==='ends'?anchor(rows[selectedIndex+1]?.end,true):null
+    const l=mode==='line'?selected.line?.id:null
+    if(!a||!b&&!l)return
+    setPending(true);setBranch(undefined);setError('')
+    try{
+      const r=await query<BranchResult>(snapshot,'branch_choices',{from:a,to:b,line:l,max_meters:mode==='ends'?60000:12000,
+        from_port:preciseBranchPort(selected.end),to_port:mode==='ends'?preciseBranchPort(rows[selectedIndex+1]?.end):null})
+      setBranch({row:selected.key,result:r,mode:mode==='ends'?'两端点':'端点到选定线路'})
+    }catch(e){setError(describeError(e))}finally{setPending(false)}
+  }
   const previewable=enabled&&changed&&rows.length>=2&&rows.length<=384&&rows.every((r,i)=>usable(r)&&(i===rows.length-1||r.line?.id))
   async function preview(){
     if(!previewable||!data)return
@@ -288,6 +305,10 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
         <button type="button" className="secondary compact" disabled={!canInsert||selectedIndex===0} onClick={()=>insert('before')}>上方插入</button>
         <button type="button" className="secondary compact" disabled={!canInsert||selectedIndex===rows.length-1} onClick={()=>insert('after')}>下方插入</button>
         <button type="button" className="secondary compact" disabled={!enabled||!selected} onClick={()=>void verifySelected()}>核验选中行</button>
+        <button type="button" className="secondary compact" disabled={!enabled||!anchor(selected?.end)||!anchor(rows[selectedIndex+1]?.end,true)}
+          onClick={()=>void scanBranch('ends')}>两端查分叉</button>
+        <button type="button" className="secondary compact" disabled={!enabled||!anchor(selected?.end)||!selected?.line}
+          onClick={()=>void scanBranch('line')}>端点找线路</button>
         {selected&&selected.key>=10000&&<button type="button" className="secondary compact" disabled={!canRemove} onClick={removeSelected}>移除插入行</button>}
       </div>
       <small className="shared-wheel-hint">下拉框聚焦后，可用滚轮逐项选择。</small>
@@ -295,6 +316,17 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
     {localCheck&&localCheck.row===active&&<div className="shared-local-check" role="status" aria-label="选中行核验结果">
       {localCheck.messages.map(msg=><div key={msg}>{msg}</div>)}
       <small>只核对此处有向拓扑，不等于整趟径路通过。</small>
+    </div>}
+    {branch&&branch.row===active&&<div className="shared-local-check" role="status" aria-label="选中行分叉候选">
+      <strong>{branch.mode} · {branch.result.options.length} 条候选 · 已访问 {branch.result.visited} 个状态</strong>
+      {branch.result.options.map((r,i)=><div key={JSON.stringify(r.tracks)}>
+        {i+1}. {(r.meters/1000).toFixed(2)} 公里，{r.tracks.length} 段轨道
+        {r.line_runs.length>0?' · '+r.line_runs.map(l=>l.map(x=>x.name).join('／')).join(' → '):' · 无独立线路名'}
+      </div>)}
+      {branch.result.reason==='anchor_has_no_exact_port'&&<small>该站或线路所未绑定确切轨端；请从地图选实际端口，不能用附近坐标代替。</small>}
+      {branch.result.reason==='no_directed_branch'&&<small>本次端口和方向的约束下未找到接续。</small>}
+      {branch.result.limited&&<small>已达到本次距离、方向状态或候选上限，不等于无解。</small>}
+      <small>只核实有向实体拓扑，不代表乘降、实车走行或整趟已通过。</small>
     </div>}
     {data?<div className="shared-grid shared-heading"><span>端点</span><span>线路（驶向下一端点）</span></div>:
       !error&&<p className="atlas-empty">正在读取通道…</p>}
