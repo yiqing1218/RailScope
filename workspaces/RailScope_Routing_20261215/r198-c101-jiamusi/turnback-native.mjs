@@ -31,6 +31,6 @@ try{
   assert.ok(!(await invoke({action:'frame',day:q.negative,seconds:q.stops[1][2]})).some(p=>p.id===q.run));
   wrong_day++; results.push({run:q.run,day:q.day,points:q.samples.length});
  }
- const report={isolated_only:true,points,wrong_day,results};assert.equal(points,96);assert.equal(wrong_day,6);
- await writeFile('turnback-fixture/native-verified.json',JSON.stringify(report));console.log(JSON.stringify(report));
+ const formal=process.env.RS_TURNBACK_FORMAL==="1"; const report={isolated_only:!formal,points,wrong_day,results};assert.equal(points,96);assert.equal(wrong_day,6);
+ await writeFile(formal?'formal-turnback-six/native-verified.json':'turnback-fixture/native-verified.json',JSON.stringify(report));console.log(JSON.stringify(report));
 }finally{ws.close()}
