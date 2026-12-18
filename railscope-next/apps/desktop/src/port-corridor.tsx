@@ -118,7 +118,7 @@ export function PortCorridor({snapshot,from,to,controls,tracks,selectedTrack,map
     else groups.set(key,{...c,fragments:[c.track.id]})
   }
   return <details className="dossier-subsection port-corridor">
-    <summary>有向端口编排 · 可在站内插入节点和线路</summary>
+    <summary>走行节点与线路 · 可在站内或站外换线</summary>
     <ol className="port-steps" aria-label="通道控制端点">
       {draft.map((s,i)=><li key={i}><button type="button" aria-current={i===at} className="secondary compact" onClick={()=>setSlot(i)}>
         {i+1}. {idLabel(s)}{s.via?(s.via[1]?' · 顺向出发':' · 逆源方向出发'):''}{s.line?' · 已限线路':''}{s.offset!=null?' · 轨内 '+Math.round(s.offset*100)+'%':''}

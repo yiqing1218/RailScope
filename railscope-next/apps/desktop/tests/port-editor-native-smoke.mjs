@@ -71,6 +71,12 @@ await ev('(()=>{const e=document.querySelector("[aria-label=搜索全国车次]"
 await wait(()=>ev('(()=>{const b=[...document.querySelectorAll(".national-run-row")].find(x=>x.innerText.includes("G7314"));if(b){b.click();return true}})()'),'G7314 search result')
 await wait(()=>ev('document.querySelector(".national-inspector-heading h2")?.textContent.trim()==="G7314"'),'G7314 detail')
 await ev('[...document.querySelectorAll(".national-work-tabs button")].find(x=>x.textContent.trim()==="通道").click()')
+assert.deepEqual(await ev('[...document.querySelectorAll(".national-work-tabs button")].map(b=>b.textContent.trim())'),['时刻表','运行图','通道'])
+await wait(()=>ev('!!document.querySelector("[aria-label=统一通道工作区] .local-rows")'),'single route editor')
+await ev('window.__rsRouteEditor=document.querySelector(".local-rows");document.querySelector(".national-repair-entry").click()')
+await wait(()=>ev('!!document.querySelector("[aria-label=统一通道工作区] .repair-workbench")'),'issues are visible inside editor')
+assert.equal(await ev('window.__rsRouteEditor===document.querySelector(".local-rows")'),true,'issue navigation must not replace active route draft')
+await ev('[...document.querySelectorAll("[aria-label=统一通道工作区] button")].find(x=>x.textContent.trim()==="收起共用问题").click()')
 const row='#local-row-'+index
 await wait(()=>ev('!!document.querySelector('+JSON.stringify(row+' .local-row')+')'),'local corridor row')
 await ev('document.querySelector('+JSON.stringify(row+' .local-row')+').click()')

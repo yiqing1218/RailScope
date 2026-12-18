@@ -1,9 +1,7 @@
 import {useEffect,useMemo,useState} from 'react'
 import {invoke} from '@tauri-apps/api/core'
-import {ClipboardList,Crosshair,GitPullRequest,Search} from 'lucide-react'
+import {ClipboardList,Crosshair,Search} from 'lucide-react'
 import type {Geometry} from 'geojson'
-import type {SeamDiagnosis} from './corridor-local'
-import type {PlanDetail} from './research-data'
 
 export type RepairLine={id:string;name:string}
 type Station=[name:string,id:string|null,x:number|null,y:number|null,match:string]
@@ -32,25 +30,16 @@ const matchesRun=(r:Run,q:string)=>[r.id,r.code,r.origin,r.destination].some(x=>
 const title=(x:Issue)=>[x.from_station?.[0],x.via_station?.[0],x.to_station?.[0]].filter(Boolean).join(' → ')||kind[x.reason]||x.reason
 const state=(x:Issue)=>x.archived?'历史诊断':x.reason==='override'?'已应用':x.reason==='undone'?'已撤销':x.runs.some(r=>r.revision)?'有草稿':['pending','pending_pair'].includes(x.reason)?'待诊断':'待补证据'
 const xy=(s?:Station|null):[number,number]|undefined=>s&&s[2]!=null&&s[3]!=null?[s[2],s[3]]:undefined
-const fmt=(s:number|null)=>s==null?'—':(s>=86400?'次日 ':'')+String(Math.floor(s/3600)%24).padStart(2,'0')+':'+String(Math.floor(s/60)%60).padStart(2,'0')
 
-export function NationalRepair({snapshot,day,line,detail,show,focus,chooseRun,edit,openLocal,refresh,selectedTrack}:{snapshot:string;day:string;line?:RepairLine;detail?:PlanDetail|null;
+export function NationalRepair({snapshot,day,line,show,focus,chooseRun,openLocal,refresh,selectedTrack}:{snapshot:string;day:string;line?:RepairLine;
   show:(geometry:Geometry|null)=>void;focus:(points:[number,number][])=>void;chooseRun:(id:string)=>void;
-  edit:(run:PlanDetail,from?:string,to?:string)=>void;openLocal:(id:string,index?:number,join?:boolean)=>void;refresh:number;selectedTrack?:string}){
-  const [seam,setSeam]=useState<SeamDiagnosis>()
-  useEffect(()=>{
-    setSeam(undefined)
-    if(!detail||detail.day!==day||detail.corridor)return
-    let alive=true
-    void request<SeamDiagnosis>(snapshot,'local',{query:{day,run:detail.id}}).then(value=>{if(alive)setSeam(value)}).catch(()=>{})
-    return ()=>{alive=false}
-  },[snapshot,day,detail?.id,detail?.corridor,refresh])
+  openLocal:(id:string,index?:number,join?:boolean)=>void;refresh:number;selectedTrack?:string}){
   const [board,setBoard]=useState<Board>()
   const [track,setTrack]=useState<LineResult>()
   const [query,setQuery]=useState('')
   const [filter,setFilter]=useState('')
   const [status,setStatus]=useState('')
-  const [tab,setTab]=useState<'groups'|'line'|'train'>(detail?'train':'groups')
+  const [tab,setTab]=useState<'groups'|'line'>('groups')
   const [selection,setSelection]=useState<{key:string;id:string}>()
   const [dir,setDir]=useState('relation_forward')
   const [broken,setBroken]=useState(true)
@@ -94,8 +83,6 @@ export function NationalRepair({snapshot,day,line,detail,show,focus,chooseRun,ed
   },[snapshot,day])
   const active=board?.groups.find(x=>x.key===selection?.key)
   const run=active?.runs.find(r=>r.id===selection?.id)
-  const currentForRun=useMemo(()=>board?.groups.filter(x=>x.runs.some(r=>r.id===detail?.id))
-    .sort((a,b)=>(a.runs.find(r=>r.id===detail?.id)?.seq??Infinity)-(b.runs.find(r=>r.id===detail?.id)?.seq??Infinity))??[],[board,detail?.id])
   const draw=(points:[number,number][])=>{
     show(points.length?{type:'MultiPoint',coordinates:points}:null)
     if(points.length)focus(points)
@@ -126,7 +113,7 @@ export function NationalRepair({snapshot,day,line,detail,show,focus,chooseRun,ed
   }
   return <div className="repair-workbench">
     <header className="repair-head"><span className="atlas-panel-icon"><ClipboardList size={18}/></span>
-      <div><strong>问题诊断与修复</strong><small>{day||'选择运营日'} · 当前快照</small></div></header>
+      <div><strong>共用问题 · 在通道中修改</strong><small>{day||'选择运营日'} · 当前快照</small></div></header>
     {board&&<div className="repair-counts">
       <span><b>{board.groups.length}</b>问题组</span><span><b>{board.affected}</b>受影响实例</span>
       <span><b>{board.applied}</b>运行覆盖</span><span><b>{board.bound} / {board.total}</b>库内参考径路</span>
@@ -135,7 +122,6 @@ export function NationalRepair({snapshot,day,line,detail,show,focus,chooseRun,ed
     {board?.audit==='other_day'&&<p className="repair-note">此运营日没有对应台账，列表按实时计划库显示待诊断记录。</p>}
     <nav className="atlas-segmented repair-nav" aria-label="诊断入口">
       <button aria-pressed={tab==='groups'} onClick={()=>{setTab('groups');setLimit(36)}}>共用缺口</button>
-      <button aria-pressed={tab==='train'} onClick={()=>setTab('train')}>按车次查</button>
       {line&&<button aria-pressed={tab==='line'} onClick={()=>setTab('line')}>按线路查</button>}
     </nav>
     {tab==='groups'&&<>
@@ -172,20 +158,6 @@ export function NationalRepair({snapshot,day,line,detail,show,focus,chooseRun,ed
       <h4>跨线与站场接续</h4><p className="repair-note">按运行实例检查到达与出发股道，线路成员的相邻关系仅用于本线检查。</p>
       <button className="secondary compact" onClick={()=>{setFilter('transfer_incompatible');setTab('groups')}}>查看站端接续问题</button>
     </div>}
-    {tab==='train'&&(detail?<div className="repair-train">
-      <div className="repair-tools"><b>{detail.display_code??detail.code}</b><time>{detail.day}</time>
-        {currentForRun.length>0&&!seam&&detail.corridor&&<button className="secondary compact" onClick={()=>select(currentForRun[0],detail.id)}>定位第一个问题</button>}</div>
-      {!detail.corridor&&<button className="local-first" onClick={()=>openLocal(detail.id,seam?.first?.index,seam?.first?.target==='join')}>
-        <Crosshair size={16}/><span>{seam?.first?'首个已定位卡点 · '+seam.first.station:'打开当前车次接缝诊断'}<small>{seam?.first?.reason??'按本运营日、实例和快照核验'}</small></span></button>}
-      {seam?.problems.filter(p=>p.status==='failed'||p.status==='separate').map(p=><button key={p.target+p.index} className="local-problem" data-state={p.status}
-        onClick={()=>openLocal(detail.id,p.index,p.target==='join')}>{p.station} · {p.reason}</button>)}
-      <table><thead><tr><th>停站</th><th>到达</th><th>停车</th><th>出发</th></tr></thead><tbody>{detail.stops.map(s=><tr key={s.seq} data-issue={currentForRun.some(x=>x.runs.find(r=>r.id===detail.id)?.seq===s.seq)}>
-        <td>{s.name}</td><td>{fmt(s.arrival)}</td><td>{s.arrival!=null&&s.departure!=null?Math.max(0,s.departure-s.arrival)+' 秒':'—'}</td><td>{fmt(s.departure)}</td>
-      </tr>)}</tbody></table>
-      {detail.identity_events?.map((e,i)=><p key={i}>{e.kind==='direction_change'?'换向':'途中变号'} · 第 {e.seq+1} 站</p>)}
-      {detail.corridor&&!currentForRun.length&&<p className="repair-note">此实例已有参考径路，当前无诊断问题。</p>}
-      {currentForRun.map(x=><button className="repair-instance" key={x.key} onClick={()=>select(x,detail.id)}><b>{kind[x.reason]??x.reason}</b><span>{title(x)}</span></button>)}
-    </div>:<p className="atlas-empty">从左栏选择车次，或在共用缺口中展开运行实例。</p>)}
     {active&&run&&<section className="repair-detail" aria-label="问题详情">
       <h3>{run.code||'资料记录'} · {title(active)}</h3><small>{run.day} · {active.source} · {kind[active.reason]??active.reason}</small>
       <small><code>{run.id}</code>{run.source[0]&&' · '+run.source[0]}{run.source[2]&&' · '+run.source[2]}</small>
@@ -206,10 +178,7 @@ export function NationalRepair({snapshot,day,line,detail,show,focus,chooseRun,ed
       {!active.archived&&<>
         <div className="repair-tools">
           {run.seq!=null&&<button className="secondary compact" onClick={()=>openLocal(run.id,Math.max(0,run.seq??0))}>定位到通道断点</button>}
-          <button className="secondary compact" disabled={detail?.id!==run.id||!detail.stops[0]?.rail_id||!detail.stops.at(-1)?.rail_id} onClick={()=>detail&&edit(detail)}><GitPullRequest size={14}/>打开通道编排</button>
-          <button className="secondary compact" disabled={detail?.id!==run.id||!active.from_station?.[1]||!active.to_station?.[1]}
-            onClick={()=>detail&&edit(detail,active.from,active.to)}>编排问题区间</button>
-          <button className="secondary compact" onClick={()=>setTab('train')}>查看逐站</button>
+          {run.seq==null&&<button className="secondary compact" onClick={()=>openLocal(run.id)}>打开本车通道</button>}
           <button className="secondary compact" onClick={()=>{
             setMessage('正在复查当前实例的区间与站端…')
             void request(snapshot,'probe',{day:run.day,id:run.id}).then(v=>{setProbe(v);setMessage('当前实例复查完成')}).catch(e=>setMessage(String(e)))

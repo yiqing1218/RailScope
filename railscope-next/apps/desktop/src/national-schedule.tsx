@@ -82,7 +82,7 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
   const [localApply,setLocalApply]=useState<{run:string;key:string}>()
   const [routeFrom,setRouteFrom]=useState('0')
   const [routeTo,setRouteTo]=useState('')
-  const [view,setView]=useState<'stops'|'chart'|'corridor'|'repair'>(initialCorridor?'corridor':'stops')
+  const [view,setView]=useState<'stops'|'chart'|'corridor'>(initialCorridor?'corridor':'stops')
   const [chartView,setChartView]=useState<'train'|'section'>('section')
   const [section,setSection]=useState<SectionEndpoints>(emptySection)
   const [error,setError]=useState('')
@@ -225,25 +225,15 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
     setView('chart')
     revealRight()
   }
-  useEffect(()=>{if(repairEntry)setView('repair')},[repairEntry])
+  const [showIssues,setShowIssues]=useState(false)
+  useEffect(()=>{if(repairEntry){setShowIssues(true);setView('corridor')}},[repairEntry])
   useEffect(()=>{
     if(localLine){setLocalFocus(undefined);setView('corridor');revealRight()}
   },[localLine?.seq,localLine?.id])
   function showLocal(run:string,index?:number,join?:boolean){
-    setLocalFocus(index===undefined?undefined:{run,index,join});select(run);setView('corridor');setPlaying(false);revealRight()
+    setLocalFocus(index===undefined?undefined:{run,index,join});select(run);setView('corridor');setShowIssues(false);setPlaying(false);revealRight()
   }
   useEffect(()=>{if(initialCorridor)setView('corridor')},[initialCorridor])
-  useEffect(()=>{if(view==='repair')return ()=>map?.setExact(null)},[view,map])
-  function repairCorridor(item:PlanDetail,from?:string,to?:string){
-    const anchor=(stop:PlanStop|undefined):Summary|undefined=>{
-      if(!stop?.rail_id||stop.x==null||stop.y==null)return
-      return {id:stop.rail_id,name:stop.name,kind:'station',class:'rail_station',status:'operating',
-        render_id:0,bounds:[stop.x,stop.y,stop.x,stop.y]}
-    }
-    const start=anchor(from?item.stops.find(s=>s.station_id===from):item.stops[0])
-    const end=anchor(to?item.stops.find(s=>s.station_id===to):item.stops.at(-1))
-    if(start&&end){setPlaying(false);editCorridor(start,end,!from&&!to)}
-  }
   function locateRun(){
     if(locating)return
     setFollow(false)
@@ -275,15 +265,17 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
     downloadFile(new Blob(['\ufeff',content],{type:'text/csv;charset=utf-8'}),detail.day+'-'+(detail.display_code??detail.code).replaceAll('/','-'),'csv')
   }
   function openRepair(){
-    setView('repair')
+    setShowIssues(true)
+    setView('corridor')
+    setPlaying(false)
     revealRight()
   }
   return <><section className="atlas-card national-schedule" aria-label="国铁运行目录与时间控制">
     <header className="atlas-panel-heading"><span className="atlas-panel-icon"><TrainFront size={20}/></span>
       <div><h2>国铁运行</h2><small>全国计划回放 · 北京时间</small></div>
       <button className="icon framed" aria-label="退出国铁运行" onClick={close}><X size={17}/></button></header>
-    <button className="secondary national-repair-entry" aria-expanded={view==='repair'} onClick={openRepair}>
-      <ClipboardList size={17}/><span>问题诊断与修复</span><ChevronRight size={16}/>
+    <button className="secondary national-repair-entry" aria-expanded={view==='corridor'&&showIssues} onClick={openRepair}>
+      <ClipboardList size={17}/><span>查看通道问题</span><ChevronRight size={16}/>
     </button>
     {index===undefined?<p className="atlas-empty">正在读取时刻索引…</p>:!index?<p className="atlas-empty">当前安装缺少已编译资料。</p>:<>
       <div className="national-plan-clock">
@@ -398,8 +390,7 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
     <nav className="atlas-segmented national-work-tabs" aria-label="运行工作区选项">
       <button aria-pressed={view==='stops'} onClick={()=>setView('stops')}>时刻表</button>
       <button aria-pressed={view==='chart'} onClick={()=>setView('chart')}>运行图</button>
-      <button aria-pressed={view==='repair'} onClick={openRepair}>问题诊断与修复</button>
-      <button aria-pressed={view==='corridor'} onClick={()=>setView('corridor')}>通道</button>
+      <button aria-pressed={view==='corridor'} onClick={()=>{setShowIssues(false);setView('corridor')}}>通道</button>
     </nav>
     {detail&&<div className="national-inspector-actions">
       <button className="secondary compact" onClick={locateRun} disabled={locating}><Crosshair size={14}/>{locating?'更新列车位置…':'地图定位'}</button>
@@ -409,12 +400,6 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
       {view==='corridor'&&routeBounds&&<button className="secondary compact" onClick={()=>{setFollow(false);map?.fit(routeBounds,12)}}>查看全程</button>}
     </div>}
     <div className="national-inspector-content">
-      {view==='repair'&&<NationalRepair snapshot={snapshot} day={day} line={repairEntry?.line} detail={detail} selectedTrack={selectedRepairTrack}
-        chooseRun={select} edit={repairCorridor} openLocal={showLocal} show={geometry=>map?.setExact(geometry)} refresh={revision}
-        focus={points=>{if(points.length){
-          const x=points.map(p=>p[0]),y=points.map(p=>p[1])
-          map?.fit([Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)],14)
-        }}}/>}
       {view==='stops'&&(detail?<>
         {detail.stops.length>1&&<div className="section-shortcut"><button className="secondary compact"
           onClick={()=>openSection(detail.stops)}>用首末站查区间运行图</button></div>}
@@ -447,20 +432,22 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
           <NationalSectionChart day={date?.day??''} time={time} endpoints={section} setEndpoints={setSection}
             selection={selection} openRun={pickSectionRun} seek={seek} locate={locateEndpoints}/>}
       </>}
-      {view==='corridor'&&<>
+      {view==='corridor'&&<section aria-label="统一通道工作区">
+        <button className="secondary compact" aria-expanded={showIssues} onClick={()=>setShowIssues(v=>!v)}>
+          {showIssues?'收起共用问题':'查看共用问题'}
+        </button>
+        {showIssues&&<NationalRepair snapshot={snapshot} day={day} line={repairEntry?.line??localLine} selectedTrack={selectedRepairTrack}
+          chooseRun={select} openLocal={showLocal} show={geometry=>map?.setExact(geometry)} refresh={revision}
+          focus={points=>{if(points.length){
+            const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
+            map?.fit([Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],14)
+          }}}/>}
         <LocalCorridorRepair snapshot={snapshot} day={day} line={localLine} run={detail}
           focus={localFocus} chooseRun={showLocal} map={map} selectedTrack={selectedRepairTrack}
           accepted={corridor=>{if(detail?.id)setLocalApply({run:detail.id,key:corridorKey(corridor)})}}/>
         {detail?<>
-          {detail.missing_intervals&&<details className="dossier-subsection">
-            <summary>径路缺口{detail.missing_intervals.length?` · ${detail.missing_intervals.length} 段`:''}</summary>
-            {detail.missing_intervals.length?<ol className="dossier-stations">{detail.missing_intervals.map((gap,index)=><li key={index}>
-              <span title={`${gap.from_id??gap.from_code} → ${gap.to_id??gap.to_code}`}>{gap.from_name} → {gap.to_name}</span>
-              <small>{gap.reason==='station_identity'?'需要核对时刻表站与地图实体的对应关系':'缺同类有向区段的参考径路'}</small>
-            </li>)}</ol>:<p className="atlas-empty">相邻停站各有候选区段。仍需核对站端接续、允许转向或折返依据。</p>}
-          </details>}
           <details className="dossier-subsection corridor-flow-card">
-            <summary><span className="corridor-step-number">01</span>编排走行通道</summary>
+            <summary>另建可复用通道</summary>
             <p className="corridor-hint">选起终点和途经线路；同一对端点可以保存多套走法。</p>
             <label>起点<select value={routeFrom} onChange={e=>setRouteFrom(e.target.value)}>
               {detail.stops.map((stop,i)=><option key={stop.seq} value={i} disabled={!stop.rail_id||!stationPoint(stop)}>{stop.name}</option>)}
@@ -482,7 +469,7 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
           </details>
           <NationalCorridorApply key={detail.id+':'+(localApply?.run===detail.id?localApply.key:initialCorridor)} snapshot={snapshot} run={detail} initialCorridor={localApply?.run===detail.id?localApply.key:initialCorridor} show={previewCorridor} refresh={refreshRoute}/>
       </>:!localLine&&<p className="atlas-empty">选择车次或线路后可查看通道原顺序和局部修复。</p>}
-      </>}
+      </section>}
     </div>
   </section>,rightDock)}
   </>
