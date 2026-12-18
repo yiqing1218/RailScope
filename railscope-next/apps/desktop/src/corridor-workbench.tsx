@@ -210,13 +210,16 @@ export function WheelSelect({value,onValue,...props}:Omit<SelectHTMLAttributes<H
     const select=ref.current
     if(!select)return
     const wheel=(event:WheelEvent)=>{
-      if(document.activeElement!==select||select.disabled||!event.deltaY)return
+      if(document.activeElement!==select||select.disabled||!event.deltaY||event.ctrlKey)return
+      // A focused selector owns vertical wheel steps, including at its ends.
+      // Unfocused controls leave the containing panel free to scroll.
+      event.preventDefault()
+      event.stopPropagation()
       const direction=Math.sign(event.deltaY)
       const options=Array.from(select.options)
       for(let index=select.selectedIndex+direction;index>=0&&index<options.length;index+=direction){
         const option=options[index]
         if(!option.disabled&&option.value){
-          event.preventDefault()
           onValue(option.value)
           break
         }

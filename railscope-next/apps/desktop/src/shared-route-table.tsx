@@ -1,9 +1,8 @@
-import {useEffect,useRef,useState,type ReactNode} from 'react'
+import {useEffect,useId,useRef,useState,type ReactNode} from 'react'
 import {invoke} from '@tauri-apps/api/core'
 import type {Geometry} from 'geojson'
 import type {PlanDetail} from './research-data'
 import type {Summary} from './api'
-import {WheelSelect} from './corridor-workbench'
 import {describeError,opsApi,type ControlStep,type Corridor,type CorridorPreview} from './operations-api'
 
 type End={id:string;name:string;point?:[number,number];clip?:boolean;place_id?:string;group?:boolean;entry?:string;choice_key?:string;connector?:[string,boolean][]}
@@ -13,6 +12,7 @@ type Segment={from:End|null;to:End|null;line_id?:string|null;line_name?:string|n
 type Readback={group?:string|null;reference_source?:string;refs:{code:string;run:string}[];rows:Segment[];
   projection?:Segment[];first:string;last:string}
 type Draft={key:number;end:End|null;line:Line|null;segment?:Segment;status:string}
+type LocalCheck={row:number;messages:string[]}
 type SavedRow=Pick<Draft,"key"|"end"|"line"|"status">
 type Saved={revision:number;proposed:{signature:string;order:number[];edits:SavedRow[]}}
 const DRAFT="shared-two-column-v1"
@@ -24,6 +24,7 @@ type Props={snapshot:string;day:string;run:PlanDetail;selected?:Summary;highligh
 const query=<T,>(snapshot:string,operation:string,args:Record<string,unknown>)=>
   invoke<T>('national_repair',{snapshot,request:{action:'ports',query:{operation,...args}}})
 const anchor=(e:End|null|undefined,arrival=false)=>e?.id?{id:(e.group||e.clip)&&e.place_id?e.place_id:arrival?e.entry??e.id:e.id,group:!!(e.group||(e.clip&&e.place_id))}:null
+const endpointKey=(e:End)=>JSON.stringify([e.entry??e.id,e.id,e.connector??[]])
 const fixed=(label:string,group?:string|null,source?:End|null):End=>source?.id?
   {...source,name:label,place_id:group??source.place_id}:{id:group??'',name:label,place_id:group??undefined,group:!!group}
 function initial(d:Readback,run:PlanDetail):Draft[]{
@@ -41,6 +42,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
   const [active,setActive]=useState<number>(),[repair,setRepair]=useState<RepairFocus>()
   const [result,setResult]=useState<CorridorPreview>(),[pending,setPending]=useState(false)
   const [changed,setChanged]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
+  const [localCheck,setLocalCheck]=useState<LocalCheck>()
   const nextKey=useRef(10000)
   const [revision,setRevision]=useState(0)
   const base=useRef<Draft[]>([])
@@ -51,7 +53,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
   useEffect(()=>{
     let live=true
     setRows([]);setData(undefined);setChanged(false);setPending(false);setResult(undefined)
-    setActive(undefined);setRepair(undefined);setNotice('');setError('');setRevision(0);base.current=[];signature.current=''
+    setActive(undefined);setRepair(undefined);setLocalCheck(undefined);setNotice('');setError('');setRevision(0);base.current=[];signature.current=''
     void Promise.all([
       invoke<Readback>('national_repair',{snapshot,request:{action:'shared',day:run.day,run:run.id}}),
       repairCall<Saved|null>('draft').catch(()=>null)
@@ -89,21 +91,95 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
   },[highlight,data])
   function change(v:Draft[]){
     if(!enabled)return
-    setRows(v);setChanged(true);setResult(undefined);setNotice('');setError('');show(null)
+    setRows(v);setChanged(true);setResult(undefined);setLocalCheck(undefined);setNotice('');setError('');show(null)
   }
   function endpoint(i:number,e:End){
     change(rows.map((v,j)=>j===i?{...v,end:e,status:j===rows.length-1?'terminal':v.status==='failed'?'failed':'pending'}:
       j===i-1?{...v,status:v.status==='failed'?'failed':'pending'}:v))
     if(e.point)locate(e.point)
   }
-  function insert(i:number) {
-    if(rows.length>=384)return
-    // The old outgoing line still belongs to the old row; don't silently
-    // move it to the inserted endpoint or change any following choices.
-    const newRow:Draft={key:nextKey.current++,end:null,line:null,status:'failed'}
-    change([...rows.slice(0,i+1),newRow,...rows.slice(i+1)])
+  const selectedIndex=rows.findIndex(r=>r.key===active)
+  const selected=rows[selectedIndex]
+  const canInsert=enabled&&selectedIndex>=0&&rows.length<384
+  const canRemove=enabled&&selectedIndex>0&&selectedIndex<rows.length-1&&(selected?.key??0)>=10000
+  const selectRow=(key:number)=>{setActive(key);setLocalCheck(current=>current?.row===key?current:undefined)}
+  function focusRow(key:number){
+    selectRow(key)
+    requestAnimationFrame(()=>{
+      const row=document.getElementById('shared-row-'+key)
+      row?.focus({preventScroll:true})
+      row?.scrollIntoView({block:'nearest'})
+    })
   }
-  const usable=(r:Draft)=>r.end?.id&&!r.end.clip&&!r.end.group
+  function pendingRow(r:Draft):Draft{
+    return r.status==='failed'?r:{...r,status:'pending'}
+  }
+  function insert(side:'before'|'after') {
+    if(!canInsert)return
+    const at=selectedIndex+(side==='after'?1:0)
+    if(at<=0||at>=rows.length)return
+    const newRow:Draft={key:nextKey.current++,end:null,line:null,status:'failed'}
+    // The old outgoing line stays put. Its destination changed, so do not
+    // display the old validation as if it applied across the inserted row.
+    const next=[...rows.slice(0,at),newRow,...rows.slice(at)]
+    next[at-1]=pendingRow(next[at-1])
+    change(next)
+    focusRow(newRow.key)
+  }
+  function removeSelected(){
+    if(!canRemove)return
+    const next=rows.filter(r=>r.key!==selected.key)
+    next[selectedIndex-1]=pendingRow(next[selectedIndex-1])
+    change(next);focusRow(next[selectedIndex-1].key)
+  }
+  const usable=(r:Draft|undefined)=>!!r?.end?.id&&!r.end.clip&&!r.end.group
+  const nodeOnly=(id:string,line:string|null)=>({entry:id,exit:id,line,connector:[]})
+  async function verifySelected(){
+    if(!enabled||!selected)return
+    const i=selectedIndex, previous=rows[i-1], next=rows[i+1]
+    const key=selected.key
+    setPending(true);setLocalCheck(undefined);setError('')
+    const checkLeg=async (a:Draft|undefined,b:Draft|undefined,label:string)=>{
+      if(!a||!b)return label+'：无'
+      const missing=[]
+      if(!usable(a))missing.push('起端实际端口')
+      if(!usable(b))missing.push('到端实际端口')
+      if(!a.line)missing.push('线路')
+      if(missing.length)return label+'：未核验，缺'+missing.join('、')
+      const steps=[nodeOnly(a.end!.id,a.line!.id),nodeOnly(b.end!.entry??b.end!.id,null)]
+      try{
+        await query<CorridorPreview>(snapshot,'compose_channel',{name:label,steps})
+        return label+'：有向拓扑通过'
+      }catch(e){return label+'：未通过，'+describeError(e)}
+    }
+    const checkTransfer=async ()=>{
+      if(!previous||!next)return '换线：首末端点无需在此换线'
+      if(!previous.line||!selected.line||!usable(selected))return '换线：未核验，缺来向／去向线路或实际接轨端口'
+      const e=selected.end!
+      try{
+        const expected=e.connector??[]
+        const candidates=await query<Response<End>>(snapshot,'transfer_points',{incoming:previous.line.id,outgoing:selected.line.id,group:null})
+        const found=candidates.options.some(x=>x.id===e.id&&(x.entry??x.id)===(e.entry??e.id)&&
+          JSON.stringify(x.connector??[])===JSON.stringify(expected))
+        if(found)return expected.length?'换线：渡线接续通过':'换线：同一端口有向接续通过'
+        return candidates.limited?'换线：候选搜索受限，未能确认此接续':'换线：当前地图未验证此接轨方向'
+      }catch(e){return '换线：未核验，'+describeError(e)}
+    }
+    try{
+      const messages=await Promise.all([checkLeg(previous,selected,'上一段'),checkTransfer(),checkLeg(selected,next,'下一段')])
+      if(previous?.line&&next&&selected.line&&usable(previous)&&usable(selected)&&usable(next)){
+        const e=selected.end!
+        const steps=[nodeOnly(previous.end!.id,previous.line.id),
+          {entry:e.entry??e.id,exit:e.id,line:selected.line.id,connector:e.connector??[]},
+          nodeOnly(next.end!.entry??next.end!.id,null)]
+        try{
+          await query<CorridorPreview>(snapshot,'compose_channel',{name:'相邻两段联合核验',steps})
+          messages.push('两段连走：通过')
+        }catch(e){messages.push('两段连走：未通过，'+describeError(e))}
+      }
+      setLocalCheck({row:key,messages})
+    }finally{setPending(false)}
+  }
   const previewable=enabled&&changed&&rows.length>=2&&rows.length<=384&&rows.every((r,i)=>usable(r)&&(i===rows.length-1||r.line?.id))
   async function preview(){
     if(!previewable||!data)return
@@ -155,12 +231,32 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
     <header><strong>走行通道</strong>{data?.group?<small>同日 {data.refs.length>=501?'至少 501':data.refs.length} 个运行实例共用</small>:data?<small>尚未绑定整趟通道</small>:null}</header>
     {run.manual_corridor&&<p className="corridor-hint">本车存在个人覆盖；下方以正式参考为编排底稿。</p>}
     {data?.reference_source?.includes('模拟')&&<small>当前为模拟参考，不是实车调度径路。</small>}
+    {data&&<div className="shared-insert-toolbar" role="toolbar" aria-label="通道行操作">
+      <small className="shared-selected-label" aria-live="polite">{selected
+        ? '第 '+(selectedIndex+1)+' 行 · '+(selected.end?.name||'待选端点')
+        : '先点选一行，再插入'}</small>
+      <div className="shared-insert-actions">
+        <button type="button" className="secondary compact" disabled={!canInsert||selectedIndex===0} onClick={()=>insert('before')}>上方插入</button>
+        <button type="button" className="secondary compact" disabled={!canInsert||selectedIndex===rows.length-1} onClick={()=>insert('after')}>下方插入</button>
+        <button type="button" className="secondary compact" disabled={!enabled||!selected} onClick={()=>void verifySelected()}>核验选中行</button>
+        {selected&&selected.key>=10000&&<button type="button" className="secondary compact" disabled={!canRemove} onClick={removeSelected}>移除插入行</button>}
+      </div>
+      <small className="shared-wheel-hint">下拉框聚焦后，可用滚轮逐项选择。</small>
+    </div>}
+    {localCheck&&localCheck.row===active&&<div className="shared-local-check" role="status" aria-label="选中行核验结果">
+      {localCheck.messages.map(msg=><div key={msg}>{msg}</div>)}
+      <small>只核对此处有向拓扑，不等于整趟径路通过。</small>
+    </div>}
     {data?<div className="shared-grid shared-heading"><span>端点</span><span>线路（驶向下一端点）</span></div>:
       !error&&<p className="atlas-empty">正在读取通道…</p>}
     {data&&!data.group&&<p className="corridor-hint">红行是尚未核定的物理走法。可先挑两条线路，再从中间端点筛选实际接轨点。</p>}
     {rows.map((r,i)=>{
       const terminal=i===rows.length-1
-      return <div className="shared-record" id={'shared-row-'+r.key} key={r.key} data-state={r.status} data-active={active===r.key}>
+      return <div className="shared-record" id={'shared-row-'+r.key} key={r.key} data-state={r.status} data-active={active===r.key}
+        tabIndex={0} role="group" aria-label={'通道第 '+(i+1)+' 行'} aria-current={active===r.key||undefined}
+        onClick={()=>selectRow(r.key)} onKeyDown={e=>{
+          if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();selectRow(r.key)}
+        }}>
         <div className="shared-grid" data-testid="two-column-row">
           <EndpointCell snapshot={snapshot} end={r.end} locked={i===0||terminal} disabled={!enabled}
             incoming={rows[i-1]?.line} outgoing={r.line} onPick={e=>endpoint(i,e)}/>
@@ -169,23 +265,24 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
               onPick={line=>change(rows.map((x,j)=>j===i?{...x,line,status:x.status==='failed'?'failed':'pending'}:x))}/>}
         </div>
         {r.status==='failed'&&<small className="shared-fault">{r.segment?.reason||'走法待核定'}</small>}
-        {!terminal&&enabled&&<div className="shared-row-tools">
-          <button type="button" className="secondary compact" disabled={rows.length>=384} onClick={()=>insert(i)}>下方插入端点</button>
-          {i>0&&r.key>=10000&&<button type="button" className="secondary compact" onClick={()=>change(rows.filter(x=>x.key!==r.key))}>移除此插入行</button>}
-          {r.segment?.diagnostics?.length&&renderRepair?<details>
+        {r.status==='bound'&&<small className="shared-row-label" data-tone="checked">{data?.group?'库内参考':'区段拓扑已核验'}</small>}
+        {r.status==='pending'&&<small className="shared-row-label" data-tone="pending">邻接待复核</small>}
+        {r.status==='candidate'&&<small className="shared-row-label" data-tone="pending">{r.segment?.reason||'参考待核验'}</small>}
+        {!terminal&&enabled&&r.segment?.diagnostics?.length&&renderRepair?<div className="shared-row-tools">
+          <details>
             <summary>展开诊断记录（{r.segment.diagnostics.length}）</summary>
             {r.segment.diagnostics.map(q=><div key={q.index}>
               <button type="button" className="secondary compact" onClick={()=>pickDiagnostic(r,q.index)}>{q.from} → {q.to}</button>
               {q.reason&&<small>{q.reason}</small>}
             </div>)}
-          </details>:null}
-        </div>}
+          </details>
+        </div>:null}
       </div>
     })}
     {repair&&renderRepair&&<div id="inline-corridor-repair" className="shared-repair-panel">{renderRepair(repair)}</div>}
     {data&&<div className="shared-actions">
       <button type="button" className="secondary compact" disabled={!changed||pending} onClick={()=>{
-        setRows(initial(data,run));setChanged(false);setResult(undefined);setNotice('');setError('');show(null)}}>恢复原通道</button>
+        setRows(initial(data,run));setChanged(false);setResult(undefined);setLocalCheck(undefined);setActive(undefined);setNotice('');setError('');show(null)}}>恢复原通道</button>
       <button type="button" className="secondary compact" disabled={!enabled||!changed&&revision===0} onClick={()=>void saveDraft()}>保存编排草稿</button>
       <button type="button" className="secondary compact" disabled={!previewable} onClick={()=>void preview()}>校验并预览</button>
       <button type="button" className="primary compact" disabled={!result||pending} onClick={()=>void save()}>另存共享通道</button>
@@ -199,83 +296,142 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
       </select></details>}
   </section>
 }
+type Option={key:string;label:string;pick:()=>void;keepOpen?:boolean;resetFilter?:boolean;action?:boolean}
+function CellPicker({label,value,placeholder,disabled,readOnly,options,notice,filter,onFilter,open,onOpen}:{
+  label:string;value?:Option;placeholder:string;disabled:boolean;readOnly?:boolean;options:Option[];notice:string
+  filter:string;onFilter:(s:string)=>void;open:boolean;onOpen:(v:boolean)=>void
+}){
+  const input=useRef<HTMLInputElement>(null)
+  const list=useId()
+  const [typing,setTyping]=useState(false)
+  const [cursor,setCursor]=useState<string>()
+  const current=options.some(x=>x.key===cursor)?cursor:value?.key
+  function pick(item:Option,wheel=false){
+    setCursor(item.key);setTyping(false);item.pick()
+    if(!wheel&&(item.resetFilter||!item.keepOpen))onFilter('')
+    if(!wheel&&!item.keepOpen)onOpen(false)
+  }
+  function step(direction:number){
+    const selectable=options.filter(x=>!x.action)
+    if(!selectable.length)return
+    const i=selectable.findIndex(x=>x.key===current)
+    const target=i<0?(direction>0?0:selectable.length-1):i+direction
+    if(target<0||target>=selectable.length)return
+    pick(selectable[target],true)
+  }
+  useEffect(()=>{
+    const field=input.current
+    if(!field||disabled)return
+    const handle=(e:WheelEvent)=>{
+      if(document.activeElement!==field||!e.deltaY||e.ctrlKey)return
+      e.preventDefault();e.stopPropagation()
+      if(!open)onOpen(true)
+      step(Math.sign(e.deltaY))
+    }
+    field.addEventListener('wheel',handle,{passive:false})
+    return ()=>field.removeEventListener('wheel',handle)
+  })
+  useEffect(()=>{
+    if(!open||!current)return
+    const menu=document.getElementById(list)
+    const choice=menu?.querySelector('[aria-selected=true]')
+    if(!menu||!choice)return
+    const a=choice.getBoundingClientRect(),b=menu.getBoundingClientRect()
+    if(a.bottom>b.bottom)menu.scrollTop+=a.bottom-b.bottom
+    if(a.top<b.top)menu.scrollTop-=b.top-a.top
+  },[current,list,open])
+  function close(){onOpen(false);setTyping(false);setCursor(undefined);onFilter('')}
+  return <div className="one-cell-picker">
+    <input ref={input} role="combobox" type="text" aria-label={label}
+      aria-expanded={open&&!disabled} aria-controls={list} aria-autocomplete="list"
+      aria-activedescendant={open&&options.some(x=>x.key===current)?list+'-'+options.findIndex(x=>x.key===current):undefined}
+      autoComplete="off" disabled={disabled} readOnly={readOnly} placeholder={placeholder}
+      value={typing?filter:value?.label??''} title={value?.label} onFocus={e=>{onOpen(true);e.currentTarget.select()}}
+      onClick={()=>{if(!open)onOpen(true)}} onBlur={close}
+      onChange={e=>{setTyping(true);setCursor(undefined);onOpen(true);onFilter(e.target.value)}}
+      onKeyDown={e=>{
+        if(e.key==='Escape'){e.preventDefault();close();return}
+        if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();onOpen(true);step(e.key==='ArrowDown'?1:-1);return}
+        if(e.key==='Enter'&&open){e.preventDefault();const item=options.find(x=>x.key===current)??options[0]
+          if(item)pick(item)}
+      }}/>
+    {open&&!disabled&&<div className="one-cell-popup" onMouseDown={e=>e.preventDefault()}>
+      <div id={list} role="listbox" aria-label={label+'选项'} className="one-cell-menu">
+        {options.map((x,i)=><button type="button" key={x.key} id={list+'-'+i} role="option"
+          tabIndex={-1} aria-selected={x.key===current} data-choice={x.key} data-action={x.action||undefined} title={x.label}
+          onClick={()=>pick(x)}>{x.label}</button>)}
+      </div>
+      {notice&&<small role="status">{notice}</small>}
+    </div>}
+  </div>
+}
 function LineCell({snapshot,value,from,to,disabled,onPick}:{snapshot:string;value:Line|null;from?:End|null;to?:End|null;disabled:boolean;onPick:(l:Line)=>void}){
   const [open,setOpen]=useState(false), [name,setName]=useState(''),[busy,setBusy]=useState(false)
-  const [options,setOptions]=useState<Line[]>([]),[note,setNote]=useState('')
-  const [lineFirst,setLineFirst]=useState(false)
+  const [results,setResults]=useState<Line[]>([]),[note,setNote]=useState(''),[lineFirst,setLineFirst]=useState(false)
   const left=lineFirst?null:anchor(from),right=lineFirst?null:anchor(to,true)
+  useEffect(()=>{setLineFirst(false)},[from?.id,to?.id])
   useEffect(()=>{
     if(!open)return
     let current=true
-    setBusy(true);setNote('');setOptions([])
+    setBusy(true);setNote('');setResults([])
     const timer=setTimeout(()=>void query<Response<Line>>(snapshot,'anchor_lines',{from:left,to:right,name})
-      .then(r=>{if(current){setOptions(r.options);setNote(r.limited?'搜索到达上限，未返回的线路不能判为不通。':!r.options.length?'没有已确认的符合项。':'')}})
-      .catch(e=>{if(current)setNote(describeError(e))}).finally(()=>{if(current)setBusy(false)}),name?180:0)
+      .then(r=>{if(current){setResults(r.options);setNote(r.limited?'搜索达到上限；未显示不等于不通。':'' )}})
+      .catch(e=>{if(current)setNote(describeError(e))}).finally(()=>{if(current)setBusy(false)}),name?160:0)
     return ()=>{current=false;clearTimeout(timer)}
   },[snapshot,open,name,left?.id,left?.group,right?.id,right?.group])
-  return <details className="two-column-cell" onToggle={e=>setOpen(e.currentTarget.open)}>
-    <summary title={value?.name}>{value?.name||'选择线路'}</summary>
-    {!disabled&&open&&<div className="two-column-options">
-      <input placeholder={left||right?'筛选符合端点的线路':'输入线路名称'} aria-label="查找线路" value={name} onChange={e=>setName(e.target.value)}/>
-      <WheelSelect value={value?.id??''} aria-label="选择驶向下一端点的线路" disabled={busy} onValue={id=>{
-        const found=options.find(x=>x.id===id);if(found)onPick(found)}}>
-        <option value="">{busy?'正在核对有向接续…':'选择线路'}</option>
-        {value&&!options.some(l=>l.id===value.id)&&<option disabled value={value.id}>{value.name}（当前）</option>}
-        {options.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}
-      </WheelSelect>
-      {note&&<small>{note}</small>}
-      {!!(from||to)&&<button type="button" className="secondary compact" onClick={()=>setLineFirst(v=>!v)}>
-        {lineFirst?'改按两端筛线路':'先选线路，再找接轨端点'}
-      </button>}
-      {lineFirst&&<small>线路优先候选；尚未核对与固定端点的接续。</small>}
-    </div>}
-  </details>
+  const options:Option[]=busy?[]:results.filter(x=>!name.trim()||x.name.includes(name.trim())).map(x=>({key:x.id,label:x.name,pick:()=>onPick(x)}))
+  // While selecting the line first, don't let a wheel event enter or exit that
+  // mode. The fallback is displayed as a deliberate choice when there are no matches.
+  if(!busy&&!options.length&&!lineFirst&&!!(from||to)){
+    options.push({key:'line-before-ends',action:true,label:'先选线路（接轨待核验）',pick:()=>setLineFirst(true),keepOpen:true})
+  }
+  if(!busy&&!options.length&&lineFirst&&!!(from||to)&&!name.trim()){
+    options.push({key:'filter-by-ends',action:true,label:'改按两端筛线路',pick:()=>setLineFirst(false),keepOpen:true})
+  }
+  return <CellPicker label="选择驶向下一端点的线路" placeholder="选择或输入线路" value={value?{key:value.id,label:value.name,pick:()=>{}}:undefined}
+    disabled={disabled} open={open} onOpen={setOpen}
+    filter={name} onFilter={setName} options={options}
+    notice={busy?'正在核对有向接续…':note||(lineFirst?'线路优先：尚未核验固定端点。':open&&!results.length?'没有符合当前端点的线路。':'')}/>
 }
 function EndpointCell({snapshot,end,locked,incoming,outgoing,disabled,onPick}:{
-  snapshot:string;end:End|null;locked:boolean;incoming?:Line|null;outgoing?:Line|null;disabled:boolean;onPick:(e:End)=>void}){
-  const [open,setOpen]=useState(false), [name,setName]=useState('')
-  const [places,setPlaces]=useState<(End&{kind:string})[]>([])
-  const [choices,setChoices]=useState<End[]>([]),[note,setNote]=useState('')
-  const [busy,setBusy]=useState(false), [placesError,setPlacesError]=useState('')
-  const [outside,setOutside]=useState(false)
-  const g=!outside?(end?.place_id??(end?.group?end.id:undefined)):undefined
-  const shouldFind=!!g||!!incoming&&!!outgoing
+  snapshot:string;end:End|null;locked:boolean;incoming?:Line|null;outgoing?:Line|null;disabled:boolean;onPick:(e:End)=>void
+}){
+  const [open,setOpen]=useState(false),[name,setName]=useState('')
+  const [places,setPlaces]=useState<(End&{kind:string})[]>([]),[choices,setChoices]=useState<End[]>([])
+  const [notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[searching,setSearching]=useState(false),[outside,setOutside]=useState(false)
+  const g=outside?undefined:(end?.place_id??(end?.group?end.id:undefined))
+  const pair=!!incoming&&!!outgoing
+  const shouldFind=!!g||pair
+  const typed=(!locked&&name.trim())||''
   useEffect(()=>{
-    if(!open||!shouldFind)return
-    let current=true
-    setChoices([]);setBusy(true);setNote('')
+    if(!open||!shouldFind){setChoices([]);setBusy(false);return}
+    let current=true;setChoices([]);setBusy(true);setNotice('')
     const args=g?{place:{id:g,group:true},incoming:incoming?.id??null,outgoing:outgoing?.id??null}:
       {incoming:incoming!.id,outgoing:outgoing!.id,group:null}
     void query<Response<End>>(snapshot,g?'anchor_ports':'transfer_points',args)
-      .then(r=>{if(current){setChoices(r.options);setNote(r.limited?'候选较多，建议先指定站或线路所缩小范围。':!r.options.length?
-        '未找到共同节点或限定范围内的实际短渡线。':r.direct_count===0&&r.crossover_count?
-        '没有同一个接轨节点；以下是有实轨证据的短渡线，两端有区别。':'')}})
-      .catch(e=>{if(current)setNote(describeError(e))}).finally(()=>{if(current)setBusy(false)})
+      .then(r=>{if(current){setChoices(r.options);setNotice(r.limited?'候选较多；请指定站或线路所缩小范围。':
+        r.direct_count===0&&r.crossover_count?'以下为实际渡线，进入和离开端口不同。':'')}})
+      .catch(e=>{if(current)setNotice(describeError(e))}).finally(()=>{if(current)setBusy(false)})
     return ()=>{current=false}
   },[open,shouldFind,snapshot,g,incoming?.id,outgoing?.id])
   useEffect(()=>{
-    if(!open||locked||!name.trim()){setPlaces([]);return}
-    let current=true;setPlaces([]);setPlacesError('')
-    const timer=setTimeout(()=>void query<(End&{kind:string})[]>(snapshot,'search_places',{name})
-      .then(r=>{if(current)setPlaces(r)}).catch(e=>{if(current)setPlacesError(describeError(e))}),180)
+    if(!open||!typed){setPlaces([]);setSearching(false);return}
+    let current=true;setPlaces([]);setSearching(true)
+    const timer=setTimeout(()=>void query<(End&{kind:string})[]>(snapshot,'search_places',{name:typed})
+      .then(r=>{if(current)setPlaces(r)}).catch(e=>{if(current)setNotice(describeError(e))})
+      .finally(()=>{if(current)setSearching(false)}),160)
     return ()=>{current=false;clearTimeout(timer)}
-  },[snapshot,open,locked,name])
-  return <details className="two-column-cell" onToggle={e=>setOpen(e.currentTarget.open)}>
-    <summary title={end?.name}>{end?.name||'选择端点'}{locked&&<small> · 固定</small>}</summary>
-    {!disabled&&open&&<div className="two-column-options">
-      {!locked&&<input aria-label="按名称找车站或线路所" placeholder="站名或线路所名" value={name} onChange={e=>setName(e.target.value)}/>}
-      {!!places.length&&<WheelSelect aria-label="按站或线路所选择端点组" value="" onValue={v=>{
-        const e=places.find(p=>p.id===v);if(e){setOutside(false);onPick({...e,group:true,place_id:e.id})}
-      }}><option value="">选择站／线路所</option>{places.map(e=><option key={e.id} value={e.id}>{e.name} · {e.kind==='station'?'车站':'线路所'}</option>)}</WheelSelect>}
-      {!locked&&end?.place_id&&incoming&&outgoing&&<button type="button" className="secondary compact"
-        onClick={()=>setOutside(x=>!x)}>{outside?'只查该站／所实际关联端点':'查看两条线路全部接轨端点'}</button>}
-      {busy&&<small>查找实际轨道接续…</small>}
-      {!!choices.length&&<WheelSelect aria-label="选择有向接轨端点" value={choices.some(x=>(x.choice_key??x.id)===(end?.choice_key??end?.id))?(end!.choice_key??end!.id):''} onValue={v=>{
-        const e=choices.find(p=>(p.choice_key??p.id)===v);if(e)onPick({...e,name:locked?end!.name:e.name,place_id:g??e.place_id,group:false})
-      }}><option value="">选择实际接轨端点</option>{choices.map((e,i)=><option key={e.choice_key??e.id} value={e.choice_key??e.id}>
-        {e.name}{choices.some((x,j)=>j!==i&&x.name===e.name)?' · 接轨 '+(i+1):''}</option>)}</WheelSelect>}
-      {note&&<small>{note}</small>}{placesError&&<small>{placesError}</small>}
-      {!shouldFind&&<small>{locked?'该站暂缺可关联的端点。':'选相邻两条线路，或按站／所名称指定端点组。'}</small>}
-    </div>}
-  </details>
+  },[snapshot,open,typed])
+  const options:Option[]=typed?places.map(e=>({key:'place:'+e.id,label:e.name+' · '+(e.kind==='station'?'车站':'线路所'),
+      pick:()=>{setOutside(false);onPick({...e,group:true,place_id:e.id})},keepOpen:true,resetFilter:true})):
+    choices.map((e,i)=>({key:endpointKey(e),label:e.name+(choices.some((x,j)=>j!==i&&x.name===e.name)?' · 接轨 '+(i+1):''),
+      pick:()=>onPick({...e,name:locked?end!.name:e.name,place_id:g??e.place_id,group:false})}))
+  if(!typed&&!locked&&g&&pair&&!busy&&!choices.length){
+    options.push({key:'all-transfer-points',action:true,label:'查两线其他实际接轨端点',pick:()=>setOutside(true),keepOpen:true})
+  }
+  const current=end?{key:end.group?'place:'+end.id:endpointKey(end),label:end.name+(locked?' · 固定':''),pick:()=>{}}:undefined
+  return <CellPicker label={locked?'首末站端点（固定）':'选择端点'} placeholder="输入站名、线路所名或下拉" value={current}
+    disabled={disabled} readOnly={locked} open={open} onOpen={setOpen} filter={name} onFilter={setName} options={options}
+    notice={searching||busy?'正在筛选…':notice||(open&&!options.length?
+      typed?'没有匹配的站或线路所。':locked?'固定站暂缺可关联的实际端口。':pair?'没有已证接轨选项。':'输入站名或先选相邻两条线路。':'')}/>
 }
