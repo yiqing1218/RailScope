@@ -29,9 +29,9 @@ const span=(a:number,b:number)=>a===b?'第 '+(a+1)+' 行':'第 '+(a+1)+'–'+(b+
 const routeRow=(row:Row)=>[row.from_name||idPart(row.from)||'起点',row.to_name||idPart(row.to)||'终点'].join(' → ')
 const textTracks=(tracks:Track[])=>tracks.map(([id,dir])=>id+' '+(dir?'+':'−')).join('\n')
 
-type Props={snapshot:string;day:string;line?:RepairLine;run?:PlanDetail|null;focus?:{run:string;index:number;join?:boolean};
+type Props={snapshot:string;day:string;line?:RepairLine;run?:PlanDetail|null;focus?:{run:string;index?:number;join?:boolean;tracks?:string[]};embedded?:boolean;
   chooseRun:(id:string,index?:number)=>void;map?:MapController;selectedTrack?:string;accepted:(corridor:Corridor)=>void}
-export function LocalCorridorRepair({snapshot,day,line,run,focus,chooseRun,map,selectedTrack,accepted}:Props){
+export function LocalCorridorRepair({snapshot,day,line,run,focus,embedded,chooseRun,map,selectedTrack,accepted}:Props){
   const [library,setLibrary]=useState<Library>()
   const [version,setVersion]=useState('')
   const [result,setResult]=useState<Result>()
@@ -102,17 +102,24 @@ export function LocalCorridorRepair({snapshot,day,line,run,focus,chooseRun,map,s
     void query<Result>(snapshot,args()).then(data=>{
       if(!live)return
       setResult(data);setEdits(data.edits);setSource(data.draft_source??'');setFold(true)
-      const requested=focus?.run===activeRun?focus?.index:undefined
-      const first=data.first
-      const index=requested??first?.index
-      const join=(requested!=null?focus?.join:first?.target==='join')?data.joins[index??-1]:undefined
-      if(index!=null&&data.rows[index]){
-        setActive(index);setActiveJoin(join?.index);showRows(data,index,join)
-        if(join)setWindow([index,index+1])
+      if(!embedded&&data.first){
+        const idx=data.first.index,join=data.first.target==='join'?data.joins[idx]:undefined
+        setActive(idx);setActiveJoin(join?.index);showRows(data,idx,join)
+        if(join)setWindow([idx,idx+1])
       }
     }).catch(e=>{if(live)setStatus(describeError(e))})
     return ()=>{live=false}
-  },[snapshot,day,origin,activeRun,focus?.index,focus?.join])
+  },[snapshot,day,origin,activeRun])
+  useEffect(()=>{
+    if(!result||focus?.run!==activeRun)return
+    const edges=new Set(focus?.tracks??[])
+    const matches=edges.size?result.rows.filter(row=>row.display_tracks.some(([id])=>edges.has(id))):[]
+    const index=focus?.index??matches[0]?.index??result.first?.index??0
+    if(!result.rows[index])return
+    const join=focus?.join?result.joins[index]:undefined
+    setActive(index);setActiveJoin(join?.index);setWindow(join&&result.rows[index+1]?[index,index+1]:[index,index])
+    showRows(result,index,join)
+  },[result?.run,focus?.index,focus?.join,focus?.tracks,activeRun])
   useEffect(()=>{
     if(active!=null){
       const row=document.getElementById('local-row-'+active),list=row?.closest('.local-rows')
@@ -134,7 +141,7 @@ export function LocalCorridorRepair({snapshot,day,line,run,focus,chooseRun,map,s
     if(!result||pending)return
     setPending(true);setStatus('')
     try {
-      const next=await query<Result>(snapshot,{...args(),edits:nextEdits,expected:result.revision,expected_replay:result.replay_revision,source:source.trim(),
+      const next=await query<Result>(snapshot,{...args(),edits:nextEdits,expected:result.revision,expected_replay:result.replay_revision,source:source.trim()||(action==='draft'?'用户保存的未核验通道草稿':undefined),
         save:action==='draft',publish:action==='publish'})
       setResult(next);setEdits(next.edits);setStale(false)
       if(active!=null)showRows(next,active,activeJoin!=null?next.joins[activeJoin]:undefined)
@@ -142,8 +149,8 @@ export function LocalCorridorRepair({snapshot,day,line,run,focus,chooseRun,map,s
       if(next.published)accepted(next.published)
     }catch(e){setStatus(describeError(e))}finally{setPending(false)}
   }
-  return <section className="local-corridor" aria-label="走行接缝诊断与局部修复">
-    <h3><GitPullRequest size={18}/>走行接缝诊断与局部修复</h3>
+  return <section className={"local-corridor"+(embedded?" local-corridor-embedded":"")} aria-label="走行接缝诊断与局部修复">
+    <h3><GitPullRequest size={18}/>{embedded?"修这一段":"走行接缝诊断与局部修复"}</h3>
     {line&&<div className="local-library"><b>{line.name} · {day}</b>
       <label>通道版本<select aria-label="通道版本选择" value={version} onChange={e=>{
         if(!stale||window.confirm('放弃当前未预览编辑并切换通道版本？'))setVersion(e.target.value)
@@ -174,24 +181,25 @@ export function LocalCorridorRepair({snapshot,day,line,run,focus,chooseRun,map,s
     {!result&&(activeRun||origin)&&<p>正在读取原走行顺序与现有区间证据…</p>}
     {result&&<>
       <div className="local-overview"><b>{result.name}</b><span>{result.failed?result.failed+' 处已定位异常':'暂无已定位失败'} · {result.rows.filter(r=>['unknown','candidate','unverified'].includes(r.status)).length} 行需核验</span></div>
-      {result.first&&<button className="local-first" onClick={()=>openRow(result.first!.index,result.first!.target==='join'?result.joins[result.first!.index]:undefined)}>
+      {!embedded&&result.first&&<button className="local-first" onClick={()=>openRow(result.first!.index,result.first!.target==='join'?result.joins[result.first!.index]:undefined)}>
         <Crosshair size={17}/><span><b>首个已定位卡点 · {result.first.station}</b><small>{result.first.reason}</small></span>
       </button>}
-      {!!result.problems?.length&&<details className="dossier-subsection"><summary>问题列表 · {result.problems.length}</summary>
+      {!embedded&&!!result.problems?.length&&<details className="dossier-subsection"><summary>问题列表 · {result.problems.length}</summary>
         {result.problems.map(p=><button key={p.target+p.index} className="local-problem" data-state={p.status}
           onClick={()=>openRow(p.index,p.target==='join'?result.joins[p.index]:undefined)}>{p.station} · {p.reason}</button>)}
       </details>}
-      {result.first?.target==='join'&&<div className="local-legend"><span>蓝 · 到达候选</span><span>橙 · 出发候选</span><span>紫 · 其他待选</span><small>虚线是候选轨道走法。具体使用股道仍待核验。</small></div>}
+      {!embedded&&result.first?.target==='join'&&<div className="local-legend"><span>蓝 · 到达候选</span><span>橙 · 出发候选</span><span>紫 · 其他待选</span><small>虚线是候选轨道走法。具体使用股道仍待核验。</small></div>}
       {result.reference&&<small title={result.reference.id}>{result.reference.version?('通道 v'+result.reference.version):'已入库参考径路'}
         {' · '+result.reference.source}</small>}
       {result.clock_conflict&&<p className="local-clock">此实例存在时刻或来源冲突。时刻需要单独核对。</p>}
-      <label className="local-fold"><input type="checkbox" checked={fold} onChange={e=>setFold(e.target.checked)}/>折叠待核验的非当前行</label>
+      {!embedded&&<label className="local-fold"><input type="checkbox" checked={fold} onChange={e=>setFold(e.target.checked)}/>折叠待核验的非当前行</label>}
       <div className="local-rows">
         {result.rows.map((row,i)=>{
           const join=result.joins[i]
           const patch=edits.find(e=>e.index===i)
           const input=patch??{index:i,...row.original}
           const editing=!!windowRows&&i>=windowRows[0]&&i<=windowRows[1]
+          if(embedded&&!editing)return null
           if(fold&&!editing&&active!==i&&!['failed','bound','ok','separate','candidate'].includes(row.status)&&join?.status!=='failed')return null
           return <div key={i} id={'local-row-'+i}>
             <button className="local-row" data-state={row.status} aria-current={active===i?'true':undefined} onClick={()=>openRow(i)}>
@@ -213,7 +221,7 @@ export function LocalCorridorRepair({snapshot,day,line,run,focus,chooseRun,map,s
                   if(join&&activeJoin!=null)showRows(result,joinIndex,join,[...edits.filter(e=>e.index!==i),edit])
                   else map?.setSeamPreview({type:'FeatureCollection',features:[{type:'Feature',properties:{role:'alternative'},geometry:{type:'LineString',coordinates:c.points}}]})
                 }}/>}
-              <PortCorridor snapshot={snapshot} from={row.original.from} to={row.original.to}
+              <PortCorridor key={i} snapshot={snapshot} from={row.original.from} to={row.original.to} fromStation={row.from_station} toStation={row.to_station} fromName={row.from_name} toName={row.to_name} expanded={embedded&&!(row.candidate_options?.some(c=>!c.rejected&&c.within_time))}
                 controls={input.controls} tracks={input.tracks} selectedTrack={selectedTrack} map={map} day={day} run={activeRun} index={i}
                 previous={result.rows[i-1]?.status==='ok'&&result.rows[i-1]?.to===row.original.from?result.rows[i-1]?.tracks.at(-1):undefined}
                 next={result.rows[i+1]?.status==='ok'&&result.rows[i+1]?.from===row.original.to?result.rows[i+1]?.tracks[0]:undefined}
@@ -289,10 +297,10 @@ export function LocalCorridorRepair({snapshot,day,line,run,focus,chooseRun,map,s
         <span>{stale?'草稿待预览':result.changed.length?'已预览修改第 '+result.changed.map(i=>i+1).join('、')+' 行':'当前为原走行'}</span>
         {windowRows&&!stale&&<small>前端接口 {displayJoin(result.joins[windowRows[0]-1])} · 后端接口 {displayJoin(result.joins[windowRows[1]])}</small>}
         {result.publish_error&&<span role="alert">{result.publish_error}</span>}
-        <label>证据来源<input aria-label="局部修复证据来源" value={source} onChange={e=>setSource(e.target.value)}/></label>
+        <label>证据来源<input aria-label="局部修复证据来源" placeholder="保存草稿可留空；发布完整通道必须填写" value={source} onChange={e=>setSource(e.target.value)}/></label>
         <div className="local-actions">
           <button className="secondary compact" disabled={pending} onClick={()=>void preview('preview')}>校验并预览局部修改</button>
-          <button className="secondary compact" disabled={pending||!source.trim()} onClick={()=>void preview('draft')}>保存修复草稿</button>
+          <button className="secondary compact" disabled={pending||!edits.length} onClick={()=>void preview('draft')}>保存修复草稿</button>
           <button className="secondary compact" disabled={pending||!source.trim()} onClick={()=>void preview('draft',[])}>清除已保存草稿</button>
           <button className="primary compact" disabled={pending||stale||!result.ready||!source.trim()} onClick={()=>void preview('publish')}>保存完整通道版本</button>
         </div>

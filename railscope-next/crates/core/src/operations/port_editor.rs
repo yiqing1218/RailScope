@@ -26,6 +26,8 @@ pub struct Control {
 pub enum Query {
     Track { id:String },
     SearchNodes { name:String },
+    SearchPlaces { name:String },
+    PlacePorts { id:String, departure:bool, line:Option<String> },
     Preview { controls:Vec<Control>, previous:Option<Edge>, next:Option<Edge> },
 }
 
@@ -79,6 +81,96 @@ fn node_search(db:&Connection,q:&str)->Result<Value>{
             "kind":r.get::<_,String>(4)?,"source":r.get::<_,String>(5)?})))?
        .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(json!(xml))
+}
+
+fn search_places(db:&Connection,text:&str)->Result<Value>{
+    let name=text.trim();
+    ensure!(!name.is_empty()&&name.chars().count()<=45,"输入车站或线路所名称");
+    let high=format!("{name}{}",char::MAX);
+    // Prefix range is indexed by (kind,name,id). Never enumerate the graph to populate a picker.
+    let mut stmt=db.prepare_cached("WITH names AS MATERIALIZED (
+       SELECT id,name,class,source_ref FROM entity INDEXED BY entity_catalog
+        WHERE kind='station' AND name>=?1 AND name<?2 AND class='rail_station' AND status NOT IN ('planned','construction','disused')
+       UNION ALL
+       SELECT id,name,class,source_ref FROM entity INDEXED BY entity_catalog
+        WHERE kind='facility' AND name>=?1 AND name<?2 AND instr(name,'线路所')>0
+          AND class IN ('junction','crossover','spur_junction','signal_box') AND status NOT IN ('planned','construction','disused'))
+       SELECT x.id,x.name,x.class,(g.min_x+g.max_x)*.5,(g.min_y+g.max_y)*.5
+       FROM names x CROSS JOIN geometry g ON g.entity_id=x.id LEFT JOIN source_object s ON s.ref=x.source_ref
+       WHERE x.class<>'rail_station' OR
+         ((json_extract(s.tags,'$.railway') IN ('station','halt') OR json_extract(s.tags,'$.train')='yes')
+          AND (coalesce(json_extract(s.tags,'$.bus'),'')<>'yes' OR json_extract(s.tags,'$.train')='yes'))
+       ORDER BY (x.name<>?1),length(x.name),x.name,x.id LIMIT 12")?;
+    let out=stmt.query_map(params![name,high],|r|Ok(json!({"id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,
+        "kind":if r.get::<_,String>(2)?=="rail_station" {"station"}else{"junction"},
+        "point":[r.get::<_,f64>(3)?,r.get::<_,f64>(4)?]})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(json!(out))
+}
+
+fn place_ports(db:&Connection,id:&str,departure:bool,line:Option<&str>)->Result<Value>{
+    identifier(id)?;
+    if let Some(l)=line{identifier(l)?;}
+    let (label,kind,x,y):(String,String,f64,f64)=db.query_row("SELECT e.name,e.kind,(g.min_x+g.max_x)*.5,(g.min_y+g.max_y)*.5
+        FROM entity e JOIN geometry g ON g.entity_id=e.id WHERE e.id=? AND
+        ((e.kind='station' AND e.class='rail_station') OR
+         (e.kind='facility' AND instr(e.name,'线路所')>0 AND e.class IN ('junction','crossover','spur_junction','signal_box')))",
+        [id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).optional()?
+        .context("请选择车站或线路所，不要填写轨道节点编号")?;
+    let mut controls=corridors::controls(db,id)?.as_array().cloned().unwrap_or_default();
+    if controls.is_empty()&&kind=="facility"{
+        // A lineside map label is often not itself a track node. Suggest only
+        // actual branching nodes in the local field; never assert association
+        // or use proximity to create connectivity.
+        let radius=320.;
+        let sx=111200.*y.to_radians().cos().abs().max(0.1);
+        let bx=radius/sx;
+        let by=radius/111200.;
+        let mut nearby=db.prepare_cached("WITH rails AS MATERIALIZED (
+           SELECT a.id,a.from_node,a.to_node FROM spatial s CROSS JOIN geometry g ON g.rowid=s.rowid
+           JOIN edge a ON a.id=g.entity_id JOIN entity e ON e.id=a.id
+           WHERE s.max_x>=?1 AND s.max_y>=?2 AND s.min_x<=?3 AND s.min_y<=?4
+             AND e.kind='rail' AND e.status='operating' AND e.class NOT IN ('unknown','yard','spur','freight')),
+           branches AS (SELECT from_node AS node,id FROM rails UNION ALL SELECT to_node,id FROM rails)
+           SELECT n.id,n.longitude,n.latitude FROM branches b CROSS JOIN node n ON n.id=b.node
+           WHERE n.longitude BETWEEN ?1 AND ?3 AND n.latitude BETWEEN ?2 AND ?4
+           GROUP BY n.id HAVING count(DISTINCT b.id)>=3 ORDER BY n.id LIMIT 60")?;
+        let mut options=nearby.query_map(params![x-bx,y-by,x+bx,y+by],|r|{
+          let (px,py):(f64,f64)=(r.get(1)?,r.get(2)?);
+          Ok((((px-x)*sx).hypot((py-y)*111200.),r.get::<_,String>(0)?,[px,py]))
+        })?.collect::<rusqlite::Result<Vec<_>>>()?;
+        options.retain(|o|o.0<=radius);
+        options.sort_by(|a,b|a.0.total_cmp(&b.0));
+        controls.extend(options.into_iter().take(12).map(|(meters,id,point)|
+          json!({"id":id,"point":point,"meters":meters,"evidence":"nearby_track_reference"})));
+    }
+    let mut values=Vec::new();
+    let mut stmt=db.prepare_cached("SELECT t.id,1 FROM edge t WHERE t.from_node=?1
+        UNION ALL SELECT t.id,0 FROM edge t WHERE t.to_node=?1")?;
+    let mut membership=db.prepare_cached("SELECT EXISTS(SELECT 1 FROM line_member WHERE member_id=?1 AND line_id=?2)")?;
+    for control in &controls {
+        let Some(node)=control["id"].as_str() else{continue};
+        let mut hits=stmt.query([node])?;
+        let mut count=0;let mut matching=false;
+        while let Some(h)=hits.next()?{
+            let edge:String=h.get(0)?;
+            let forward=h.get::<_,bool>(1)?==departure;
+            let t=track(db,&edge)?;
+            if t.kind!="rail"||matches!(t.class.as_str(),"unknown"|"spur"|"yard"|"freight")||usable(&t,"rail",forward).is_err(){continue}
+            count+=1;
+            if let Some(l)=line{matching|=membership.query_row(params![edge,l],|r|r.get::<_,bool>(0))?;}
+        }
+        if count==0{continue}
+        let nearby=control["evidence"]=="nearby_track_reference";
+        values.push(json!({"id":node,"name":label,"point":control["point"],"meters":control["meters"],
+          "nearby":nearby,"line_matches":matching,"edges":count}));
+    }
+    values.sort_by_key(|v|(!v["line_matches"].as_bool().unwrap_or(false),v["nearby"].as_bool().unwrap_or(true)));
+    let preferred=if values.iter().filter(|v|v["line_matches"]==true&&v["nearby"]==false).count()==1 {
+        values.iter().find(|v|v["line_matches"]==true&&v["nearby"]==false).cloned()
+    }else if values.len()==1&&values[0]["nearby"]==false&&line.is_none(){Some(values[0].clone())}else{None};
+    values.truncate(12);
+    Ok(json!({"place":label,"options":values,"preferred":preferred,
+      "note":"仅按源关联、选定线路和方向筛选；路径连通与时刻仍须预览"}))
 }
 
 fn edge_allowed(t:&Track,d:bool,mode:Mode)->bool {
@@ -277,6 +369,8 @@ pub(crate) fn execute(db:&Connection,scope:&str,q:Query)->Result<Value>{
     match q {
         Query::Track{id}=>track_info(db,&id),
         Query::SearchNodes{name}=>node_search(db,&name),
+        Query::SearchPlaces{name}=>search_places(db,&name),
+        Query::PlacePorts{id,departure,line}=>place_ports(db,&id,departure,line.as_deref()),
         Query::Preview{controls,previous,next}=>{
             valid_controls(db,&controls)?;
             let from=&controls[0].node;

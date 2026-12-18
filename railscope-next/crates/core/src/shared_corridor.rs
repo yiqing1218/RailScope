@@ -51,7 +51,7 @@ fn end(g:&Connection,id:&str,label:Option<&str>,clip:&Clip,arrival:bool)->Result
     let clipped=(f-if clip.1==arrival{1.}else{0.}).abs()>1e-8;
     let precise=r.as_ref().and_then(|x|x.2.as_deref());
     let name=label.or(precise).map(str::to_owned).unwrap_or_else(||
-        if clipped{"股道内定位点".into()}else{format!("换线点 {}",id.get(..8).unwrap_or(id))});
+        if clipped{"股道内定位点".into()}else{"未命名接轨点".into()});
     Ok(json!({"id":id,"name":name,"point":r.map(|(x,y,_)|[x,y]),"clip":clipped,
         "track":clip.0,"forward":clip.1,"fraction":f}))
 }
@@ -150,36 +150,44 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
     }
     let mut rows=Vec::new();
     if let Some(v)=local {
-        let mut combined:Vec<Clip>=Vec::new();let mut from:Option<String>=None;let mut to:Option<String>=None;
-        let flush=|combined:&mut Vec<Clip>,from:&mut Option<String>,to:&mut Option<String>,rows:&mut Vec<Value>| -> Result<()> {
-            rows.extend(project(g,&normalize(combined),from.as_deref(),to.as_deref(),false)?);
-            combined.clear();*from=None;*to=None;Ok(())
-        };
-        if let Some(rr)=v["rows"].as_array(){
-            for (i,r) in rr.iter().enumerate(){
-                let left=r["from_name"].as_str();let right=r["to_name"].as_str();
-                let fault=r["status"]=="failed"||v["joins"].get(i).is_some_and(|j|j["status"]=="failed");
-                let p=r["candidates"].as_array().and_then(|s|if s.len()==1&&!fault {
-                    serde_json::from_value::<Vec<(String,bool)>>(s[0].clone()).ok()
-                }else{None});
-                if let Some(p)=p.filter(|q|!q.is_empty()){
-                    if from.is_none(){from=left.map(str::to_owned);}
-                    to=right.map(str::to_owned);
-                    combined.extend(p.into_iter().map(|(id,d)|(id,d,if d{0.}else{1.},if d{1.}else{0.})));
-                }else{
-                    flush(&mut combined,&mut from,&mut to,&mut rows)?;
-                    if !fault&&rows.last().is_some_and(|s|s["status"]=="pending") {
-                        if let Some(last)=rows.last_mut(){last["to"]["name"]=json!(right);}
-                    }else{
-                        rows.push(json!({"from":{"id":"","name":left},"to":{"id":"","name":right},
-                          "status":if fault{"failed"}else{"pending"},"reason":r["reason"],"local_index":i}));
+        // An unbound run is not a corridor. These are repair windows, not
+        // concatenated full edges pretending to be a connected shared route.
+        // The repair engine owns the clipped candidates and exact station seams.
+        rows=repair_windows(&v);
+        let mut stmt=b.prepare_cached("SELECT arrival,departure FROM stop WHERE run=? ORDER BY seq")?;
+        let clock=stmt.query_map([run],|r|Ok((r.get::<_,Option<i64>>(0)?,r.get::<_,Option<i64>>(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        if clock.len()==rows.len()+1 {
+            for (row,pair) in rows.iter_mut().zip(clock.windows(2)) {
+                if let (Some(departure),Some(arrival))=(pair[0].1,pair[1].0) {
+                    if (0..259200).contains(&departure)&&(departure..259200).contains(&arrival) {
+                        row["clock"]=json!({"departure":departure,"arrival":arrival,"seconds":arrival-departure});
                     }
                 }
             }
         }
-        flush(&mut combined,&mut from,&mut to,&mut rows)?;
     }
     Ok(json!({"day":day,"run":run,"code":name,"group":null,"refs":[],"rows":rows,"first":a,"last":z}))
+}
+
+fn repair_windows(v:&Value)->Vec<Value> {
+    let Some(rr)=v["rows"].as_array() else {return Vec::new()};
+    rr.iter().enumerate().map(|(i,r)|{
+        let join=v["joins"].get(i).filter(|j|j["status"]=="failed");
+        let reason=r["reason"].as_str().unwrap_or("");
+        let status=r["status"].as_str().unwrap_or("unknown");
+        let lines=r["candidate_options"].as_array().into_iter().flatten()
+          .filter(|q|q["rejected"].is_null()&&q["within_time"]==true)
+          .flat_map(|q|q["lines"].as_array().into_iter().flatten().filter_map(Value::as_str))
+          .collect::<BTreeSet<_>>();
+        let blocked=status=="failed"||status=="separate";
+        let pending_passenger=reason.contains("乘降待");
+        let status=if blocked&&!pending_passenger{"failed"}else if !lines.is_empty()||pending_passenger{"candidate"}else{"pending"};
+        json!({"from":{"id":r["from_station"].as_str().unwrap_or(""),"name":r["from_name"]},
+            "to":{"id":r["to_station"].as_str().unwrap_or(""),"name":r["to_name"]},
+            "status":status,"reason":reason,"local_index":i,
+            "diagnostic_only":true,"candidate_lines":lines,"reported_join":join.map(|j|json!({"station":j["station"],"reason":j["reason"]}))})
+    }).collect()
 }
 
 #[cfg(test)]
@@ -187,6 +195,22 @@ mod tests{
  use super::*;
  fn t(a:&str,b:&str,line:&str)->Track{
      Track{from:a.into(),to:b.into(),forward:true,reverse:false,active:true,meters:100.,lines:BTreeMap::from([(line.into(),line.into())])}
+ }
+ #[test]
+ fn missing_or_ambiguous_legs_are_actionable_windows_not_a_fake_chain(){
+    let a=json!({"rows":[
+        {"from_name":"依兰","to_name":"佳木斯","from_station":"a","to_station":"b","status":"failed","reason":"有参考候选，乘降待核验","candidates":[[["tail",true]],[["other",true]]],
+         "candidate_options":[{"within_time":true,"rejected":null,"lines":["哈佳线"]}]},
+        {"from_name":"佳木斯","to_name":"鹤岗","from_station":"b","to_station":"c","status":"unknown","reason":"待核验"}],
+        "joins":[{"status":"failed","station":"佳木斯","reason":"两端股道不接"}]});
+    let q=repair_windows(&a);
+    assert_eq!(q.len(),2);
+    assert_eq!(q[0]["local_index"],0);
+    assert_eq!(q[0]["status"],"candidate");
+    assert_eq!(q[0]["reported_join"]["station"],"佳木斯");
+    assert_eq!(q[1]["local_index"],1);
+    assert_eq!(q[1]["from"]["id"],"b");
+    assert!(q[0]["trace"].is_null());
  }
  #[test]
  fn stops_do_not_split_track_sequence_but_switch_and_opposing_direction_do(){

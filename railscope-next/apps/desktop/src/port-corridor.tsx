@@ -3,11 +3,11 @@ import {invoke} from '@tauri-apps/api/core'
 import type {FeatureCollection} from 'geojson'
 import type {MapController} from './map'
 import {describeError,opsApi} from './operations-api'
+import {NamedPortPicker} from './named-port-picker'
 
 type Track=[string,boolean]
 export type PortStep={node:string;line?:string;via?:Track;label?:string;offset?:number}
 type Pt=[number,number]
-type Choice={id:string;name:string;point:Pt;kind:string;source:string}
 type RailLine={id:string;name:string}
 type TrackInfo={id:string;name:string;source:string;tags:Record<string,unknown>;class:string;status:string;
   from:string;to:string;from_point?:Pt;to_point?:Pt;forward:boolean;reverse:boolean;lines:RailLine[];geometry:Pt[]}
@@ -19,15 +19,13 @@ const outcome:Record<string,string>={matched:'图包允许的走向（不等同�
 const state:Record<string,string>={connected:'有实体连通候选',no_shared_path:'未找到符合这些端点与转接约束的路径',unknown:'未判定'}
 const idLabel=(t:PortStep)=>t.label??(t.node?t.node.slice(0,8):'未选')
 
-export function PortCorridor({snapshot,from,to,controls,tracks,selectedTrack,map,previous,next,day,run,index,onEdit}:{
+export function PortCorridor({snapshot,from,to,controls,tracks,selectedTrack,map,previous,next,day,run,index,onEdit,fromStation,toStation,fromName,toName,expanded}:{
   snapshot:string;from:string;to:string;controls?:PortStep[];tracks:Track[];selectedTrack?:string;map?:MapController;
-  day:string;run?:string;index:number;
+  day:string;run?:string;index:number;fromStation?:string|null;toStation?:string|null;fromName?:string;toName?:string;expanded?:boolean;
   previous?:Track;next?:Track;onEdit:(controls:PortStep[],tracks:Track[])=>void
 }){
   const [rail,setRail]=useState<TrackInfo>()
-  const [nodes,setNodes]=useState<Choice[]>([])
   const [lines,setLines]=useState<RailLine[]>([])
-  const [name,setName]=useState('')
   const [slot,setSlot]=useState(0)
   const [offset,setOffset]=useState('50')
   const [result,setResult]=useState<Preview>()
@@ -74,14 +72,6 @@ export function PortCorridor({snapshot,from,to,controls,tracks,selectedTrack,map
     const pts=candidate.geometry.features.flatMap(item=>item.geometry.type==='LineString'&&item.properties?.role!=='context'?item.geometry.coordinates:[])
     if(pts.length){const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);map?.fit([Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],15)}
   }
-  async function lookup(){
-    if(!name.trim())return
-    setMessage('')
-    try {
-      const v=await query<Choice[]>(snapshot,{operation:'search_nodes',name});setNodes(v)
-      if(!v.length)setMessage('没有与轨道共用真实节点的同名对象。可在地图选择股道后指定实际端口；系统不会按距离吸附线路所。')
-    }catch(e){setMessage(describeError(e))}
-  }
   async function preview(){
     if(draft.some(s=>!s.node)||pending)return
     const serial=++generation.current
@@ -117,23 +107,23 @@ export function PortCorridor({snapshot,from,to,controls,tracks,selectedTrack,map
     if(previous)previous.fragments.push(c.track.id)
     else groups.set(key,{...c,fragments:[c.track.id]})
   }
-  return <details className="dossier-subsection port-corridor">
-    <summary>走行节点与线路 · 可在站内或站外换线</summary>
+  return <details className="dossier-subsection port-corridor" open={expanded?true:undefined}>
+    <summary>手动选端点、线路与股道</summary>
     <ol className="port-steps" aria-label="通道控制端点">
       {draft.map((s,i)=><li key={i}><button type="button" aria-current={i===at} className="secondary compact" onClick={()=>setSlot(i)}>
-        {i+1}. {idLabel(s)}{s.via?(s.via[1]?' · 顺向出发':' · 逆源方向出发'):''}{s.line?' · 已限线路':''}{s.offset!=null?' · 轨内 '+Math.round(s.offset*100)+'%':''}
+        {i+1}. {s.label??(i===0?fromName:i===draft.length-1?toName:undefined)??idLabel(s)}{s.via?(s.via[1]?' · 顺向出发':' · 逆源方向出发'):''}{s.line?' · 已限线路':''}{s.offset!=null?' · 轨内 '+Math.round(s.offset*100)+'%':''}
       </button>{i>0&&i<draft.length-1&&<button type="button" className="secondary compact" onClick={()=>{change(draft.filter((_,j)=>i!==j));setSlot(i-1)}}>移除此端点</button>}</li>)}
     </ol>
     <div className="local-actions">
       <button type="button" className="secondary compact" disabled={draft.length>=18} onClick={()=>{
         const insert=Math.min(at+1,draft.length-1);change([...draft.slice(0,insert),{node:''},...draft.slice(insert)]);setSlot(insert)
       }}>在此插入端点</button>
-      <input aria-label="搜索实际图节点" value={name} onChange={e=>setName(e.target.value)} placeholder="线路所、站场或道岔名"/>
-      <button type="button" className="secondary compact" onClick={()=>void lookup()}>查询图节点</button>
     </div>
-    {!!nodes.length&&<label>第 {at+1} 个端点的搜索结果<select value="" onChange={e=>{
-      const c=nodes.find(n=>n.id===e.target.value);if(c)update({node:c.id,label:c.name||c.kind},c.point)
-    }}><option value="">选择已接轨的节点</option>{nodes.map(n=><option value={n.id} key={n.id}>{n.name||n.kind} · {n.source}</option>)}</select></label>}
+    <NamedPortPicker key={at} snapshot={snapshot} role={at===draft.length-1?'arrival':'departure'}
+      line={at===draft.length-1?draft[at-1]?.line:draft[at]?.line}
+      initial={at===0?fromName:at===draft.length-1?toName:undefined}
+      placeId={at===0?fromStation:at===draft.length-1?toStation:undefined}
+      onPick={p=>update({node:p.id,label:p.name},p.point)}/>
     {rail&&<div className="port-track">
       <b>{rail.name||'未命名轨道'} · {rail.source}</b>
       <small>{rail.status} / {rail.class} · {rail.forward?'顺源方向可用':'顺源方向禁用'} · {rail.reverse?'逆源方向可用':'逆源方向禁用'}</small>

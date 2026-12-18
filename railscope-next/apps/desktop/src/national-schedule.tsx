@@ -444,6 +444,9 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
         {detail?<><SharedRouteTable key={detail.id} snapshot={snapshot} day={day} run={detail}
           highlight={localFocus?.run===detail.id?localFocus.index:undefined} chooseRun={showLocal}
           locate={point=>{setFollow(false);map?.fit([...point,...point],15)}} show={g=>map?.setCorridorPath(g)}
+          renderRepair={focus=><LocalCorridorRepair snapshot={snapshot} day={day} run={detail} embedded
+            focus={{...focus,run:detail.id}} chooseRun={showLocal} map={map} selectedTrack={selectedRepairTrack}
+            accepted={corridor=>setLocalApply({run:detail.id,key:corridorKey(corridor)})}/>}
           accepted={corridor=>setLocalApply({run:detail.id,key:corridorKey(corridor)})}/>
           <NationalCorridorApply key={detail.id+':'+(localApply?.run===detail.id?localApply.key:initialCorridor)} snapshot={snapshot} run={detail} initialCorridor={localApply?.run===detail.id?localApply.key:initialCorridor} show={previewCorridor} refresh={refreshRoute}/>
       </>:!localLine&&<p className="atlas-empty">选择车次或线路后可查看通道原顺序和局部修复。</p>}

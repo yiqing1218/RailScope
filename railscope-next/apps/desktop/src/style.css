@@ -1130,3 +1130,16 @@ summary { cursor: pointer; color: #3b575c; }
 .shared-fault{color:#9f2e38}
 .shared-unknown{color:#886b26}
 .shared-actions{display:flex;flex-wrap:wrap;gap:.35rem;margin:.55rem 0}
+
+.shared-clock{display:block;color:#476073;font-variant-numeric:tabular-nums}
+.shared-row-tools{display:flex;gap:.4rem;flex-wrap:wrap;margin:.22rem 0 .32rem}
+.shared-row-tools button{white-space:normal;text-align:left}
+.shared-repair-panel{margin:.6rem 0;border-top:1px solid var(--border,#d5e1e5);scroll-margin-top:.75rem}
+.local-corridor-embedded .local-rows{max-height:none;overflow:visible}
+.shared-record[data-state="candidate"] .shared-unknown{color:#805211}
+.shared-record[data-active="true"]{outline:1px solid #7aa6aa;outline-offset:-1px}
+
+.named-port-picker{display:grid;gap:.35rem;margin:.4rem 0 0}
+.named-port-picker input,.named-port-picker select{width:100%;min-width:0;max-width:100%}
+.named-port-picker small{display:block;overflow-wrap:anywhere}
+.shared-grid .named-port-picker .ops-inline{flex-wrap:wrap}

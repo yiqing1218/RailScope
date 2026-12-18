@@ -200,6 +200,16 @@ impl Engine {
 
     pub fn national_repair(&self, snapshot: &str, request: repair::Request) -> Result<serde_json::Value> {
         ensure!(self.active().as_ref().is_some_and(|p|p.manifest.snapshot==snapshot),"当前快照已切换");
+        // A name or port lookup only reads the active immutable map. Do not
+        // queue behind an unrelated diagnostic running under the workspace lock.
+        let request=match request{
+            repair::Request::Ports{query}=>{
+                let pack=self.for_snapshot(snapshot)?;
+                let digest=pack.manifest.files.get("canonical.sqlite").context("缺少拓扑版本")?;
+                return operations::port_editor::execute(&pack.connection()?,&format!("{snapshot}:{digest}"),query);
+            },
+            request=>request,
+        };
         let path=self.research_path();
         let canonical_path=self.root.join(snapshot).join("canonical.sqlite");
         self.with_workspace(snapshot,|db,pack|{
@@ -216,7 +226,6 @@ impl Engine {
                     }else{None};
                     shared_corridor::execute(&timetable,&canonical,&day,&run,&scope,local)
                 },
-                repair::Request::Ports{query}=>operations::port_editor::execute(&canonical,&scope,query),
                 repair::Request::Local{query}=>{
                     let timetable=rusqlite::Connection::open_with_flags(&path,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
                     operations::local_corridor::execute(&timetable,db,&canonical,snapshot,&scope,query)
