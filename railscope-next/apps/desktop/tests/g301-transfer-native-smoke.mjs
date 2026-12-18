@@ -95,6 +95,10 @@ try {
  await focus(3,1)
  const west=await wait(async()=>{const a=await options(3,1);return ['西长线','京广高速京西联络线','北京直通线','京雄城际线'].every(n=>a.some(x=>x.name===n))&&a},'unfiltered four station lines')
  for(const n of ['京广高速京西联络线','北京直通线','京雄城际线'])assert.match(west.find(x=>x.name===n).evidence,/原始里程标记/)
+ assert.equal(await ev('document.querySelectorAll(".shared-row-label[title^=\\\"osm:node:\\\"]").length===2'),true)
+ assert.equal(await ev('[...document.querySelectorAll(".shared-row-label")].some(x=>x.textContent.includes("line_member"))'),false)
+ const p=await send('Page.captureScreenshot',{format:'png'})
+ if(out)await writeFile(out+'-g301-catalog.png',Buffer.from(p.data,'base64'))
  await blur(3,1)
  // Named signal/junction uses the same native station-group line catalogue,
  // but remains a distinct ID from the passenger station.
@@ -103,7 +107,5 @@ try {
  assert.notEqual(junction.id,station.id)
  const junctionLines=await request('draft_line_choices',{from:{id:junction.id,group:true},to:null,name:null,line_id:null,edge_id:null})
  assert.ok(junctionLines.options.some(x=>x.name.includes('沪宁')))
- const p=await send('Page.captureScreenshot',{format:'png'})
- if(out)await writeFile(out+'-g301-catalog.png',Buffer.from(p.data,'base64'))
  console.log(JSON.stringify({via,west,junctionLines:junctionLines.options,originalTerminusPreserved:true,noDbWrites:true}))
 } finally {ws.close()}

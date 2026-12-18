@@ -318,7 +318,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
             <LineCell snapshot={snapshot} value={r.line} from={r.end} to={rows[i+1]?.end} disabled={!enabled}
               onPick={line=>setDraftLine(r.key,line)}/>}
         </div>
-        {r.end?.evidence&&<small className="shared-row-label" data-tone="checked"
+        {r.end?.evidence&&r.end.source_ref&&!r.end.group&&<small className="shared-row-label" data-tone="checked"
           title={r.end.source_ref}>接轨证据：{r.end.evidence}{r.end.reference?' '+r.end.reference:''} · 局部拓扑</small>}
         {r.status==='failed'&&<small className="shared-fault">{r.segment?.reason||'走法待核定'}</small>}
         {r.status==='bound'&&<small className="shared-row-label" data-tone="checked">{data?.group?'库内参考':'区段拓扑已核验'}</small>}
