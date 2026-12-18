@@ -1,5 +1,6 @@
 from pathlib import Path
 import argparse,csv,io,zipfile,collections,datetime as dt,hashlib,sqlite3,json,os,math,time,shutil
+from timetable_clock_corrections import corrected_arrival_index
 def file_hash(p):
  h=hashlib.sha256()
  with p.open('rb') as f:
@@ -48,6 +49,9 @@ def install(base,feed,out,manifest):
  for t,rec in stops.items():
   rec.sort()
   assert len(rec)>=2 and len({q[0] for q in rec})==len(rec) and all(q[1] in feed_stations for q in rec),t
+  correction=corrected_arrival_index(t,[x[1:] for x in rec])
+  if correction:
+   j,at=correction;seq,st,_,dep=rec[j];rec[j]=(seq,st,at,dep)
   known=[v for _,_,a,b in rec for v in (a,b) if v is not None]
   if known!=sorted(known) or len(known)!=2*len(rec):time_conflicts.add(t)
   templates[t]=(feed_stations[rec[0][1]][0],feed_stations[rec[-1][1]][0],known[0] if known else None,known[-1] if known else None,rec)

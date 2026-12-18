@@ -1,3 +1,4 @@
+import {formatServiceClock} from './service-clock'
 import {useEffect,useState} from 'react'
 import {CalendarDays,ChevronLeft,ChevronRight,TrainFront} from 'lucide-react'
 import {research,type StationDay} from './research-data'
@@ -15,13 +16,7 @@ type Props={
   openRun:(id:string,mode:TimetableMode)=>void
 }
 
-function clock(seconds:number|null){
-  if(seconds==null)return '—'
-  const day=Math.floor(seconds/86400)
-  const minute=Math.floor((seconds-day*86400)/60)
-  const time=String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0')
-  return day<0?'前日 '+time:day>0?'次日 '+time:time
-}
+const clock=formatServiceClock
 
 export function StationDepartures({id,snapshot,mode,lines,fixedLine,initialLine='',openRun}:Props){
   const [dates,setDates]=useState<string[]>()
