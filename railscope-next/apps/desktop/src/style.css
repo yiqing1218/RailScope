@@ -1173,3 +1173,14 @@ summary { cursor: pointer; color: #3b575c; }
 .one-cell-menu button:hover,.one-cell-menu button[aria-selected=true]{background:#dcefed;color:#164c50}
 .one-cell-popup small{display:block;margin:.22rem .42rem;color:#3e6166;overflow-wrap:anywhere}
 .shared-grid>div:nth-child(2) .one-cell-popup{right:0}
+
+.map-corridor-action{margin:.5rem 0;padding:.45rem .55rem;border:1px solid var(--line,#c8dbdd);border-radius:6px;display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;font-size:.83rem}
+.map-corridor-action span{min-width:0;overflow-wrap:anywhere}
+.one-cell-menu [data-evidence]::after {
+  content: attr(data-evidence);
+  display: block;
+  color: var(--muted, #526d75);
+  font-size: .76em;
+  font-weight: 400;
+  line-height: 1.4;
+}

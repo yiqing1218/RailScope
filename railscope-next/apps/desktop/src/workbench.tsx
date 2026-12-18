@@ -24,6 +24,7 @@ import { NetworkHistory, type HistoryExport, type HistoryRequest } from './netwo
 import { YardPicker } from './yard-picker'
 import { LineDossier } from './line-dossier'
 import {mapLineCandidates,mapLineInspection} from './map-line-inspection'
+import {mapCorridorCandidate,type MapLineCandidate} from './map-corridor-pick'
 import { research as collectionResearch, externalUrl as collectionUrl, type StationEvidence } from './research-data'
 import type {RepairLine} from './national-repair'
 import { NationalSchedule } from './national-schedule'
@@ -97,6 +98,7 @@ export function App() {
   const onLayer=(key:LayerGroup,value:boolean)=>onPreset({[key]:value})
   const [details, setDetails] = useState<Inspection>()
   const [pickedTrack,setPickedTrack]=useState<Summary>()
+  const [mapLineCandidate,setMapLineCandidate]=useState<MapLineCandidate>()
   const [backStation,setBackStation]=useState<Summary>()
   const [group, setGroup] = useState<Summary>()
   const [mapError, setMapError] = useState('')
@@ -332,6 +334,7 @@ export function App() {
   function clear() {
     selection.current++
     setPickedTrack(undefined)
+    setMapLineCandidate(undefined)
     setDetails(undefined)
     setDetailError('')
     setBusy(false)
@@ -344,6 +347,7 @@ export function App() {
     const generation = ++selection.current
     if(fromMap)setBackStation(undefined)
     setPickedTrack(undefined)
+    setMapLineCandidate(undefined)
     setDetails(undefined)
     setDetailError('')
     setBusy(true)
@@ -355,6 +359,9 @@ export function App() {
     try {
       let result = await api.entity(pack.snapshot, id)
       if(generation!==selection.current)return
+      // Save the raw canonical pick before the ordinary inspector resolves any
+      // geometry or parent line. An edge can belong to more than one line.
+      if(fromMap&&modeRef.current==='national')setMapLineCandidate(mapCorridorCandidate(pack.snapshot,result.entity))
       const owner=result.entity.site?.owner
       if(owner){
         result=await api.entity(pack.snapshot,owner.id)
@@ -584,6 +591,7 @@ export function App() {
         importData={()=>{setHistory(undefined);openExternal()}}/>}
       {active&&trainHome&&<NationalSchedule snapshot={active.snapshot} map={controller.current} selection={nationalRun} select={setNationalRun}
         rightDock={nationalDock} revealRight={revealNationalInspector} repairEntry={repairEntry} localLine={localLine} selectedRepairTrack={pickedTrack?.kind==='rail'?pickedTrack.id:entity?.kind==='rail'&&entity.has_edge?entity.id:undefined}
+        mapLineCandidate={mapLineCandidate}
         initialCorridor={chosenCorridor?.runId===nationalRun?chosenCorridor.key:''}
         editCorridor={(start,end,whole)=>{
           if(!operations.current?.startCorridor(start,end,'rail'))return

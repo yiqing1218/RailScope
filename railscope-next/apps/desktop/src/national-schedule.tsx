@@ -8,6 +8,7 @@ import type {Summary} from './api'
 import {NationalCorridorApply} from './national-corridor-apply'
 import {StationBoardEvidence} from './station-board-evidence'
 import {SharedRouteTable} from './shared-route-table'
+import {requestMapCorridorPick,type MapLineCandidate,type MapLinePick} from './map-corridor-pick'
 import {corridorKey} from './operations-api'
 import {downloadFile} from './presentation'
 import {emptySection,formatPlanTime as fmt,NationalSectionChart,type SectionEndpoints} from './national-section-chart'
@@ -65,7 +66,7 @@ function RunningChart({run,time,seek}:{run:PlanDetail;time:number;seek:(value:nu
   </svg></div>
 }
 
-export function NationalSchedule({map,selection,select,locateStation,close,editCorridor,snapshot,initialCorridor,rightDock,revealRight,repairEntry,localLine,selectedRepairTrack}:{rightDock:HTMLDivElement|null;revealRight:()=>void;repairEntry?:{line?:RepairLine;seq:number};localLine?:(RepairLine&{seq:number});selectedRepairTrack?:string;snapshot:string;initialCorridor:string;map:MapController|undefined;
+export function NationalSchedule({map,selection,select,locateStation,close,editCorridor,snapshot,initialCorridor,rightDock,revealRight,repairEntry,localLine,selectedRepairTrack,mapLineCandidate}:{mapLineCandidate?:MapLineCandidate;rightDock:HTMLDivElement|null;revealRight:()=>void;repairEntry?:{line?:RepairLine;seq:number};localLine?:(RepairLine&{seq:number});selectedRepairTrack?:string;snapshot:string;initialCorridor:string;map:MapController|undefined;
   selection:string;select:(id:string)=>void;locateStation:(point:[number,number])=>void;close:()=>void;editCorridor:(a:Summary,b:Summary,whole:boolean)=>void}){
   const [index,setIndex]=useState<PlanIndex|null>()
   const [day,setDay]=useState('')
@@ -81,7 +82,10 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
   },[map])
   const [localFocus,setLocalFocus]=useState<{run:string;index:number;join?:boolean}>()
   const [localApply,setLocalApply]=useState<{run:string;key:string}>()
+  const [mapLineSelection,setMapLineSelection]=useState<{run:string;day:string;snapshot:string;pick:MapLinePick}>()
+  const mapLineNonce=useRef(0)
   const [view,setView]=useState<'stops'|'chart'|'corridor'>(initialCorridor?'corridor':'stops')
+  useEffect(()=>{setMapLineSelection(undefined)},[snapshot,selection,day,view])
   const [chartView,setChartView]=useState<'train'|'section'>('section')
   const [section,setSection]=useState<SectionEndpoints>(emptySection)
   const [error,setError]=useState('')
@@ -443,7 +447,16 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
           }}}/>}
         {!detail&&localLine&&<LocalCorridorRepair snapshot={snapshot} day={day} line={localLine} run={detail}
           focus={localFocus} chooseRun={showLocal} map={map} selectedTrack={selectedRepairTrack} accepted={()=>{}}/>}
-        {detail?<><SharedRouteTable key={detail.id} snapshot={snapshot} day={day} run={detail}
+        {detail?<>{detail.id===selection&&detail.day===day&&mapLineCandidate?.snapshot===snapshot&&<aside className="map-corridor-action">
+          <span>{mapLineCandidate.edgeId?'地图股道':'地图线路'}{mapLineCandidate.lineName?' · '+mapLineCandidate.lineName:''}</span>
+          <button className="secondary compact" type="button" onClick={()=>{
+            const pick=requestMapCorridorPick(mapLineCandidate,snapshot,++mapLineNonce.current)
+            if(pick){setMapLineSelection({run:detail.id,day,snapshot,pick});setShowIssues(false);revealRight()}
+          }}>把地图选择用于当前通道</button>
+        </aside>}
+        <SharedRouteTable key={detail.id} snapshot={snapshot} day={day} run={detail}
+          {...(mapLineSelection?.run===detail.id&&mapLineSelection.day===day&&mapLineSelection.snapshot===snapshot
+            ?{mapLinePick:mapLineSelection.pick}:{})}
           highlight={localFocus?.run===detail.id?localFocus.index:undefined} chooseRun={showLocal}
           locate={point=>{setFollow(false);map?.fit([...point,...point],15)}} show={g=>map?.setCorridorPath(g)}
           renderRepair={focus=><LocalCorridorRepair snapshot={snapshot} day={day} run={detail} embedded
