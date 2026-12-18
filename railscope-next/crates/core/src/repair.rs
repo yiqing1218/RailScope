@@ -10,6 +10,7 @@ use std::{collections::{BTreeMap, BTreeSet, HashMap}, fs, io::{BufRead, BufReade
 #[serde(tag="action",rename_all="snake_case")]
 pub enum Request {
     Board { day: String },
+    Shared { day:String, run:String },
     Local { query: crate::operations::local_corridor::Query },
     Ports { query: crate::operations::port_editor::Query },
     Line { id: String },
@@ -400,6 +401,6 @@ pub fn execute(path:&Path,canonical_path:&Path,canonical:&Connection,work:&mut C
             tx.commit()?;
             Ok(json!({"revision":revision+1,"status":"draft"}))
         }
-        Request::Line{..}|Request::Local{..}|Request::Ports{..}=>unreachable!()
+        Request::Line{..}|Request::Local{..}|Request::Ports{..}|Request::Shared{..}=>unreachable!()
     }
 }

@@ -6,7 +6,7 @@ import {families,trainColor} from './train-color'
 import {type PlanMarker,externalUrl,research,type PlanDetail,type PlanIndex,type PlanPage,type PlanRun,type PlanStop} from './research-data'
 import type {Summary} from './api'
 import {NationalCorridorApply} from './national-corridor-apply'
-import {parseStopRange} from './corridor-draft'
+import {SharedRouteTable} from './shared-route-table'
 import {corridorKey} from './operations-api'
 import {downloadFile} from './presentation'
 import {emptySection,formatPlanTime as fmt,NationalSectionChart,type SectionEndpoints} from './national-section-chart'
@@ -80,8 +80,6 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
   },[map])
   const [localFocus,setLocalFocus]=useState<{run:string;index:number;join?:boolean}>()
   const [localApply,setLocalApply]=useState<{run:string;key:string}>()
-  const [routeFrom,setRouteFrom]=useState('0')
-  const [routeTo,setRouteTo]=useState('')
   const [view,setView]=useState<'stops'|'chart'|'corridor'>(initialCorridor?'corridor':'stops')
   const [chartView,setChartView]=useState<'train'|'section'>('section')
   const [section,setSection]=useState<SectionEndpoints>(emptySection)
@@ -130,7 +128,6 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
   },[selection,revision])
   useEffect(()=>{
     setFollow(false)
-    setRouteFrom('0');setRouteTo('')
   },[selection])
   useEffect(()=>{
     if(!playing)return
@@ -442,31 +439,12 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
             const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
             map?.fit([Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],14)
           }}}/>}
-        <LocalCorridorRepair snapshot={snapshot} day={day} line={localLine} run={detail}
-          focus={localFocus} chooseRun={showLocal} map={map} selectedTrack={selectedRepairTrack}
-          accepted={corridor=>{if(detail?.id)setLocalApply({run:detail.id,key:corridorKey(corridor)})}}/>
-        {detail?<>
-          <details className="dossier-subsection corridor-flow-card">
-            <summary>另建可复用通道</summary>
-            <p className="corridor-hint">选起终点和途经线路；同一对端点可以保存多套走法。</p>
-            <label>起点<select value={routeFrom} onChange={e=>setRouteFrom(e.target.value)}>
-              {detail.stops.map((stop,i)=><option key={stop.seq} value={i} disabled={!stop.rail_id||!stationPoint(stop)}>{stop.name}</option>)}
-            </select></label>
-            <label>终点<select value={routeTo||String(detail.stops.length-1)} onChange={e=>setRouteTo(e.target.value)}>
-              {detail.stops.map((stop,i)=><option key={stop.seq} value={i} disabled={!stop.rail_id||!stationPoint(stop)}>{stop.name}</option>)}
-            </select></label>
-            {(()=>{
-              const range=parseStopRange(routeFrom,routeTo||String(detail.stops.length-1),detail.stops.length)
-              function summary(stop:PlanStop):Summary|undefined{
-                const point=stationPoint(stop)
-                if(!stop.rail_id||!point)return
-                const [x,y]=point
-                return {id:stop.rail_id,name:stop.name,render_id:0,kind:'station',class:'',status:'operating',bounds:[x,y,x,y]}
-              }
-              const a=range?summary(detail.stops[range[0]]):undefined,b=range?summary(detail.stops[range[1]]):undefined
-              return <button className="secondary compact" disabled={!a||!b} onClick={()=>{if(a&&b){setPlaying(false);editCorridor(a,b,range?.[0]===0&&range?.[1]===detail.stops.length-1)}}}>打开通道编排</button>
-            })()}
-          </details>
+        {!detail&&localLine&&<LocalCorridorRepair snapshot={snapshot} day={day} line={localLine} run={detail}
+          focus={localFocus} chooseRun={showLocal} map={map} selectedTrack={selectedRepairTrack} accepted={()=>{}}/>}
+        {detail?<><SharedRouteTable key={detail.id} snapshot={snapshot} day={day} run={detail}
+          highlight={localFocus?.run===detail.id?localFocus.index:undefined} chooseRun={showLocal}
+          locate={point=>{setFollow(false);map?.fit([...point,...point],15)}} show={g=>map?.setCorridorPath(g)}
+          accepted={corridor=>setLocalApply({run:detail.id,key:corridorKey(corridor)})}/>
           <NationalCorridorApply key={detail.id+':'+(localApply?.run===detail.id?localApply.key:initialCorridor)} snapshot={snapshot} run={detail} initialCorridor={localApply?.run===detail.id?localApply.key:initialCorridor} show={previewCorridor} refresh={refreshRoute}/>
       </>:!localLine&&<p className="atlas-empty">选择车次或线路后可查看通道原顺序和局部修复。</p>}
       </section>}

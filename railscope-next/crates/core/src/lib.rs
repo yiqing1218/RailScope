@@ -12,6 +12,7 @@ pub mod pack;
 pub mod precision;
 pub mod research;
 pub mod repair;
+mod shared_corridor;
 pub mod station_layout;
 mod station_marks;
 mod tile_cache;
@@ -206,6 +207,15 @@ impl Engine {
             let canonical=pack.connection()?;
             let scope=format!("{snapshot}:{digest}");
             match request {
+                repair::Request::Shared{day,run}=>{
+                    let timetable=rusqlite::Connection::open_with_flags(&path,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+                    let bound:Option<String>=timetable.query_row("SELECT corridor FROM run WHERE id=? AND day=?",[&run,&day],|r|r.get(0))?;
+                    let local=if bound.is_none(){
+                        let q=serde_json::from_value(serde_json::json!({"day":day,"run":run}))?;
+                        Some(operations::local_corridor::execute(&timetable,db,&canonical,snapshot,&scope,q)?)
+                    }else{None};
+                    shared_corridor::execute(&timetable,&canonical,&day,&run,&scope,local)
+                },
                 repair::Request::Ports{query}=>operations::port_editor::execute(&canonical,&scope,query),
                 repair::Request::Local{query}=>{
                     let timetable=rusqlite::Connection::open_with_flags(&path,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;

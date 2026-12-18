@@ -743,6 +743,19 @@ async fn corridor_query(
     routes: State<'_, Arc<Routes>>,
 ) -> AppResult<Value> {
     let engine = Arc::clone(engine.inner());
+    // Endpoint lists use indexed adjacency only and do not compete with
+    // cancellable path searches that can occupy both routing slots.
+    if request.get("action").and_then(Value::as_str) == Some("lines") {
+        return background(move || {
+            rail_ops::corridor_query(
+                engine.for_snapshot(&snapshot)?.as_ref(),
+                request,
+                &AtomicBool::new(false),
+            )
+        })
+        .await;
+    }
+
     let routes = Arc::clone(routes.inner());
     let cancel = Arc::new(AtomicBool::new(false));
     {

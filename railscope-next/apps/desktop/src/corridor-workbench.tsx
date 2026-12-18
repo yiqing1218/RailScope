@@ -152,7 +152,7 @@ export function ControlCorridorEditor({snapshot,mode,corridors,selection,prefill
   </div>
 }
 
-function ControlPicker({snapshot,pointId,name,initial,selection,onPick}:{snapshot:string;pointId:string;name?:string;initial?:Summary;selection?:Summary;onPick:(point:ControlPoint)=>void}){
+export function ControlPicker({snapshot,pointId,name,initial,selection,onPick}:{snapshot:string;pointId:string;name?:string;initial?:Summary;selection?:Summary;onPick:(point:ControlPoint)=>void}){
   const [term,setTerm]=useState('')
   const [matches,setMatches]=useState<Summary[]>([])
   const [controls,setControls]=useState<ControlPoint[]>([])
@@ -202,7 +202,7 @@ function ControlPicker({snapshot,pointId,name,initial,selection,onPick}:{snapsho
   }
 }
 
-function WheelSelect({value,onValue,...props}:Omit<SelectHTMLAttributes<HTMLSelectElement>,'onChange'> & {
+export function WheelSelect({value,onValue,...props}:Omit<SelectHTMLAttributes<HTMLSelectElement>,'onChange'> & {
   onValue:(value:string)=>void
 }){
   const ref=useRef<HTMLSelectElement>(null)
