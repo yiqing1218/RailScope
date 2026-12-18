@@ -1,0 +1,10 @@
+# R222 Guangzhou East / Xintang Guangshan field: 22 remaining exact stop sequences
+
+Inputs: unchanged D:\RailScope active canonical package (graph SHA verified against the shared R222 evidence), live formal database opened read-only, 133-case baseline, dated 12/03 archived leg order, independently matched 12/18 rows with byte-equivalent calls. Only fixed surrounding ports and exact topology were used for splice; nonadjacent archive routes unchanged.
+
+- 22/22 both local GPS-independent rail/face paths meet the timetable envelope, and all have an exact 12/18 counterpart. Four different ordered stop sequences.
+- 12/22 connect the complete remaining archived run after exact neighboring reanchors, but require the isolated Xintang classification guards. Of these, 11/22 meet every conservative runtime cap (22 dated cases). G3070 has two unrelated legs failing the bound. None of the 11 has complete passenger stop evidence; no formal route promoted.
+- 10 surrounding reanchor holds: only downstream 6 (G1330, G3066, G3080, G3088, G8426, G8450), only upstream 3 (G2863, G8403, G8437), both sides 1 (G2861). A bounded search miss does not prove no path.
+- The maximum test caps: yard/siding/crossover 60 km/h; untagged conventional 120 km/h; tagged raw mainline 140 respected; untagged high-speed 250 km/h. This is a conservative length/speed lower-bound screen, without proving acceleration limits, interlocking movements, train-specific routes, or platform assignments.
+- G3044 and G8442 isolated native fixture: 2 exact dates each and 64 verified running/dwell points, all 64 wrong-day negatives pass. G8442 archive still has two outside passenger-face holds, 汕尾 (OGQ) and 汕头 (OTQ); do not confuse OTQ with 潮汕. Geometry-only 汕尾 contacts on OSM 1478717204, 1478717196, 1478717203 (faces 1478717193 / 1478717191) are marked yard, so testing these holds requires an additional isolated guard, not broad role relaxation.
+- Retained machine output: R222-xintang-22-same-berth-splice.json (181 KB), and r222-xintang-native/native-verified.json (small native fixture was 897 KB). Production modifications: zero.
