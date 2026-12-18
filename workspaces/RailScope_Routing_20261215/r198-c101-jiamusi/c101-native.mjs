@@ -32,6 +32,6 @@ try{
   const f=await invoke({action:'frame',day,seconds:q.ref_station_clock[0]})
   assert.ok(!f.some(p=>p.id===q.run))
  }
- const report={isolated_only:true,run:q.run,points:n,wrong_day:q.negative.length,explicit_reversal:true,dwell_seconds:q.ref_station_clock[1]-q.ref_station_clock[0],route_legs:5,formal_unchanged:true}
- await writeFile('isolated-c101/native-verified.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report))
+ const formal=process.env.RS_C101_FORMAL==="1"; const report={isolated_only:!formal,run:q.run,points:n,wrong_day:q.negative.length,explicit_reversal:true,dwell_seconds:q.ref_station_clock[1]-q.ref_station_clock[0],route_legs:5,formal_unchanged:!formal}
+ await writeFile(formal?'formal-c101/native-verified.json':'isolated-c101/native-verified.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report))
 }finally{ws.close()}
