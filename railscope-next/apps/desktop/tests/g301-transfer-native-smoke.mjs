@@ -60,6 +60,7 @@ const pick=(row,col,name)=>queryCell(row,col,'[...c.querySelectorAll("[data-choi
 async function insertBelow(row){
  await queryCell(row,0,'c.closest("[role=group]").click()')
  await ev('[...document.querySelectorAll(".shared-insert-toolbar button")].find(b=>b.textContent==="下方插入").click()')
+ await wait(()=>ev('document.activeElement?.classList.contains("shared-record")'),'row focus animation complete')
 }
 const place=async(name)=> (await request('search_places',{name})).find(x=>x.name===name)
 const line=async(name)=> (await request('anchor_lines',{from:null,to:null,name})).options.find(x=>x.name===name)
