@@ -85,6 +85,17 @@ try {
  assert.equal(rows[2][2],'北京直通线')
  assert.equal(rows.at(-1)[1],terminal)
  assert.equal(await ev('document.querySelectorAll(".shared-row-label[title^=\\"osm:node:\\"]").length>=2'),true)
+ if(process.env.RS_SMOKE_BRANCHES==='yes'){
+  await queryCell(1,0,'c.closest("[role=group]").click()')
+  const clickAction=name=>ev('[...document.querySelectorAll(".shared-insert-toolbar button")].find(x=>x.textContent==='+JSON.stringify(name)+').click()')
+  const status=()=>ev('document.querySelector("[aria-label=选中行分叉候选]")?.textContent')
+  await clickAction('两端查分叉')
+  await wait(async()=>{const s=await status();return s&&/两端点 · [1-9]/.test(s)&&s},'directed route between explicit ports')
+  assert.match(await status(),/京沪线/)
+  await clickAction('端点找线路')
+  await wait(async()=>{const s=await status();return s&&/端点到选定线路 · [1-9]/.test(s)&&s},'directed route from endpoint to line')
+  assert.match(await status(),/只核实有向实体拓扑/)
+ }
  // Insert the station under the Beijing Straight Through line, then set its
  // outgoing line by opening the unfiltered picklist; do not type a line name.
  await insertBelow(2)
