@@ -14,6 +14,7 @@ pub mod research;
 pub mod repair;
 mod shared_corridor;
 pub mod station_layout;
+mod station_board;
 mod station_marks;
 mod tile_cache;
 pub mod workspace;
@@ -190,6 +191,11 @@ impl Engine {
             }
         }
         research::read(&path, request)
+    }
+
+    pub fn station_board_evidence(&self, day:&str, id:&str) -> Result<Vec<serde_json::Value>> {
+        let research=self.research_path();
+        station_board::for_run(&research.with_file_name("station-board"),day,id)
     }
 
     fn research_path(&self) -> std::path::PathBuf {

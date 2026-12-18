@@ -6,6 +6,7 @@ import {families,trainColor} from './train-color'
 import {type PlanMarker,externalUrl,research,type PlanDetail,type PlanIndex,type PlanPage,type PlanRun,type PlanStop} from './research-data'
 import type {Summary} from './api'
 import {NationalCorridorApply} from './national-corridor-apply'
+import {StationBoardEvidence} from './station-board-evidence'
 import {SharedRouteTable} from './shared-route-table'
 import {corridorKey} from './operations-api'
 import {downloadFile} from './presentation'
@@ -415,6 +416,7 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
               {detail.stops.find(s=>s.seq===e.seq)?.name??'第 '+(e.seq+1)+' 站'} · {e.kind==='number_change'?'车次号变化':'有证据的换向'}
               {externalUrl(e.url)&&<> · <a href={e.url} target="_blank" rel="noreferrer">依据</a></>}
             </li>)}</ul>}
+          <StationBoardEvidence key={detail.day+':'+detail.id} run={detail}/>
           {detail.source&&<small className="atlas-provenance">{externalUrl(detail.source.url)?
             <a href={externalUrl(detail.source.url)} target="_blank" rel="noreferrer">{detail.source.label}</a>:detail.source.label}
             {detail.source.version&&` · ${detail.source.version}`}</small>}

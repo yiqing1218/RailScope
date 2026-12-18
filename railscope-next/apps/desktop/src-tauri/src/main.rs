@@ -421,6 +421,12 @@ async fn research_data(
 }
 
 #[tauri::command]
+async fn station_board_evidence(day:String,id:String,engine:Core<'_>)->AppResult<Vec<Value>> {
+    let engine=Arc::clone(engine.inner());
+    background(move || engine.station_board_evidence(&day,&id)).await
+}
+
+#[tauri::command]
 async fn national_repair(snapshot: String, request: railscope_next_core::repair::Request, engine: Core<'_>) -> AppResult<Value> {
     let engine=Arc::clone(engine.inner());
     background(move ||engine.national_repair(&snapshot,request)).await
@@ -975,6 +981,7 @@ fn main() {
             get_geometry,
             get_line_history,
             research_data,
+            station_board_evidence,
             national_corridor_override,
             national_repair,
             list_metro_histories,

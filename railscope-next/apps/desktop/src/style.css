@@ -1143,3 +1143,8 @@ summary { cursor: pointer; color: #3b575c; }
 .named-port-picker input,.named-port-picker select{width:100%;min-width:0;max-width:100%}
 .named-port-picker small{display:block;overflow-wrap:anywhere}
 .shared-grid .named-port-picker .ops-inline{flex-wrap:wrap}
+
+.station-board-evidence{margin:10px 0;padding:10px 12px;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 20%,transparent);border-radius:8px;font-size:12px}
+.station-board-evidence summary{cursor:pointer;font-weight:650}
+.station-board-evidence>div{padding:7px 0;line-height:1.5}
+.station-board-evidence small{font-size:11px}
