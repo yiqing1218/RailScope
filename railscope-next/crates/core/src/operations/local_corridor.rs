@@ -423,6 +423,14 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
         }else{
             verified.as_ref().map(|tracks|tracks.iter().map(|v|v.shape.clone()).collect::<Vec<_>>()).unwrap_or_default()
         };
+        // Capture a locally validated clipped geometry independently of any
+        // upstream/downstream failure. Never select a truncated or ambiguous catalogue.
+        let eligible=row.layer.candidates.iter().filter(|c|c.rejected.is_none()
+            && row.layer.seconds.is_some_and(|t|t>0&&c.seconds<=t as f64)).take(2).collect::<Vec<_>>();
+        let partial=if is_seam && row.control_error.is_none() && row.layer.station_known
+            && row.reason!="clock" && !row.layer.limited && eligible.len()==1 {
+            Some(&eligible[0].clips)
+        }else{None};
         let raw=&originals[index];
         let points=if row.reason=="bound" {
             [row.points.first().copied(),row.points.last().copied()].into_iter().flatten().collect::<Vec<_>>()
@@ -431,7 +439,7 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
         };
         views.push(json!({"index":index,"status":status.0,"reason":status.1,"from_name":row.from_name,"to_name":row.to_name,
             "from_station":row.from_station,"to_station":row.to_station,"from":row.from,"to":row.to,"line":row.line,"tracks":row.tracks,
-            "display_tracks":row.display_tracks,"candidates":raw.original_candidates,"points":points,
+            "user_edited":changed.contains(&index),"partial_clips":partial,"display_tracks":row.display_tracks,"candidates":raw.original_candidates,"points":points,
             "port_edited":row.controlled,"control_error":row.control_error,
             "geometry":{"type":"MultiLineString","coordinates":shapes},
             "original":{ "from":raw.from,"to":raw.to,"line":raw.line,"tracks":raw.tracks }}));

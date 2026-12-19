@@ -4,6 +4,8 @@ use rusqlite::{Connection,OptionalExtension,params};
 use serde_json::{Value,json};
 use sha2::{Digest,Sha256};
 use std::collections::{BTreeMap,BTreeSet,HashMap};
+use std::path::Path;
+use crate::operations::seam::Network;
 
 type Clip=(String,bool,f64,f64);
 #[derive(Clone,Debug,Default)]
@@ -94,7 +96,7 @@ fn end(g:&Connection,id:&str,label:Option<&str>,clip:&Clip,arrival:bool)->Result
     let place=node_place(g,id)?;
     let name=label.or(place.as_ref().map(|p|p.1.as_str())).or(precise).map(str::to_owned).unwrap_or_else(||
         if clipped{"股道内定位点".into()}else{"未命名接轨点".into()});
-    Ok(json!({"id":id,"name":name,"point":r.map(|(x,y,_)|[x,y]),"clip":clipped,
+    Ok(json!({"id":id,"name":name,"point":if clipped{None}else{r.map(|(x,y,_)|[x,y])},"clip":clipped,
         "track":clip.0,"forward":clip.1,"fraction":f,"place_id":place.map(|p|p.0)}))
 }
 fn direction(t:Option<&Track>,d:bool)->bool{
@@ -149,7 +151,15 @@ fn cover_internal_station_gaps(path:&[Clip],tracks:&mut HashMap<String,Track>){
     }
 }
 fn project(g:&Connection,path:&[Clip],start:Option<&str>,finish:Option<&str>,known:bool)->Result<Vec<Value>> {
+    project_scoped(g,path,start,finish,known,&BTreeSet::new())
+}
+
+fn project_scoped(g:&Connection,path:&[Clip],start:Option<&str>,finish:Option<&str>,known:bool,yard:&BTreeSet<String>)->Result<Vec<Value>> {
     let mut assets=read_tracks(g,path)?;
+    // These edges were validated for this editing draft only; default callers
+    // still have an empty set. Never infer a business line for an unnamed lead.
+    for id in yard {if let Some(t)=assets.get_mut(id){t.active=true;}}
+
     cover_internal_station_gaps(path,&mut assets);
     let mut out=Vec::new();
     for (i,z,choices,valid) in spans(path,&assets){
@@ -167,7 +177,19 @@ fn project(g:&Connection,path:&[Clip],start:Option<&str>,finish:Option<&str>,kno
     }
     Ok(out)
 }
-pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,local:Option<Value>)->Result<Value>{
+fn evidence_label(raw:&str)->String {
+    let Ok(record)=serde_json::from_str::<Value>(raw) else{return raw.to_owned()};
+    let label=match record["status"].as_str(){
+        Some("verified_local_draft")=>"区段拓扑、时刻与临台位置已核验；本车实际用道未证实",
+        Some("verified_topology_draft")=>"区段拓扑与时刻已核验；乘降股道待核验",
+        _=>"区段拓扑与时刻已核验，仅供编排草稿",
+    };
+    if let Some(id)=record["source_run"].as_str().filter(|s|!s.is_empty()) {
+        format!("{label}（来源运行实例：{id}）")
+    }else{label.to_owned()}
+}
+
+pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,local:Option<Value>,partial:&Path)->Result<Value>{
     chrono::NaiveDate::parse_from_str(day,"%Y-%m-%d")?;
     let (name,a,z,corridor):(String,String,String,Option<String>)=b.query_row(
         "SELECT r.code,coalesce(a.name,r.origin),coalesce(z.name,r.destination),r.corridor FROM run r
@@ -193,7 +215,9 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
     let mut rows=Vec::new();
     let mut projection=Vec::new();
     if let Some(v)=local {
-        projection=partial_projection(g,&v)?;
+        let stops = timetable_stops(b,run)?;
+        let sidecar=load_partial(partial,scope,day,run,&stops).unwrap_or_default();
+        projection=partial_projection(g,&v,&stops,&sidecar,name.starts_with(['G','D','C','S']))?;
         // An unbound run is not a corridor. These are repair windows, not
         // concatenated full edges pretending to be a connected shared route.
         // The repair engine owns the clipped candidates and exact station seams.
@@ -214,60 +238,146 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
     Ok(json!({"day":day,"run":run,"code":name,"group":null,"refs":[],"rows":rows,"projection":projection,"first":a,"last":z}))
 }
 
-// Only explicitly checked physical rows can seed the channel editor. The
-// stop-by-stop diagnostic stays in the drawer. Contiguous unresolved windows
-// become one blank red gap bounded by the nearest verified physical ports.
-fn partial_projection(g:&Connection,v:&Value)->Result<Vec<Value>> {
-    let Some(all)=v["rows"].as_array() else{return Ok(Vec::new())};
-    let mut out=Vec::new();
-    let mut gap:Option<(usize,usize)>=None;
-    let mut last:Value=Value::Null;
-    let mut group:Vec<Clip>=Vec::new();
-    let mut first_idx=0usize;
-    let flush=|out:&mut Vec<Value>,group:&mut Vec<Clip>,first:usize,last:&mut Value|->Result<()>{
-        if !group.is_empty(){
-            let spans=project(g,group,None,None,true)?;
-            for mut row in spans{
-                row["local_index"]=json!(first);
-                *last=row["to"].clone();
-                out.push(row);
-            }
-            group.clear();
+#[derive(Debug)]
+struct Stop {id:String,name:String,rail:Option<String>,arrival:Option<i64>,departure:Option<i64>}
+fn timetable_stops(b:&Connection,run:&str)->Result<Vec<Stop>> {
+    let mut st=b.prepare_cached("SELECT s.station,coalesce(t.name,s.station),t.rail_id,s.arrival,s.departure
+        FROM stop s LEFT JOIN station t ON t.id=s.station WHERE s.run=? ORDER BY s.seq")?;
+    Ok(st.query_map([run],|r|Ok(Stop{id:r.get(0)?,name:r.get(1)?,rail:r.get(2)?,arrival:r.get(3)?,departure:r.get(4)?}))?
+      .collect::<rusqlite::Result<_>>()?)
+}
+type PartialRows=HashMap<usize,(Vec<Clip>,String)>;
+
+fn load_partial(path:&Path,scope:&str,day:&str,run:&str,stops:&[Stop])->Result<PartialRows> {
+    if !path.is_file(){return Ok(HashMap::new())}
+    let db=Connection::open_with_flags(path,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let same:bool=db.query_row("SELECT EXISTS(SELECT 1 FROM partial_meta WHERE scope=?)",[scope],|r|r.get(0))?;
+    if !same{return Ok(HashMap::new())}
+    let mut st=db.prepare("SELECT slot,origin,destination,clips,evidence FROM partial_interval
+        WHERE day=?1 AND run=?2 ORDER BY slot LIMIT 384")?;
+    let mut found=st.query(params![day,run])?;
+    let mut accepted=HashMap::new();
+    while let Some(r)=found.next()? {
+        let Ok(slot)=usize::try_from(r.get::<_,i64>(0)?) else {continue};
+        let Some((a,b))=stops.get(slot).zip(stops.get(slot.saturating_add(1))) else{continue};
+        if a.id!=r.get::<_,String>(1)?||b.id!=r.get::<_,String>(2)?{continue}
+        let clips:String=r.get(3)?;
+        let evidence:String=r.get(4)?;
+        if clips.len()>1_048_576 || evidence.trim().is_empty() || evidence.len()>4096 {continue}
+        if let Ok(clips)=serde_json::from_str::<Vec<Clip>>(&clips) {
+            accepted.insert(slot,(clips,evidence));
         }
-        Ok(())
-    };
-    for (i,row) in all.iter().enumerate(){
-        let confirmed=row["status"]=="ok"&&row["control_error"].is_null();
-        let tracks=if confirmed{serde_json::from_value::<Vec<(String,bool)>>(row["tracks"].clone()).unwrap_or_default()}else{Vec::new()};
-        let tracks=tracks.into_iter().map(|(id,f)|(id,f,if f {0.} else {1.},if f {1.} else {0.})).collect::<Vec<_>>();
-        if tracks.is_empty(){
-            flush(&mut out,&mut group,first_idx,&mut last)?;
-            gap=Some((gap.map_or(i,|x|x.0),i));
-            continue
-        }
-        let joins=v["joins"].get(i.saturating_sub(1)).map(|j|&j["status"]);
-        if !group.is_empty()&&joins.is_none_or(|j|j!="ok"&&j!="bound"){
-            flush(&mut out,&mut group,first_idx,&mut last)?;
-            gap=Some((i.saturating_sub(1),i));
-        }
-        if let Some((a,z))=gap.take(){
-            let tr=read_tracks(g,&tracks)?;
-            let x=&tracks[0];
-            let start=tr.get(&x.0).map_or("",|t|oriented(t,x.1).0);
-            out.push(gap_row(&last,&end(g,start,None,x,false)?,all,a,z));
-        }
-        if group.is_empty(){first_idx=i;}
-        group.extend(tracks);
     }
-    flush(&mut out,&mut group,first_idx,&mut last)?;
-    if let Some((a,z))=gap{out.push(gap_row(&last,&Value::Null,all,a,z));}
-    Ok(out)
+    Ok(accepted)
 }
 
-fn gap_row(from:&Value,to:&Value,windows:&[Value],a:usize,z:usize)->Value{
-    json!({"from":from,"to":to,"status":"failed","local_index":a,
-      "reason":"本段走行路径未核定","diagnostics":windows[a..=z].iter().enumerate().map(|(i,r)|
-        json!({"index":a+i,"from":r["from_name"],"to":r["to_name"],"reason":r["reason"]})).collect::<Vec<_>>()})
+fn stop_anchor(stop:Option<&Stop>,fallback:&Value)->Value {
+    if let Some(s)=stop {
+        json!({"id":s.rail,"place_id":s.rail,"name":s.name,"group":s.rail.is_some()})
+    }else{json!({"id":"","name":fallback})}
+}
+
+// Never drop a later interval because the previous stop or seam failed. A
+// confirmed local trace is divided into original line spans without asserting
+// dispatch, boarding, or a complete corridor. Red seams are separate rows.
+fn partial_projection(g:&Connection,v:&Value,stops:&[Stop],sidecar:&PartialRows,fast:bool)->Result<Vec<Value>> {
+    let Some(all)=v["rows"].as_array() else{return Ok(Vec::new())};
+    let mut out:Vec<Value>=Vec::new();
+    let mut previous:Option<(Clip,Value)>=None;
+    let mut probes=Network::new(g);
+    for (i,row) in all.iter().enumerate() {
+        let calls=stops.get(i).zip(stops.get(i+1));
+        let duration=calls.and_then(|(a,b)|b.arrival.zip(a.departure)).and_then(|(a,b)|a.checked_sub(b));
+        let (from_stop,to_stop)=calls.map_or((None,None),|(a,b)|(Some(a),Some(b)));
+        let blocked=sidecar.get(&i).filter(|(p,_)|p.is_empty()&&row["user_edited"]!=true)
+            .and_then(|(_,e)|serde_json::from_str::<Value>(e).ok())
+            .filter(|e|e["status"]=="blocked")
+            .and_then(|e|e["reason"].as_str().filter(|s|!s.is_empty()).map(str::to_owned));
+        let source=sidecar.get(&i).and_then(|(p,e)|{
+            if !calls.is_some_and(|(a,b)|probes.station_known(a.rail.as_deref())&&probes.station_known(b.rail.as_deref())) {return None}
+            let proof=serde_json::from_str::<Value>(e).unwrap_or_default();
+            let yard=if proof["kind"]=="scoped_passenger_route"&&proof["scope"]=="partial_draft_only"
+                && proof["station_face_proofs"].as_array().into_iter().flatten().flat_map(|faces|faces.as_array().into_iter().flatten()).any(|face|{
+                  face.as_str().is_some_and(|id|g.query_row("SELECT EXISTS(SELECT 1 FROM source_object
+                    WHERE ref=? AND (json_extract(tags,'$.railway')='platform'
+                      OR json_extract(tags,'$.public_transport')='platform'))",[id],|r|r.get::<_,bool>(0)).unwrap_or(false))
+                }) {
+                proof["yard_diagnostic_edges"].as_array().into_iter().flatten()
+                  .filter_map(Value::as_str).map(str::to_owned).collect::<BTreeSet<_>>()
+            }else{BTreeSet::new()};
+            duration.is_some_and(|t|probes.validates_partial(p,fast,t,&yard)).then_some((p,e,yard))
+        });
+        let mut draft_yard=BTreeSet::new();
+        let (clips,evidence)=if blocked.is_some() {
+            (Vec::new(),String::new())
+        }else if row["status"]=="ok"&&row["control_error"].is_null() {
+            let tracks=serde_json::from_value::<Vec<(String,bool)>>(row["tracks"].clone()).unwrap_or_default();
+            (tracks.into_iter().map(|(id,f)|(id,f,if f{0.}else{1.},if f{1.}else{0.})).collect(),"已核验的本地编辑".to_owned())
+        }else if let Some((p,e,yard))=source {
+            draft_yard=yard;
+            let label=if draft_yard.is_empty(){evidence_label(e)}else{"限于已核对的进出站股道；仅供编辑，不是正式径路".to_owned()};
+            (p.clone(),label)
+        }else{
+            (serde_json::from_value::<Vec<Clip>>(row["partial_clips"].clone()).unwrap_or_default(),"当前图包与时刻下唯一可核验的区间候选".to_owned())
+        };
+        let clips=normalize(&clips);
+        if clips.is_empty(){
+            let origin=previous.take().map(|p|p.1).unwrap_or_else(||stop_anchor(from_stop,&row["from_name"]));
+            let target=stop_anchor(to_stop,&row["to_name"]);
+            let reason=blocked.as_deref().or(row["reason"].as_str().filter(|s|!s.is_empty()))
+                .unwrap_or("本段走行路径未核定");
+            out.push(json!({"from":origin,"to":target,"status":"failed","local_index":i,
+              "reason":reason,
+              "diagnostics":[{"index":i,"from":row["from_name"],"to":row["to_name"],"reason":reason}]}));
+            continue;
+        }
+        let mut spans=project_scoped(g,&clips,None,None,true,&draft_yard)?;
+        if let Some((last,left))=previous.take(){
+            if let Err(reason)=probes.contact(&last,&clips[0]){
+                let name=&row["from_name"];
+                let right=spans[0]["from"].clone();
+                out.push(json!({"from":left,"to":right,"status":"failed","local_index":i,
+                    "reason":format!("{}接续未通过：{}",name.as_str().unwrap_or("停站点"),reason),
+                    "diagnostics":[{"index":i,"from":name,"to":name,"reason":reason}]}));
+            }
+        }
+        if let Some(s)=from_stop {
+            if let Some(group)=s.rail.as_ref(){spans[0]["from"]["place_id"]=json!(group);}
+        }
+        if let (Some(s),Some(last))=(to_stop,spans.last_mut()) {
+            if let Some(group)=s.rail.as_ref(){last["to"]["place_id"]=json!(group);}
+        }
+        previous=clips.last().zip(spans.last()).map(|(clip,r)|(clip.clone(),r["to"].clone()));
+        for r in &mut spans {
+            r["local_index"]=json!(i);
+            r["evidence"]=json!(evidence);
+            r["diagnostics"]=json!([{"index":i,"from":row["from_name"],"to":row["to_name"],"reason":evidence}]);
+        }
+        if let Some(last)=out.last_mut() {
+            if let Some(first)=spans.first_mut().filter(|r|r["line_id"].is_string()
+                && r["line_id"]==last["line_id"] && r["status"]=="bound" && last["status"]=="bound") {
+                // Equal line identities alone do not join rows: a bad seam has
+                // already appended a failed row and is an explicit barrier.
+                last["to"]=first["to"].clone();
+                let count=last["track_count"].as_u64().unwrap_or(0)+first["track_count"].as_u64().unwrap_or(0);
+                last["track_count"]=json!(count);
+                let mut prior=last["trace"].as_array().cloned().unwrap_or_default();
+                let mut add=first["trace"].as_array().cloned().unwrap_or_default();
+                if !prior.is_empty()&&prior.last()==add.first(){add.remove(0);}
+                prior.extend(add);
+                last["trace"]=json!(prior);
+                if let Some(details)=last["diagnostics"].as_array_mut() {
+                    details.extend(first["diagnostics"].as_array().into_iter().flatten().cloned());
+                }
+                if last["evidence"]!=first["evidence"] {
+                    last["evidence"]=json!("多个连续区间，各区间来源见诊断记录");
+                }
+                spans.remove(0);
+            }
+        }
+        out.extend(spans);
+    }
+    Ok(out)
 }
 
 fn repair_windows(v:&Value)->Vec<Value> {
@@ -313,7 +423,7 @@ mod tests{
     assert!(q[0]["trace"].is_null());
  }
  #[test]
- fn unbound_projection_merges_unproved_station_windows_and_keeps_exact_track(){
+ fn unbound_projection_preserves_each_missing_window_and_keeps_exact_track(){
     let d=Connection::open_in_memory().unwrap();
     d.execute_batch(r#"
       CREATE TABLE node(id,longitude,latitude,source_ref);
@@ -322,24 +432,88 @@ mod tests{
       CREATE TABLE entity(id,name,source_ref,kind,status,class);
       CREATE TABLE line_member(line_id,member_id);
       INSERT INTO source_object VALUES ('p','{}'),('q','{}');
-      INSERT INTO node VALUES ('p',1.,2.,'p'),('q',1.01,2.01,'q');
-      INSERT INTO edge VALUES ('edge','p','q',1,0,180.);
+      INSERT INTO node VALUES ('h',0.5,2.,'h'),('p',1.,2.,'p'),('q',1.01,2.01,'q');
+      INSERT INTO edge VALUES ('edge','p','q',1,0,180.),('head','h','p',1,0,160.);
       INSERT INTO entity VALUES ('edge','rail segment','edge','rail','operating','conventional'),
         ('L','干线','L','line','operating','railway');
-      INSERT INTO line_member VALUES ('L','edge');
+      INSERT INTO line_member VALUES ('L','edge'),('L','head');
+      INSERT INTO entity VALUES ('head','rail segment','head','rail','operating','conventional');
     "#).unwrap();
     let v=json!({"rows":[
-      {"status":"unknown","from_name":"首站","to_name":"不会成为端点的途经站"},
+      {"status":"unknown","partial_clips":[["head",true,0.2,0.6]],"from_name":"首站","to_name":"不会成为端点的途经站"},
       {"status":"failed","from_name":"不会成为端点的途经站","to_name":"另一途经站"},
       {"status":"ok","tracks":[["edge",true]],"from_name":"另一途经站","to_name":"末站"}
     ]});
-    let r=partial_projection(&d,&v).unwrap();
-    assert_eq!(r.len(),2);
-    assert_eq!(r[0]["status"],"failed");
-    assert_eq!(r[0]["diagnostics"].as_array().unwrap().len(),2);
-    assert_eq!(r[0]["to"]["id"],"p");
-    assert_eq!(r[1]["from"]["id"],"p");
-    assert_eq!(r[1]["trace"],json!([["edge",true]]));
+    let r=partial_projection(&d,&v,&[],&HashMap::new(),true).unwrap();
+    assert_eq!(r.len(),3);
+    assert_eq!(r[0]["status"],"bound");
+    assert_eq!(r[0]["from"]["fraction"],0.2);
+    assert_eq!(r[0]["to"]["fraction"],0.6);
+    assert_eq!(r[0]["diagnostics"].as_array().unwrap().len(),1);
+    assert_eq!(r[1]["status"],"failed");
+    assert_eq!(r[2]["status"],"bound");
+    assert_eq!(r[2]["from"]["id"],"p");
+    assert_eq!(r[2]["trace"],json!([["edge",true]]));
+ }
+ #[test]
+ fn sidecar_rejects_other_versions_runs_dates_and_mismatched_stops() {
+    let tmp=tempfile::tempdir().unwrap();
+    let p=tmp.path().join("partial-corridor-v1.sqlite");
+    let con=Connection::open(&p).unwrap();
+    con.execute_batch("CREATE TABLE partial_meta(scope TEXT PRIMARY KEY); INSERT INTO partial_meta VALUES('right');
+       CREATE TABLE saved(run TEXT, day TEXT, slot INTEGER, origin TEXT, destination TEXT, clips TEXT, evidence TEXT);
+       CREATE VIEW partial_interval AS SELECT * FROM saved;").unwrap();
+    let clips=serde_json::to_string(&vec![("rail",true,0.2,1.0)]).unwrap();
+    for (run,day,slot,a,b) in [("r","2026-12-19",0,"a","b"),("r","2026-12-19",1,"c","b"),
+        ("other","2026-12-19",1,"b","c"),("r","2026-12-18",1,"b","c")] {
+        con.execute("INSERT INTO saved VALUES(?,?,?,?,?,?,?)",params![run,day,slot,a,b,clips,"证据"]).unwrap();
+    }
+    let stops=["a","b","c"].map(|x|Stop{id:x.into(),name:x.into(),rail:None,arrival:None,departure:None});
+    assert!(load_partial(&p,"wrong","2026-12-19","r",&stops).unwrap().is_empty());
+    let data=load_partial(&p,"right","2026-12-19","r",&stops).unwrap();
+    assert_eq!(data.len(),1);
+    assert_eq!(data[&0].0[0],("rail".into(),true,0.2,1.0));
+ }
+ #[test]
+ #[ignore="uses the active national dataset and an isolated read-only sidecar"]
+ fn live_partial_uses_real_shared_endpoint() {
+    let packs=std::env::var_os("RAILSCOPE_NEXT_PACKS").unwrap();
+    let snapshot=std::env::var("RS_PARTIAL_SNAPSHOT").unwrap();
+    let run=std::env::var("RS_PARTIAL_RUN").unwrap();
+    let date=std::env::var("RS_PARTIAL_DAY").unwrap();
+    let result=if std::env::var_os("RS_PARTIAL_DIRECT").is_some() {
+        // Faster database integration mode. The GUI smoke still goes through
+        // actual pack activation and validates the full map package integrity.
+        let pack=std::path::PathBuf::from(&packs).join(&snapshot);
+        let manifest=crate::pack::Manifest::read(&pack).unwrap();
+        let scope=format!("{snapshot}:{}",manifest.files["canonical.sqlite"]);
+        let mut work=Connection::open_in_memory().unwrap();
+        crate::operations::initialize(&work).unwrap();
+        let b=Connection::open_with_flags(std::env::var_os("RAILSCOPE_NEXT_RESEARCH").unwrap(),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        let g=Connection::open_with_flags(pack.join("canonical.sqlite"),rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        let q=serde_json::from_value(json!({"day":date,"run":run})).unwrap();
+        let local=crate::operations::local_corridor::execute(&b,&mut work,&g,&snapshot,&scope,q).unwrap();
+        execute(&b,&g,&date,&run,&scope,Some(local),&std::path::PathBuf::from(std::env::var_os("RAILSCOPE_NEXT_PARTIAL").unwrap())).unwrap()
+    }else{
+        let profile=tempfile::tempdir().unwrap();
+        let engine=crate::Engine::new(packs.into(),profile.path().join("workspace.sqlite")).unwrap();
+        if engine.active().as_ref().is_none_or(|p|p.manifest.snapshot!=snapshot){
+            engine.activate(&snapshot).unwrap();
+        }
+        let req=serde_json::from_value(json!({"action":"shared","day":date,"run":run})).unwrap();
+        engine.national_repair(&snapshot,req).unwrap()
+    };
+    assert!(result["group"].is_null(),"a partial read must not provide a whole corridor");
+    let rows=result["projection"].as_array().unwrap();
+    for (i,r) in rows.iter().enumerate(){
+        println!("{} {} {} | {} -> {} | {}",i,r["status"],r["line_name"],r["from"]["name"],r["to"]["name"],r["reason"]);
+    }
+    assert!(rows.iter().any(|r|r["trace"].as_array().is_some_and(|a|!a.is_empty())&&r["line_id"].is_string()));
+    assert!(rows.iter().any(|r|r["status"]=="failed"));
+    if let Some(path)=std::env::var_os("RS_PARTIAL_OUTPUT"){
+        std::fs::write(path,serde_json::to_vec_pretty(&result).unwrap()).unwrap();
+    }
  }
  #[test]
  fn stops_do_not_split_track_sequence_but_switch_and_opposing_direction_do(){

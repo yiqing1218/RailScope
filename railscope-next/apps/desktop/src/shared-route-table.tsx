@@ -11,7 +11,7 @@ type LineEvidence='connected'|'departing'|'arriving'|'station_record'|'nearby'|'
 type Line={id:string;name:string;evidence?:LineEvidence}
 const evidenceLabel:Record<LineEvidence,string>={connected:'两端可接',departing:'起点可选 · 后续待核验',arriving:'终点可接 · 来向待核验',
   station_record:'原始里程标记 · 停点与方向待核验',nearby:'站附近线路 · 接轨待核验',catalog:'目录候选 · 接轨待核验'}
-type Segment={from:End|null;to:End|null;line_id?:string|null;line_name?:string|null;status:string;reason?:string
+type Segment={from:End|null;to:End|null;line_id?:string|null;line_name?:string|null;status:string;reason?:string;evidence?:string
   local_index?:number;trace?:[string,boolean][]|null;diagnostics?:{index:number;from:string;to:string;reason:string}[]}
 type Readback={group?:string|null;reference_source?:string;refs:{code:string;run:string}[];rows:Segment[];
   projection?:Segment[];first:string;last:string}
@@ -76,11 +76,15 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
       const original=initial(d,run)
       base.current=original
       let hash=2166136261
-      for(const c of JSON.stringify([d.group??null,original.map(r=>[r.end?.id,r.line?.id,r.status])]))
+      for(const c of JSON.stringify([d.group??null,original.map(r=>[r.end?.id,r.end?.track,r.end?.forward,r.end?.fraction,r.line?.id,r.status,r.segment?.local_index])]))
         hash=Math.imul(hash^c.charCodeAt(0),16777619)>>>0
       signature.current=hash.toString(16)
       setData(d);setRows(original);setRevision(s?.revision??0)
-      if(s?.proposed.signature!==signature.current||!s.proposed.order.length||!s.proposed.edits.length)return
+      if(s&&s.proposed.signature!==signature.current&&s.proposed.edits.length){
+        setNotice('区段证据已更新，上一份草稿未自动套用且仍保留。请先查看当前行再保存新草稿。')
+        return
+      }
+      if(!s||!s.proposed.order.length||!s.proposed.edits.length)return
       const byKey=new Map(original.map(r=>[r.key,r]))
       const patches=new Map(s.proposed.edits.map(r=>[r.key,r]))
       const final=original.at(-1)!
@@ -330,7 +334,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
     </div>}
     {data?<div className="shared-grid shared-heading"><span>端点</span><span>线路（驶向下一端点）</span></div>:
       !error&&<p className="atlas-empty">正在读取通道…</p>}
-    {data&&!data.group&&<p className="corridor-hint">红行是尚未核定的物理走法。可先挑两条线路，再从中间端点筛选实际接轨点。</p>}
+    {data&&!data.group&&<p className="corridor-hint">已核验区段和缺口前后都可编辑。红行只标出缺失区段或未通过的接续；区段通过不等于整趟已入库。</p>}
     {rows.map((r,i)=>{
       const terminal=i===rows.length-1
       return <div className="shared-record" id={'shared-row-'+r.key} key={r.key} data-state={r.status} data-active={active===r.key}
@@ -353,7 +357,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
         {r.end?.evidence&&r.end.source_ref&&!r.end.group&&<small className="shared-row-label" data-tone="checked"
           title={r.end.source_ref}>接轨证据：{r.end.evidence}{r.end.reference?' '+r.end.reference:''} · 局部拓扑</small>}
         {r.status==='failed'&&<small className="shared-fault">{r.segment?.reason||'走法待核定'}</small>}
-        {r.status==='bound'&&<small className="shared-row-label" data-tone="checked">{data?.group?'库内参考':'区段拓扑已核验'}</small>}
+        {r.status==='bound'&&<small className="shared-row-label" data-tone="checked" title={r.segment?.evidence}>{data?.group?'库内参考':'区段拓扑已核验'}</small>}
         {r.status==='pending'&&<small className="shared-row-label" data-tone="pending">邻接待复核</small>}
         {r.status==='candidate'&&<small className="shared-row-label" data-tone="pending">{r.segment?.reason||'参考待核验'}</small>}
         {!terminal&&enabled&&r.segment?.diagnostics?.length&&renderRepair?<div className="shared-row-tools">

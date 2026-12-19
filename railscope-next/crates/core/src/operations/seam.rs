@@ -32,7 +32,7 @@ struct Rail {
     lines:Vec<String>,
 }
 
-pub(super) struct Network<'a> {
+pub(crate) struct Network<'a> {
     db:&'a Connection,
     cache:HashMap<String,Option<Rail>>,
     crossings:HashMap<String,bool>,
@@ -77,7 +77,33 @@ impl<'a> Network<'a> {
         Ok(())
     }
 
+    pub(crate) fn validates_partial(&mut self, clips:&[Clip], fast:bool, seconds:i64, yard:&BTreeSet<String>)->bool {
+        if !(1..259200).contains(&seconds) || clips.is_empty() || clips.len()>6000 {return false}
+        if !yard.is_empty() {
+            let Some(first)=clips.iter().position(|x|!yard.contains(&x.0))else{return false};
+            let last=clips.iter().rposition(|x|!yard.contains(&x.0)).unwrap();
+            // Scoped passenger lead-in/out only. No class promotion, no yard shortcut,
+            // and no use of this whitelist by formal search or publication.
+            if clips[first..=last].iter().any(|x|yard.contains(&x.0)) || yard.len()>16{return false}
+            let scoped=clips.iter().filter(|x|yard.contains(&x.0)).collect::<Vec<_>>();
+            if scoped.iter().map(|x|&x.0).collect::<BTreeSet<_>>().len()!=yard.len(){return false}
+            let mut length=0.;
+            for clip in scoped {
+                let Some(rail)=self.rail(&clip.0)else{return false};
+                if rail.track.class!="yard"{return false}
+                length+=rail.track.meters*(clip.3-clip.2).abs();
+            }
+            if length>1800.{return false}
+        }
+        let c=self.candidate_checked(clips.to_vec(),Vec::new(),fast,yard);
+        c.rejected.is_none()&&c.seconds<=seconds as f64
+    }
+
     fn candidate(&mut self,clips:Vec<Clip>,points:Vec<[f64;2]>,fast:bool)->Candidate {
+        self.candidate_checked(clips,points,fast,&BTreeSet::new())
+    }
+
+    fn candidate_checked(&mut self,clips:Vec<Clip>,points:Vec<[f64;2]>,fast:bool,yard:&BTreeSet<String>)->Candidate {
         let key=format!("{:x}",Sha256::digest(serde_json::to_vec(&clips).unwrap_or_default()));
         let mut rejected=None;
         let mut seconds=0.;
@@ -90,7 +116,8 @@ impl<'a> Network<'a> {
                 || !(0.0..=1.0).contains(&clip.3)||clip.1!=(clip.3>clip.2) {
                 rejected=Some("裁切位置或方向不合法".into());break
             }
-            if usable(&rail.track,"rail",clip.1).is_err() || matches!(rail.track.class.as_str(),"spur"|"freight"|"yard") {
+            if usable(&rail.track,"rail",clip.1).is_err() || matches!(rail.track.class.as_str(),"spur"|"freight")
+                || rail.track.class=="yard"&&!yard.contains(&clip.0) {
                 rejected=Some("轨道或运行方向不允许".into());break
             }
             if i>0 {
@@ -112,7 +139,7 @@ impl<'a> Network<'a> {
             OR EXISTS(SELECT 1 FROM node WHERE id=?1 AND network='rail')",[id],|r|r.get::<_,bool>(0)).unwrap_or(false))
     }
 
-    pub fn catalog(&mut self,db:&Connection,from:&str,to:&str,seconds:Option<i64>,known:bool,fast:bool)->Result<Layer>{
+    pub(super) fn catalog(&mut self,db:&Connection,from:&str,to:&str,seconds:Option<i64>,known:bool,fast:bool)->Result<Layer>{
         let mut stmt=db.prepare_cached("SELECT edges,points FROM leg WHERE origin=? AND destination=? ORDER BY id")?;
         let mut result=Layer{seconds,station_known:known,..Default::default()};
         let mut seen=BTreeSet::new();
@@ -129,7 +156,7 @@ impl<'a> Network<'a> {
         Ok(result)
     }
 
-    pub fn manual(&mut self,tracks:&[(String,bool)],fast:bool)->Candidate{
+    pub(super) fn manual(&mut self,tracks:&[(String,bool)],fast:bool)->Candidate{
         let clips=tracks.iter().map(|(id,f)|(id.clone(),*f,if *f{0.}else{1.},if *f{1.}else{0.})).collect();
         let points=tracks.iter().flat_map(|(id,f)|self.rail(id).map(|x|if *f{x.track.shape}else{x.track.shape.into_iter().rev().collect()}).unwrap_or_default()).collect();
         self.candidate(clips,points,fast)

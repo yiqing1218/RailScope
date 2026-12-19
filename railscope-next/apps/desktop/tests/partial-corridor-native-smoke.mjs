@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict'
+import {writeFile} from 'node:fs/promises'
+// Start an isolated launcher/WebView with RAILSCOPE_REPAIR_START_SNAPSHOT,
+// RAILSCOPE_NEXT_RESEARCH and RAILSCOPE_NEXT_PARTIAL before running.
+const [snapshot,day,run,output]=process.argv.slice(2)
+assert.ok(output,'usage: node partial-corridor-native-smoke.mjs SNAPSHOT DAY RUN-ID output.json')
+const base=process.env.RS_PORT_TEST_CDP??'http://127.0.0.1:9257'
+assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/)
+const pause=ms=>new Promise(r=>setTimeout(r,ms))
+async function wait(f,msg){
+  for(let i=0;i<900;i++){try{const value=await f();if(value)return value}catch{}await pause(400)}
+  throw Error('Timed out '+msg)
+}
+const page=await wait(async()=>(await(await fetch(base+'/json/list')).json()).find(p=>
+  p.type==='page'&&p.webSocketDebuggerUrl&&/tauri\.localhost|127\.0\.0\.1:1420/.test(p.url)),'native WebView')
+const ws=new WebSocket(page.webSocketDebuggerUrl)
+await new Promise((ok,bad)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',bad,{once:true})})
+let serial=0
+const pending=new Map()
+ws.addEventListener('message',({data})=>{
+  const r=JSON.parse(data);const p=pending.get(r.id)
+  if(p){pending.delete(r.id);clearTimeout(p.timer);r.error?p.bad(r.error):p.ok(r.result)}
+})
+const msg=(method,params={})=>new Promise((ok,bad)=>{
+  const id=++serial
+  pending.set(id,{ok,bad,timer:setTimeout(()=>{pending.delete(id);bad(Error(method+' timeout'))},90_000)})
+  ws.send(JSON.stringify({id,method,params}))
+})
+const js=async expression=>{
+  const result=await msg('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true})
+  if(result.exceptionDetails)throw Error(result.exceptionDetails.exception?.description??result.exceptionDetails.text)
+  return result.result.value
+}
+const invoke=(name,args={})=>js('window.__TAURI_INTERNALS__.invoke('+JSON.stringify(name)+','+JSON.stringify(args)+')')
+const info=await wait(()=>invoke('list_data_packs'),'Tauri IPC')
+assert.equal(info.repair_start_snapshot,snapshot,'refusing to inspect the active non-test GUI')
+assert.equal(info.active.snapshot,snapshot)
+const data=await invoke('national_repair',{snapshot,request:{action:'shared',day,run}})
+assert.equal(data.group,null,'unbound train is still unbound')
+assert.ok(data.projection?.some(r=>r.trace?.length&&r.line_id),'real directed rows were not populated')
+if(process.env.RS_REQUIRE_GAP!=='0')assert.ok(data.projection.some(r=>r.status==='failed'),'expected a test run with at least one remaining gap')
+const code=data.code
+await wait(()=>js('!!document.querySelector("[aria-label=国铁运营日]")'),'national inspector')
+await js(`(()=>{const n=document.querySelector('[aria-label=国铁运营日]');n.value=${JSON.stringify(day)};n.dispatchEvent(new Event('change',{bubbles:true}));})()`)
+await js(`(()=>{const n=document.querySelector('[aria-label=搜索全国车次]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(n,${JSON.stringify(code)});n.dispatchEvent(new Event('input',{bubbles:true}));})()`)
+await wait(()=>js(`(()=>{const n=[...document.querySelectorAll('.national-run-row')].find(x=>x.innerText.includes(${JSON.stringify(code)}));if(n){n.click();return true}})()`),'matching train')
+await wait(()=>js('document.querySelector(".national-inspector-heading h2")?.textContent.trim()==='+JSON.stringify(code)),'train detail')
+await js('[...document.querySelectorAll(".national-work-tabs button")].find(x=>x.textContent.trim()==="通道").click()')
+await wait(()=>js('document.querySelectorAll(".shared-record").length==='+String(data.projection.length+1)),'ordered partial route rows')
+const readUi=()=>js(`[...document.querySelectorAll('.shared-record')].map(r=>({status:r.dataset.state,
+  endpoints:[...r.querySelectorAll('input')].map(n=>({value:n.value,disabled:n.disabled,readOnly:n.readOnly})),
+  text:r.innerText}))`)
+const ui=await readUi()
+if(process.env.RS_REQUIRE_GAP!=='0')assert.ok(ui.some(r=>r.status==='failed'))
+assert.ok(ui.some(r=>r.status==='bound'))
+assert.ok(ui.slice(1,-1).every(r=>r.endpoints.every(n=>!n.disabled&&!n.readOnly)),'all interior endpoint/line controls stay editable')
+assert.ok(ui.slice(0,-1).every(r=>r.endpoints.some(n=>!n.disabled&&!n.readOnly)),'first-line option stays editable')
+const rowControls=ui.map((r,i)=>({i,status:r.status,edit:r.endpoints.some(n=>!n.disabled&&!n.readOnly)}))
+const optionalIndices=[rowControls.find(r=>r.status==='bound')?.i,rowControls.find(r=>r.status==='failed')?.i,ui.length-2]
+for(const i of new Set(optionalIndices.filter(Number.isInteger))){
+  assert.ok(Number.isInteger(i))
+  const open=await js(`(()=>{const row=document.querySelectorAll(".shared-record")[${i}];const n=[...row.querySelectorAll("input")].find(x=>!x.readOnly&&!x.disabled);if(!n)return false;n.click();return n.getAttribute('aria-expanded')==='true'||!!n.closest('.one-cell')})()`)
+  assert.ok(open,'row '+i+' has an operable picker')
+}
+const editIndex=optionalIndices[0]
+await js(`document.querySelectorAll(".shared-record")[${editIndex}].click()`)
+await js(`[...document.querySelectorAll(".shared-insert-actions button")].find(b=>b.textContent==='下方插入').click()`)
+await wait(()=>js('document.querySelectorAll(".shared-record").length==='+String(ui.length+1)),'local insertion without touching other data')
+await js(`[...document.querySelectorAll(".shared-actions button")].find(b=>b.textContent==='保存编排草稿').click()`)
+await wait(()=>js('document.querySelector(".shared-route-table").innerText.includes("编排草稿已保存")'),'saved draft')
+await js(`[...document.querySelectorAll(".national-work-tabs button")].find(b=>b.textContent.trim()!=='通道').click()`)
+await js(`[...document.querySelectorAll(".national-work-tabs button")].find(b=>b.textContent.trim()==='通道').click()`)
+await wait(()=>js('document.querySelector(".shared-route-table")?.innerText.includes("已载入本运营日的编排草稿")'),'reopened draft on the same run and date')
+assert.equal((await readUi()).length,ui.length+1)
+const bound=await invoke('national_repair',{snapshot,request:{action:'shared',day:'2026-12-03',run:'GTFS:20261203:54000G700194'}})
+assert.ok(bound.group&&bound.rows.some(r=>r.status==='bound')&&!bound.projection,'bound corridor still uses official geometry')
+await writeFile(output,JSON.stringify({day,run,rows:data.projection,ui},null,2))
+const screenshot=await msg("Page.captureScreenshot",{format:"png"}); await writeFile(output.replace(/\.json$/,".png"),Buffer.from(screenshot.data,"base64")); ws.close()
