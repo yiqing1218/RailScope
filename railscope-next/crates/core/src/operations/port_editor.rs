@@ -38,6 +38,7 @@ pub struct ChannelStep {
 pub enum Query {
     Track { id:String },
     JunctionTrace { clips:Vec<(String,bool,f64,f64)> },
+    TraceGeometry { clips:Vec<(String,bool,f64,f64)> },
     SearchNodes { name:String },
     SearchPlaces { name:String },
     ComposeChannel { name:String, steps:Vec<ChannelStep> },
@@ -93,23 +94,42 @@ fn junction_trace(db:&Connection,clips:&[(String,bool,f64,f64)])->Result<Value>{
     let mut out=Vec::new();
     let mut probe=super::seam::Network::new(db);
     let mut stmt=db.prepare_cached("SELECT e.source_ref,t.from_node,t.to_node,t.forward,t.reverse,
-      fn.source_ref,tn.source_ref,e.status,e.class FROM edge t JOIN entity e ON e.id=t.id
+      fn.source_ref,tn.source_ref,e.status,e.class,coalesce(json_extract(s.tags,'$.name'),'') FROM edge t JOIN entity e ON e.id=t.id
       JOIN node fn ON fn.id=t.from_node JOIN node tn ON tn.id=t.to_node
+      LEFT JOIN source_object s ON s.ref=e.source_ref
       WHERE t.id=? AND e.kind='rail'")?;
     for (i,c) in clips.iter().enumerate() {
         identifier(&c.0)?;
         ensure!((0.0..=1.0).contains(&c.2)&&(0.0..=1.0).contains(&c.3)&&c.1==(c.3>c.2)&&c.3!=c.2,
           "接轨裁片位置或方向不合法");
-        let (way,a,b,forward,reverse,sa,sb,status,class):(String,String,String,bool,bool,String,String,String,String)=stmt.query_row([&c.0],
-            |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?,r.get(7)?,r.get(8)?)))?;
+        let (way,a,b,forward,reverse,sa,sb,status,class,name):(String,String,String,bool,bool,String,String,String,String,String)=stmt.query_row([&c.0],
+            |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?,r.get(7)?,r.get(8)?,r.get(9)?)))?;
         let reject=if status!="operating"||class=="unknown"||!(if c.1{forward}else{reverse}){
             Some("当前图包方向或运营状态不可用于接续")
         }else if i>0{probe.contact(&clips[i-1],c).err()}else{None};
         let (from,to,from_source,to_source)=if c.1{(a,b,sa,sb)}else{(b,a,sb,sa)};
         out.push(json!({"edge":c.0,"forward":c.1,"start":c.2,"end":c.3,"way":way,"from":from,
-          "to":to,"from_source":from_source,"to_source":to_source,"rejection":reject}));
+          "to":to,"from_source":from_source,"to_source":to_source,"rejection":reject,"name":name,"class":class,"lines":lines(db,&c.0)?}));
     }
     Ok(json!(out))
+}
+
+fn trace_geometry(db:&Connection,clips:&[(String,bool,f64,f64)])->Result<Value>{
+    ensure!(clips.len()<=60_000,"参考轨迹超过显示上限");
+    let mut shapes=Vec::<Vec<[f64;2]>>::new();
+    for (id,forward,start,end) in clips {
+        ensure!((0.0..=1.0).contains(start)&&(0.0..=1.0).contains(end)&&*forward==(*end>*start)&&start!=end,"无效的有向裁片");
+        let t=track(db,id)?;
+        usable(&t,"rail",*forward)?;
+        let mut shape=if start.min(*end)==0.&&start.max(*end)==1. {t.shape}else{
+            let g=crate::line_history::clip_line(json!({"type":"LineString","coordinates":t.shape}),start.min(*end),start.max(*end))?;
+            serde_json::from_value(g["coordinates"].clone())?
+        };
+        if !*forward {shape.reverse();}
+        // Keep separate physical clips, so gaps never turn into display lines.
+        shapes.push(shape);
+    }
+    Ok(json!({"type":"MultiLineString","coordinates":shapes}))
 }
 
 fn node_search(db:&Connection,q:&str)->Result<Value>{
@@ -651,11 +671,10 @@ fn crossover_options(db:&Connection,net:&mut seam::Network<'_>,incoming:&str,out
         let entry_place=super::super::shared_corridor::node_place(db,entry)?;
         let exit_place=super::super::shared_corridor::node_place(db,exit)?;
         let owner=entry_place.filter(|a|exit_place.as_ref().is_some_and(|b|a.0==b.0));
-        let name=owner.as_ref().map(|p|format!("{} · 渡线 {:.0} m",p.1,meters))
-            .unwrap_or_else(||format!("未归属接轨端点 · 渡线 {:.0} m",meters));
+        let name=owner.as_ref().map(|p|p.1.clone()).unwrap_or_default();
         by_path.insert(id,out.len());
         out.push(json!({"id":exit,"entry":entry,"choice_key":format!("connector:{}",out.len()),
-          "point":point(db,entry)?,"exit_point":point(db,exit)?,"name":name,
+          "point":point(db,entry)?,"exit_point":point(db,exit)?,"name":name,"location_pending":name.is_empty(),"location_hint":format!("渡线 {:.0} m",meters),
           "place_id":owner.map(|p|p.0),"connector":path,"meters":meters,"pairs":[[a,b]]}));
     }
     let limited=mapped.len()>2000||out.len()>48;
@@ -746,9 +765,10 @@ fn intermediate_lines(db:&Connection,net:&mut seam::Network<'_>,incoming:&str,ou
             let (source,tag)=tags.unwrap_or_default();
             let raw=serde_json::from_str::<Value>(&tag).unwrap_or(Value::Null);
             let node_type=match raw["railway"].as_str(){Some("switch")=>"实体道岔",Some("signal")=>"实际线路分界",_=>"共享轨端"};
-            let name=owner.as_ref().map(|p|p.1.as_str()).or(raw["name:zh"].as_str()).or(raw["name"].as_str()).unwrap_or(fallback);
+            let name=owner.as_ref().map(|p|p.1.as_str()).unwrap_or("");
+            let hint=raw["name:zh"].as_str().or(raw["name"].as_str()).unwrap_or(fallback);
             Ok(json!({"id":node,"name":name,"point":point(db,node)?,
-                "place_id":owner.as_ref().map(|p|&p.0),"evidence":node_type,"source_ref":source,
+                "place_id":owner.as_ref().map(|p|&p.0),"location_pending":owner.is_none(),"location_hint":hint,"evidence":node_type,"source_ref":source,
                 "reference":raw["ref"].as_str()}))
         };
         out.push(json!({"line":{"id":line,"name":label},"first":description(&entry,"接入端点")?,
@@ -794,11 +814,13 @@ fn transfer_points(db:&Connection,incoming:&str,outgoing:&str,group:Option<&Anch
         }
     }
     let limited=pairs.len()>2000||options.len()>48;
-    let mut out=options.into_iter().take(48).enumerate().map(|(i,(node,mut item))| -> Result<Value>{
+    let mut out=options.into_iter().take(48).map(|(node,mut item)| -> Result<Value>{
         let grouped=super::super::shared_corridor::node_place(db,&node)?;
         let named:Option<String>=db.query_row("SELECT coalesce(json_extract(s.tags,'$.name:zh'),json_extract(s.tags,'$.name'))
              FROM node n JOIN source_object s ON s.ref=n.source_ref WHERE n.id=?",[node],|r|r.get(0)).optional()?.flatten();
-        item["name"]=json!(grouped.as_ref().map(|p|p.1.clone()).or(named).unwrap_or_else(||format!("未归属接轨端点 {}",i+1)));
+        item["name"]=json!(grouped.as_ref().map(|p|p.1.clone()).unwrap_or_default());
+        item["location_pending"]=json!(grouped.is_none());
+        item["location_hint"]=json!(named);
         item["place_id"]=json!(grouped.map(|p|p.0));
         Ok(item)
     }).collect::<Result<Vec<_>>>()?;
@@ -1125,6 +1147,7 @@ pub(crate) fn execute(db:&Connection,scope:&str,q:Query)->Result<Value>{
     match q {
         Query::Track{id}=>track_info(db,&id),
         Query::JunctionTrace{clips}=>junction_trace(db,&clips),
+        Query::TraceGeometry{clips}=>trace_geometry(db,&clips),
         Query::SearchNodes{name}=>node_search(db,&name),
         Query::SearchPlaces{name}=>search_places(db,&name),
         Query::ComposeChannel{name,steps}=>compose_channel(db,scope,name,&steps),

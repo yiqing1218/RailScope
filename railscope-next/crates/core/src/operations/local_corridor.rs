@@ -525,7 +525,7 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
                         let calls=stmt.query_map([run],|r|Ok((r.get::<_,String>(0)?,r.get::<_,i64>(1)?,r.get::<_,i64>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
                         let anchors=calls.iter().map(|c|c.0.clone()).collect::<Vec<_>>();
                         let durations=calls.windows(2).map(|p|p[1].1-p[0].2).collect::<Vec<_>>();
-                        let (_,_,contacts)=validate_national_path(canonical,snapshot,&mut corridor,&anchors,&durations)?;
+                        let (_,_,contacts,_)=validate_national_path(canonical,snapshot,&mut corridor,&anchors,&durations)?;
                         whole_verified=true;
                         seam::verify_passengers(work,canonical,scope,&q.day,run,&calls,&contacts)?;
                         passenger_verified=true;

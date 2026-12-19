@@ -916,13 +916,80 @@ pub enum OverrideRequest {
 }
 #[derive(serde::Serialize,Deserialize)]
 struct PathOverride {
-    name:String, corridor_id:String,version:u32,stops:Vec<Value>,legs:Vec<Vec<[f64;3]>>,
+    name:String, corridor_id:String,version:u32,stops:Vec<Value>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    path_ref:Option<String>,
+    #[serde(default,skip_serializing_if="Vec::is_empty")]
+    legs:Vec<Vec<[f64;3]>>,
+    #[serde(default,skip_serializing_if="Vec::is_empty")]
+    leg_edges:Vec<Vec<(String,bool)>>,
 }
 fn table(db:&Connection)->Result<()>{
     db.execute_batch("CREATE TABLE IF NOT EXISTS national_corridor_override (
       snapshot TEXT NOT NULL,id TEXT NOT NULL,day TEXT NOT NULL,payload TEXT NOT NULL,
-      PRIMARY KEY(snapshot,id,day))")?;
+      PRIMARY KEY(snapshot,id,day));
+      CREATE TABLE IF NOT EXISTS national_corridor_path (
+        scope TEXT NOT NULL,id TEXT NOT NULL,legs TEXT NOT NULL,
+        PRIMARY KEY(scope,id));
+      CREATE TABLE IF NOT EXISTS national_corridor_geometry (
+        scope TEXT NOT NULL,id TEXT NOT NULL,points TEXT NOT NULL,
+        PRIMARY KEY(scope,id))")?;
     Ok(())
+}
+
+fn store_override(work:&Connection,scope:&str,mut value:PathOverride)->Result<String>{
+    use sha2::{Digest,Sha256};
+    let anchors=value.stops.iter().map(|s|&s["rail_id"]).collect::<Vec<_>>();
+    ensure!(!value.legs.is_empty()&&value.legs.len()+1==value.stops.len(),"共享径路的停站及运动区间不一致");
+    let mut references=Vec::new();
+    for (i,points) in value.legs.iter().enumerate(){
+        let identity=if value.leg_edges.len()==value.legs.len(){
+            json!([&value.leg_edges[i],anchors[i],anchors[i+1],points])
+        }else{
+            // A legacy payload has no exact edge slice. Its own version and
+            // ordinal are required to avoid aliasing coincident tracks.
+            json!([value.corridor_id,value.version,i,anchors[i],anchors[i+1],points])
+        };
+        let id=format!("{:x}",Sha256::digest(serde_json::to_vec(&identity)?));
+        let points=serde_json::to_string(points)?;
+        work.execute("INSERT OR IGNORE INTO national_corridor_geometry(scope,id,points) VALUES(?1,?2,?3)",params![scope,id,points])?;
+        ensure!(work.query_row("SELECT points=?3 FROM national_corridor_geometry WHERE scope=?1 AND id=?2",params![scope,id,points],|r|r.get::<_,bool>(0))?,
+            "共享区间指纹冲突");
+        references.push(id);
+    }
+    let id=format!("{:x}",Sha256::digest(serde_json::to_vec(&(&value.corridor_id,value.version,&anchors,&references))?));
+    let legs=serde_json::to_string(&references)?;
+    work.execute("INSERT OR IGNORE INTO national_corridor_path(scope,id,legs) VALUES(?1,?2,?3)",params![scope,id,legs])?;
+    ensure!(work.query_row("SELECT legs=?3 FROM national_corridor_path WHERE scope=?1 AND id=?2",params![scope,id,legs],|r|r.get::<_,bool>(0))?,
+        "共享径路指纹冲突");
+    value.path_ref=Some(id);
+    value.legs.clear();
+    value.leg_edges.clear();
+    Ok(serde_json::to_string(&value)?)
+}
+
+fn read_override(work:&Connection,scope:&str,data:&str)->Result<PathOverride>{
+    let mut value:PathOverride=serde_json::from_str(data)?;
+    if let Some(id)=&value.path_ref {
+        let legs:String=work.query_row("SELECT legs FROM national_corridor_path WHERE scope=?1 AND id=?2",params![scope,id],|r|r.get(0))
+            .context("运行实例引用的共享径路已缺失")?;
+        value.legs=if let Ok(references)=serde_json::from_str::<Vec<String>>(&legs){
+            let mut result=Vec::new();
+            let mut stmt=work.prepare_cached("SELECT points FROM national_corridor_geometry WHERE scope=?1 AND id=?2")?;
+            for id in references {
+                let data:String=stmt.query_row(params![scope,id],|r|r.get(0)).context("共享通道引用的运动区间已缺失")?;
+                result.push(serde_json::from_str(&data)?);
+            }
+            result
+        }else{serde_json::from_str(&legs)?};
+    }
+    ensure!(value.legs.len()+1==value.stops.len(),"运行实例的时刻和共享径路不兼容");
+    Ok(value)
+}
+
+fn compact_override(work:&Connection,scope:&str,raw:&str)->Result<String>{
+    let value:PathOverride=serde_json::from_str(raw)?;
+    if value.path_ref.is_some(){Ok(raw.to_owned())}else{store_override(work,scope,value)}
 }
 fn load_targets(db:&Connection, targets:&[OverrideTarget])->Result<Vec<Vec<Value>>>{
     ensure!((1..=100).contains(&targets.len()),"Select 1 to 100 explicit train runs");
@@ -948,7 +1015,7 @@ fn validated_path(db:&Connection,work:&Connection,canonical:&Connection,snapshot
         ensure!((0..=259200).contains(&a)&&(a..=259200).contains(&d),"{} 到发时序不成立",s["name"]);
     }
     let durations=stops.windows(2).map(|p|p[1]["arrival"].as_i64().unwrap()-p[0]["departure"].as_i64().unwrap()).collect::<Vec<_>>();
-    let (name,legs,contacts)=crate::operations::national_override_path(work,canonical,snapshot,corridor,version,&anchors,&durations)?;
+    let (name,legs,contacts,leg_edges)=crate::operations::national_override_path(work,canonical,snapshot,corridor,version,&anchors,&durations)?;
     // Seam publications are pinned to the examined dated instance and revision.
     crate::operations::seam::publication_table(work)?;
     let seam_publication:Option<(String,String,u32)>=work.query_row(
@@ -964,7 +1031,7 @@ fn validated_path(db:&Connection,work:&Connection,canonical:&Connection,snapshot
         crate::operations::seam::verify_passengers(work,canonical,scope,&day,&run,&calls,&contacts)?;
     }
     ensure!(legs.len()==durations.len()&&legs.iter().all(|l|point_at(l,0.5).is_some()),"整趟回放插值失败");
-    Ok(PathOverride{name,corridor_id:corridor.into(),version,stops,legs})
+    Ok(PathOverride{name,corridor_id:corridor.into(),version,stops,path_ref:None,legs,leg_edges})
 }
 
 fn history_revision(work:&Connection,scope:&str,t:&OverrideTarget)->Result<u32>{
@@ -975,7 +1042,9 @@ fn history_revision(work:&Connection,scope:&str,t:&OverrideTarget)->Result<u32>{
 fn write_revision(work:&Connection,scope:&str,t:&OverrideTarget,revision:u32,action:&str,source:&str,next:Option<&str>)->Result<()>{
     let previous:Option<String>=work.query_row("SELECT payload FROM national_corridor_override WHERE snapshot=? AND id=? AND day=?",
         params![scope,t.id,t.day],|r|r.get(0)).optional()?;
-    if let Some(value)=next {
+    let previous=previous.as_deref().map(|raw|compact_override(work,scope,raw)).transpose()?;
+    let next=next.map(|raw|compact_override(work,scope,raw)).transpose()?;
+    if let Some(value)=next.as_deref() {
         work.execute("INSERT INTO national_corridor_override VALUES(?1,?2,?3,?4)
           ON CONFLICT(snapshot,id,day) DO UPDATE SET payload=excluded.payload",params![scope,t.id,t.day,value])?;
     }else{
@@ -1017,7 +1086,8 @@ pub fn change(path:&Path,work:&mut Connection, canonical:&Connection,snapshot:&s
                 ensure!(expected.get(&t.id)==Some(&revision),"{} 的版本已变化，请重新预检",t.id);
                 let payload=validated_path(&db,&tx,canonical,snapshot,&corridor_id,version,t,scope)
                     .with_context(||format!("{} 整趟验证失败",t.id))?;
-                write_revision(&tx,scope,t,revision,"applied",&source,Some(&serde_json::to_string(&payload)?))?;
+                let payload=store_override(&tx,scope,payload)?;
+                write_revision(&tx,scope,t,revision,"applied",&source,Some(&payload))?;
             }
             targets.len()
         }
@@ -1039,7 +1109,8 @@ pub fn change(path:&Path,work:&mut Connection, canonical:&Connection,snapshot:&s
             for t in &targets{
                 let revision=history_revision(&tx,scope,t)?;
                 let payload=validated_path(&db,&tx,canonical,snapshot,&corridor_id,version,t,scope)?;
-                write_revision(&tx,scope,t,revision,"applied","通道工作区",Some(&serde_json::to_string(&payload)?))?;
+                let payload=store_override(&tx,scope,payload)?;
+                write_revision(&tx,scope,t,revision,"applied","通道工作区",Some(&payload))?;
             }
             targets.len()
         }
@@ -1068,7 +1139,7 @@ pub fn project(path:&Path,work:&Connection,snapshot:&str,request:Request)->Resul
         let Some(day)=result["day"].as_str() else{return Ok(result)};
         let data:Option<String>=work.query_row("SELECT payload FROM national_corridor_override WHERE snapshot=?1 AND id=?2 AND day=?3",params![snapshot,id,day],|r|r.get(0)).optional()?;
         if let Some(data)=data {
-            let o:PathOverride=serde_json::from_str(&data)?;
+            let o=read_override(work,snapshot,&data)?;
             if result["stops"]!=json!(o.stops){return Ok(result)}
             result["geometry"]=json!({"type":"MultiLineString","coordinates":o.legs.iter().map(|leg|leg.iter().map(|p|[p[0],p[1]]).collect::<Vec<_>>()).collect::<Vec<_>>()});
             result["meters"]=json!(o.legs.iter().filter_map(|leg|leg.last()).map(|p|p[2]).sum::<f64>());
@@ -1084,7 +1155,7 @@ pub fn project(path:&Path,work:&Connection,snapshot:&str,request:Request)->Resul
         let source=Connection::open_with_flags(path,OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         for row in q.query_map(params![snapshot,day,time],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,i64>(3)?)))? {
             let (id,_day,payload,t)=row?;
-            let o:PathOverride=serde_json::from_str(&payload)?;
+            let o=read_override(work,snapshot,&payload)?;
             let first=o.stops.first().and_then(|s|s["departure"].as_i64()).unwrap_or(0);
             let last=o.stops.last().and_then(|s|s["arrival"].as_i64()).unwrap_or(0);
             if t<first || t>=last {continue}
@@ -1115,6 +1186,27 @@ pub fn project(path:&Path,work:&Connection,snapshot:&str,request:Request)->Resul
 #[cfg(test)]
 mod override_tests {
     use super::*;
+    #[test]
+    fn same_compatible_corridor_geometry_is_stored_once_and_old_payload_reads() -> Result<()> {
+        let db=Connection::open_in_memory()?;
+        table(&db)?;
+        let make=|time|PathOverride{name:"A → B".into(),corridor_id:"route".into(),version:1,
+            stops:vec![json!({"rail_id":"a","departure":time}),json!({"rail_id":"b","arrival":time+100})],
+            path_ref:None,legs:vec![vec![[120.,30.,0.],[120.01,30.,1000.]]],leg_edges:vec![vec![("edge".into(),true)]]};
+        let old=serde_json::to_string(&make(100))?;
+        assert_eq!(read_override(&db,"scope",&old)?.legs,make(100).legs);
+        let a=store_override(&db,"scope",make(100))?;
+        let b=store_override(&db,"scope",make(200))?;
+        assert!(serde_json::from_str::<Value>(&a)?["legs"].is_null());
+        assert_eq!(read_override(&db,"scope",&a)?.path_ref,read_override(&db,"scope",&b)?.path_ref);
+        assert_eq!(db.query_row("SELECT count(*) FROM national_corridor_path",[],|r|r.get::<_,i64>(0))?,1);
+        assert_ne!(read_override(&db,"scope",&a)?.stops,read_override(&db,"scope",&b)?.stops);
+        let mut newer=make(300);newer.version=2;
+        store_override(&db,"scope",newer)?;
+        assert_eq!(db.query_row("SELECT count(*) FROM national_corridor_path",[],|r|r.get::<_,i64>(0))?,2);
+        assert_eq!(db.query_row("SELECT count(*) FROM national_corridor_geometry",[],|r|r.get::<_,i64>(0))?,1);
+        Ok(())
+    }
     #[test]
     fn manual_batch_targets_are_exact_dated_instances() -> Result<()> {
         let db=Connection::open_in_memory()?;

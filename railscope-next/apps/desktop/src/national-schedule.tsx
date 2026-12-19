@@ -80,6 +80,16 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
   const previewCorridor=useCallback((shape:import('geojson').Geometry|null)=>{
     map?.setExact(shape)
   },[map])
+  const previewJunction=useCallback((shape:import('geojson').Geometry|null)=>{
+    map?.setExact(shape)
+    if(!map||shape?.type!=='MultiLineString')return
+    const points=shape.coordinates.flat()
+    if(!points.length)return
+    const bounds=points.reduce<[number,number,number,number]>((b,[x,y])=>[
+      Math.min(b[0],x),Math.min(b[1],y),Math.max(b[2],x),Math.max(b[3],y)
+    ],[Infinity,Infinity,-Infinity,-Infinity])
+    setFollow(false);map.fit(bounds,15)
+  },[map])
   const previewReference=useCallback((features:import('geojson').FeatureCollection|null,fit=false)=>{
     map?.setSeamPreview(features)
     if(!fit||!map)return
@@ -471,7 +481,7 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
           {...(mapLineSelection?.run===detail.id&&mapLineSelection.day===day&&mapLineSelection.snapshot===snapshot
             ?{mapLinePick:mapLineSelection.pick}:{})}
           highlight={localFocus?.run===detail.id?localFocus.index:undefined} chooseRun={showLocal}
-          locate={point=>{setFollow(false);map?.fit([...point,...point],15)}} showReference={previewReference} show={g=>map?.setCorridorPath(g)}
+          locate={point=>{setFollow(false);map?.fit([...point,...point],15)}} showSelection={previewJunction} showReference={previewReference} show={g=>map?.setCorridorPath(g)}
           renderRepair={focus=><LocalCorridorRepair snapshot={snapshot} day={day} run={detail} embedded
             focus={{...focus,run:detail.id}} chooseRun={showLocal} map={map} selectedTrack={selectedRepairTrack}
             accepted={corridor=>setLocalApply({run:detail.id,key:corridorKey(corridor)})}/>}

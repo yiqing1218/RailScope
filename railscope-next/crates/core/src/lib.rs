@@ -225,6 +225,16 @@ impl Engine {
             match request {
                 repair::Request::Shared{day,run}=>{
                     let timetable=rusqlite::Connection::open_with_flags(&path,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+                    let junction_names=std::env::var_os("RAILSCOPE_NEXT_JUNCTION_NAMES")
+                        .map(std::path::PathBuf::from).unwrap_or_else(||path.with_file_name("junction-names-v1.sqlite"));
+                    if db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='national_corridor_override')",[],|r|r.get::<_,bool>(0))?
+                        &&db.query_row("SELECT EXISTS(SELECT 1 FROM national_corridor_override WHERE snapshot=?1 AND id=?2 AND day=?3)",
+                          [&scope,&run,&day],|r|r.get::<_,bool>(0))? {
+                        let detail=research::project(&path,db,&scope,research::Request::Run{id:run.clone()})?;
+                        if detail["manual_corridor"].is_object() {
+                            return shared_corridor::effective_override(&timetable,&canonical,db,&detail,snapshot,&scope,&day,&run,&junction_names)
+                        }
+                    }
                     let bound:Option<String>=timetable.query_row("SELECT corridor FROM run WHERE id=? AND day=?",[&run,&day],|r|r.get(0))?;
                     let local=if bound.is_none(){
                         let q=serde_json::from_value(serde_json::json!({"day":day,"run":run}))?;
@@ -232,8 +242,6 @@ impl Engine {
                     }else{None};
                     let partial=std::env::var_os("RAILSCOPE_NEXT_PARTIAL")
                         .map(std::path::PathBuf::from).unwrap_or_else(||path.with_file_name("partial-corridor-v1.sqlite"));
-                    let junction_names=std::env::var_os("RAILSCOPE_NEXT_JUNCTION_NAMES")
-                        .map(std::path::PathBuf::from).unwrap_or_else(||path.with_file_name("junction-names-v1.sqlite"));
                     shared_corridor::execute(&timetable,&canonical,&day,&run,&scope,local,&partial,Some(&junction_names))
                 },
                 repair::Request::Local{query}=>{

@@ -2,6 +2,7 @@
 use super::*;
 use sha2::{Digest,Sha256};
 use std::collections::{BTreeSet,HashMap};
+use std::{num::NonZeroUsize,sync::{Arc,Mutex,OnceLock},time::SystemTime};
 
 pub(super) type Clip=(String,bool,f64,f64);
 const EPS:f64=1e-7;
@@ -32,15 +33,42 @@ struct Rail {
     lines:Vec<String>,
 }
 
+#[derive(Clone,PartialEq,Eq,Hash)]
+struct FileIdentity {path:String,bytes:u64,modified:SystemTime}
+
+fn file_identity(db:&Connection)->Option<Arc<FileIdentity>>{
+    let path=db.path()?.to_owned();
+    if path.is_empty(){return None}
+    let meta=std::fs::metadata(&path).ok()?;
+    Some(Arc::new(FileIdentity{path,bytes:meta.len(),modified:meta.modified().ok()?}))
+}
+
+type TrackKey=(Arc<FileIdentity>,String);
+type CatalogKey=(Arc<FileIdentity>,Arc<FileIdentity>,String,String,bool);
+static TRACK_CACHE:OnceLock<Mutex<lru::LruCache<TrackKey,Arc<Rail>>>>=OnceLock::new();
+static CATALOG_CACHE:OnceLock<Mutex<lru::LruCache<CatalogKey,Arc<Layer>>>>=OnceLock::new();
+
+fn track_cache()->&'static Mutex<lru::LruCache<TrackKey,Arc<Rail>>>{
+    TRACK_CACHE.get_or_init(||Mutex::new(lru::LruCache::new(NonZeroUsize::new(80_000).unwrap())))
+}
+fn catalog_cache()->&'static Mutex<lru::LruCache<CatalogKey,Arc<Layer>>>{
+    CATALOG_CACHE.get_or_init(||Mutex::new(lru::LruCache::new(NonZeroUsize::new(2048).unwrap())))
+}
+
 pub(crate) struct Network<'a> {
     db:&'a Connection,
-    cache:HashMap<String,Option<Rail>>,
+    identity:Option<Arc<FileIdentity>>,
+    cache:HashMap<String,Option<Arc<Rail>>>,
     crossings:HashMap<String,bool>,
 }
 impl<'a> Network<'a> {
-    pub fn new(db:&'a Connection)->Self {Self{db,cache:HashMap::new(),crossings:HashMap::new()}}
-    fn rail(&mut self,id:&str)->Option<Rail> {
+    pub fn new(db:&'a Connection)->Self {Self{db,identity:file_identity(db).filter(|i|i.path.ends_with("canonical.sqlite")),cache:HashMap::new(),crossings:HashMap::new()}}
+    fn rail(&mut self,id:&str)->Option<Arc<Rail>> {
         if let Some(cached)=self.cache.get(id){return cached.clone()}
+        let key=self.identity.as_ref().map(|identity|(identity.clone(),id.to_owned()));
+        if let Some(key)=&key&&let Some(value)=track_cache().lock().unwrap().get(key).cloned(){
+            self.cache.insert(id.into(),Some(value.clone()));return Some(value)
+        }
         let value=(||->Result<Rail>{
             let track=track(self.db,id)?;
             let source:String=self.db.query_row("SELECT source_ref FROM entity WHERE id=?",[id],|r|r.get(0))?;
@@ -50,7 +78,8 @@ impl<'a> Network<'a> {
                 Ok(stmt.query_map([id],|r|r.get::<_,String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?)
             })().unwrap_or_default();
             Ok(Rail{track,source,lines})
-        })().ok();
+        })().ok().map(Arc::new);
+        if let Some(key)=key&&let Some(value)=&value{track_cache().lock().unwrap().put(key,value.clone());}
         self.cache.insert(id.into(),value.clone());
         value
     }
@@ -107,7 +136,7 @@ impl<'a> Network<'a> {
         for (id,forward,from,to) in &c.clips {
             let rail=self.rail(id)?;
             let (lo,hi)=(from.min(*to),from.max(*to));
-            let mut points=if lo==0. && hi==1. {rail.track.shape}
+            let mut points=if lo==0. && hi==1. {rail.track.shape.clone()}
                 else {serde_json::from_value(crate::line_history::clip_line(
                     json!({"type":"LineString","coordinates":rail.track.shape}),lo,hi).ok()?["coordinates"].clone()).ok()?};
             if !forward {points.reverse()}
@@ -151,7 +180,7 @@ impl<'a> Network<'a> {
             }
             seconds+=3.6*rail.track.meters*(clip.3-clip.2).abs()/rail.track.max_speed.unwrap_or(ceiling).min(ceiling);
             // Keep distinct consecutive line memberships in path order. Shared tracks can list several relations.
-            for line in rail.lines {if !lines.contains(&line){lines.push(line)}}
+            for line in &rail.lines {if !lines.contains(line){lines.push(line.clone())}}
         }
         if clips.is_empty(){rejected=Some("候选为空".into())}
         Candidate{key,clips,points,lines,seconds,rejected}
@@ -163,6 +192,10 @@ impl<'a> Network<'a> {
     }
 
     pub(super) fn catalog(&mut self,db:&Connection,from:&str,to:&str,seconds:Option<i64>,known:bool,fast:bool)->Result<Layer>{
+        let key=self.identity.as_ref().zip(file_identity(db)).map(|(graph,source)|(graph.clone(),source,from.to_owned(),to.to_owned(),fast));
+        if let Some(key)=&key&&let Some(cached)=catalog_cache().lock().unwrap().get(key).cloned(){
+            let mut result=(*cached).clone();result.seconds=seconds;result.station_known=known;return Ok(result)
+        }
         let mut stmt=db.prepare_cached("SELECT edges,points FROM leg WHERE origin=? AND destination=? ORDER BY id")?;
         let mut result=Layer{seconds,station_known:known,..Default::default()};
         let mut seen=BTreeSet::new();
@@ -176,12 +209,16 @@ impl<'a> Network<'a> {
             let points=serde_json::from_str::<Vec<[f64;3]>>(&row.get::<_,String>(1)?)?.into_iter().map(|[x,y,_]|[x,y]).collect();
             result.candidates.push(self.candidate(clips,points,fast));
         }
+        if let Some(key)=key&&result.candidates.iter().map(|c|c.clips.len()).sum::<usize>()<=3000
+            &&result.candidates.iter().map(|c|c.points.len()).sum::<usize>()<=30_000 {
+            catalog_cache().lock().unwrap().put(key,Arc::new(result.clone()));
+        }
         Ok(result)
     }
 
     pub(super) fn manual(&mut self,tracks:&[(String,bool)],fast:bool)->Candidate{
         let clips=tracks.iter().map(|(id,f)|(id.clone(),*f,if *f{0.}else{1.},if *f{1.}else{0.})).collect();
-        let points=tracks.iter().flat_map(|(id,f)|self.rail(id).map(|x|if *f{x.track.shape}else{x.track.shape.into_iter().rev().collect()}).unwrap_or_default()).collect();
+        let points=tracks.iter().flat_map(|(id,f)|self.rail(id).map(|x|if *f{x.track.shape.clone()}else{x.track.shape.iter().rev().copied().collect()}).unwrap_or_default()).collect();
         self.candidate(clips,points,fast)
     }
 }
