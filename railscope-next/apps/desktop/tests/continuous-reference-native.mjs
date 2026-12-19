@@ -62,6 +62,8 @@ try {
  await poll(()=>ui('return document.querySelector(".shared-record[data-state=candidate]")?.textContent.includes("连续参考走法／端点待核");'));
  assert.equal(await ui('return document.querySelectorAll(".shared-record[data-state=failed]").length'),0);
  assert.equal(await ui('return document.querySelector("[aria-label=连续参考走法]").options.length'),2);
+ await poll(()=>ui('const b=[...document.querySelectorAll(".shared-row-tools button")].find(x=>x.textContent==="查看整段参考");if(!b)return false;b.click();return true;'));
+ await new Promise(r=>setTimeout(r,1800));
  const screen=await call("",'Page.captureScreenshot',{format:'png'});
  await writeFile(join(out,'C903-continuous-preview.png'),Buffer.from(screen.data,'base64'));
  const distance=x=>x.geometry.coordinates.reduce((sum,path)=>sum+path.slice(1).reduce((n,[lon,lat],i)=>{

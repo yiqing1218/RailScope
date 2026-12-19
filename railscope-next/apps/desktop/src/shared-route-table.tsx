@@ -34,7 +34,7 @@ type Response<T>={options:T[];limited:boolean;direct_count?:number;crossover_cou
   intermediates?:Intermediate[];intermediate_limited?:boolean}
 export type RepairFocus={index?:number;join?:boolean;tracks?:string[]}
 type Props={snapshot:string;day:string;run:PlanDetail;selected?:Summary;highlight?:number;
-  show:(g:Geometry|null)=>void;showReference?:(g:FeatureCollection|null)=>void;locate:(p:[number,number])=>void;
+  show:(g:Geometry|null)=>void;showReference?:(g:FeatureCollection|null,fit?:boolean)=>void;locate:(p:[number,number])=>void;
   mapLinePick?:MapLinePick;accepted:(c:Corridor)=>void;chooseRun:(id:string)=>void;renderRepair?:(focus:RepairFocus)=>ReactNode}
 const query=<T,>(snapshot:string,operation:string,args:Record<string,unknown>)=>
   invoke<T>('national_repair',{snapshot,request:{action:'ports',query:{operation,...args}}})
@@ -152,15 +152,18 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showReference,
     (active==null&&previewRows.length===1?previewRows[0]:undefined)
   const variants=previewRow?.segment?.reference_preview
   const referenceVariant=variants?.[variant]??variants?.[0]
+  function renderReference(value:ContinuousReference):FeatureCollection {
+    return {type:'FeatureCollection',features:[
+      {type:'Feature',properties:{role:'continuous-reference'},geometry:value.geometry},
+      ...value.anchors.map((point,i)=>({type:'Feature' as const,
+        properties:{role:'unverified-berth',endpoint:i},
+        geometry:{type:'Point' as const,coordinates:point}})),
+    ]}
+  }
   useEffect(()=>{
     if(!showReference)return
     if(!referenceVariant || repair || previewRow?.status!=='candidate'){showReference(null);return}
-    showReference({type:'FeatureCollection',features:[
-      {type:'Feature',properties:{role:'continuous-reference'},geometry:referenceVariant.geometry},
-      ...referenceVariant.anchors.map((point,i)=>({type:'Feature' as const,
-        properties:{role:'unverified-berth',endpoint:i},
-        geometry:{type:'Point' as const,coordinates:point}})),
-    ]})
+    showReference(renderReference(referenceVariant))
     return ()=>showReference(null)
   },[referenceVariant,previewRow?.status,repair,showReference])
   const canInsert=enabled&&selectedIndex>=0&&rows.length<384
@@ -393,6 +396,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showReference,
         {r.status==='candidate'&&<small className="shared-row-label" data-tone="pending">{r.segment?.reason||'参考待核验'}</small>}
         {previewRow?.key===r.key&&referenceVariant&&r.status==='candidate'&&<div className="shared-row-tools">
           <small>紫线为有向轨道参考走法；空心标记是参考走法两端，不是已经确认的乘降位置。仅供核对，不参与回放。</small>
+          <button type="button" className="secondary compact" onClick={()=>showReference?.(renderReference(referenceVariant),true)}>查看整段参考</button>
           <button type="button" className="secondary compact" onClick={()=>locate(referenceVariant.anchors[0])}>起站参考位置</button>
           <button type="button" className="secondary compact" onClick={()=>locate(referenceVariant.anchors[1])}>终站参考位置</button>
           {variants&&variants.length>1&&<select aria-label="连续参考走法" value={variant<variants.length?variant:0}

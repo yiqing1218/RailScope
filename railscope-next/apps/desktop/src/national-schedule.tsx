@@ -80,8 +80,18 @@ export function NationalSchedule({map,selection,select,locateStation,close,editC
   const previewCorridor=useCallback((shape:import('geojson').Geometry|null)=>{
     map?.setExact(shape)
   },[map])
-  const previewReference=useCallback((features:import('geojson').FeatureCollection|null)=>{
+  const previewReference=useCallback((features:import('geojson').FeatureCollection|null,fit=false)=>{
     map?.setSeamPreview(features)
+    if(!fit||!map)return
+    const bounds:[number,number,number,number]=[Infinity,Infinity,-Infinity,-Infinity]
+    for(const f of features?.features??[]){
+      if(f.geometry.type!=='MultiLineString')continue
+      for(const line of f.geometry.coordinates)for(const [x,y] of line){
+        bounds[0]=Math.min(bounds[0],x);bounds[1]=Math.min(bounds[1],y)
+        bounds[2]=Math.max(bounds[2],x);bounds[3]=Math.max(bounds[3],y)
+      }
+    }
+    if(bounds.every(Number.isFinite)){setFollow(false);map.fit(bounds,13)}
   },[map])
   const [localFocus,setLocalFocus]=useState<{run:string;index:number;join?:boolean}>()
   const [localApply,setLocalApply]=useState<{run:string;key:string}>()
