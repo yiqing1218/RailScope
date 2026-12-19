@@ -61,7 +61,7 @@ const nationalLayers=[nationalRouteCasing,nationalRoute,nationalStops,nationalHa
 const trainLabels=trainKinds.map(mode=>`${mode}-train-label`)
 const corridorInventory = 'saved-corridors'
 export const corridorColors = {rail:'#7550b9',metro:'#05887e'}
-const overlays=[...trainMarkers,...trainLabels,...nationalLayers,'train-route','corridor-route','seam-arrival','seam-departure','seam-alternative','seam-contact',corridorInventory,'operation-focus','exact-point','exact-line','exact-area',editId]
+const overlays=[...trainMarkers,...trainLabels,...nationalLayers,'train-route','corridor-route','seam-arrival','seam-departure','seam-alternative','seam-contact','seam-continuous-reference','seam-unverified-berth',corridorInventory,'operation-focus','exact-point','exact-line','exact-area',editId]
 const layerIds: Record<LayerGroup, string[]> = {
   geography:['land','base-green','base-water','context-base-green','context-base-water'],
   referenceRoads:['base-road','context-base-road'],waterLines:['base-water-line','context-base-water-line'],buildings:['base-buildings'],
@@ -79,7 +79,7 @@ const layerIds: Record<LayerGroup, string[]> = {
   interchanges:[],metroFacilities:[...facilityLayers('urban'),'urban-facility-points','metro-entrances','metro-site-fill','metro-site-outline'],
   metroTechnical:['metro-device-symbols'],
   road:['road'],roadConstruction:['road-construction',constructionNames[2]],roadPlanned:['road-proposed',plannedNames[2]],roadNames:['road-names'],roadSites:['poi','poi-area'],
-  route:['train-route',nationalRoute,nationalRouteCasing,nationalStops],corridor:[corridorInventory,'corridor-route','operation-focus','seam-arrival','seam-departure','seam-alternative','seam-contact'],
+  route:['train-route',nationalRoute,nationalRouteCasing,nationalStops],corridor:[corridorInventory,'corridor-route','operation-focus','seam-arrival','seam-departure','seam-alternative','seam-contact','seam-continuous-reference','seam-unverified-berth'],
   railTrains:[trainMarkers[0],trainLabels[0],nationalMarker,nationalLabel,nationalHalo,nationalSelectedLabel],metroTrains:[trainMarkers[1],trainLabels[1]],edit:['exact-point','exact-line','exact-area',editId],
 }
 const interactiveLayers = [editId,...Object.values(layerIds).flat().filter(id=>!baseLayers.includes(id)&&!overlays.includes(id)&&id!=='poi-labels').reverse()]
@@ -395,9 +395,15 @@ export class MapController {
         'text-rotation-alignment':'map','text-allow-overlap':false},paint:{'text-color':'#14283b','text-halo-color':'#fff','text-halo-width':1}})
     this.map.addLayer({id:'seam-conflict',source:'seam-preview',type:'line',filter:['==',['get','role'],'conflict'],
       paint:{'line-color':'#e43a48','line-width':6,'line-dasharray':[1.1,.85]}})
-    this.map.addLayer({id:'seam-contact',source:'seam-preview',type:'circle',filter:['all',['==',['geometry-type'],'Point'],['!=',['get','role'],'direction']],
+    this.map.addLayer({id:'seam-contact',source:'seam-preview',type:'circle',filter:['all',['==',['geometry-type'],'Point'],['!=',['get','role'],'direction'],['!=',['get','role'],'unverified-berth']],
       paint:{'circle-radius':7,'circle-color':['match',['get','role'],'arrival','#2365c0','departure','#be6418','#7c3ca9'],
         'circle-stroke-color':'#fff','circle-stroke-width':2}})
+    this.map.addLayer({id:'seam-continuous-reference',source:'seam-preview',type:'line',
+      filter:['==',['get','role'],'continuous-reference'],layout:{'line-cap':'round','line-join':'round'},
+      paint:{'line-color':'#7652a5','line-width':4.75,'line-opacity':.9}})
+    this.map.addLayer({id:'seam-unverified-berth',source:'seam-preview',type:'circle',
+      filter:['==',['get','role'],'unverified-berth'],
+      paint:{'circle-radius':8,'circle-color':'#fff','circle-stroke-color':'#8759b4','circle-stroke-width':2}})
     this.map.addLayer({id:'operation-focus',source:'operation-focus',type:'line',
       layout:{'line-cap':'round','line-join':'round'},
       paint:{'line-color':['to-color',['get','tint'],'#218697'],'line-width':4.5,'line-opacity':.94}},'train-route')

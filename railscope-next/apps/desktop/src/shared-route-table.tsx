@@ -1,7 +1,7 @@
 import {useEffect,useId,useRef,useState,type ReactNode} from 'react'
 import {invoke} from '@tauri-apps/api/core'
 import {traceWindow} from './junction-trace-window'
-import type {Geometry} from 'geojson'
+import type {FeatureCollection, Geometry, MultiLineString} from 'geojson'
 import type {PlanDetail} from './research-data'
 import type {Summary} from './api'
 import type {MapLinePick} from './map-corridor-pick'
@@ -17,7 +17,8 @@ type Passage={arrival:End;departure:End;reason:string;clips?:Clip[]}
 type Junction={status:string;incoming:{id:string;name:string};outgoing:{id:string;name:string};
   entry:End;exit:End;reason:string;clips:Clip[];anchor_group?:string|null;anchor_label?:string|null;
   internal_rows?:{from:End;to:End;diagnostics?:{index:number;from:string;to:string;reason:string}[]}[]}
-type Segment={from:End|null;to:End|null;junction?:Junction;internal_points?:Passage[];display_continuation?:boolean;short_connector?:boolean;line_id?:string|null;line_name?:string|null;status:string;reason?:string;evidence?:string
+type ContinuousReference={key:string;seconds:number;lines:string[];geometry:MultiLineString;anchors:[[number,number],[number,number]]}
+type Segment={reference_preview?:ContinuousReference[];from:End|null;to:End|null;junction?:Junction;internal_points?:Passage[];display_continuation?:boolean;short_connector?:boolean;line_id?:string|null;line_name?:string|null;status:string;reason?:string;evidence?:string
   local_index?:number;trace?:[string,boolean][]|null;diagnostics?:{index:number;from:string;to:string;reason:string}[]}
 type Readback={group?:string|null;reference_source?:string;refs:{code:string;run:string}[];rows:Segment[];
   projection?:Segment[];first:string;last:string}
@@ -33,7 +34,7 @@ type Response<T>={options:T[];limited:boolean;direct_count?:number;crossover_cou
   intermediates?:Intermediate[];intermediate_limited?:boolean}
 export type RepairFocus={index?:number;join?:boolean;tracks?:string[]}
 type Props={snapshot:string;day:string;run:PlanDetail;selected?:Summary;highlight?:number;
-  show:(g:Geometry|null)=>void;locate:(p:[number,number])=>void;
+  show:(g:Geometry|null)=>void;showReference?:(g:FeatureCollection|null)=>void;locate:(p:[number,number])=>void;
   mapLinePick?:MapLinePick;accepted:(c:Corridor)=>void;chooseRun:(id:string)=>void;renderRepair?:(focus:RepairFocus)=>ReactNode}
 const query=<T,>(snapshot:string,operation:string,args:Record<string,unknown>)=>
   invoke<T>('national_repair',{snapshot,request:{action:'ports',query:{operation,...args}}})
@@ -54,10 +55,11 @@ function initial(d:Readback,run:PlanDetail):Draft[]{
   rows.push({key:rows.length,end:fixed(d.last,z,control.at(-1)?.to),line:null,status:'terminal'})
   return rows
 }
-export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepted,chooseRun,renderRepair,mapLinePick}:Props){
+export function SharedRouteTable({snapshot,day,run,highlight,show,showReference,locate,accepted,chooseRun,renderRepair,mapLinePick}:Props){
   const [data,setData]=useState<Readback>(), [rows,setRows]=useState<Draft[]>([])
   const [active,setActive]=useState<number>(),[repair,setRepair]=useState<RepairFocus>()
   const [detailsKey,setDetailsKey]=useState<number>()
+  const [variant,setVariant]=useState(0)
   const [result,setResult]=useState<CorridorPreview>(),[pending,setPending]=useState(false)
   const [changed,setChanged]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
   const [localCheck,setLocalCheck]=useState<LocalCheck>()
@@ -145,9 +147,25 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
   }
   const selectedIndex=rows.findIndex(r=>r.key===active)
   const selected=rows[selectedIndex]
+  const previewRows=rows.filter(r=>r.segment?.reference_preview?.length)
+  const previewRow=selected?.segment?.reference_preview?.length?selected:
+    (active==null&&previewRows.length===1?previewRows[0]:undefined)
+  const variants=previewRow?.segment?.reference_preview
+  const referenceVariant=variants?.[variant]??variants?.[0]
+  useEffect(()=>{
+    if(!showReference)return
+    if(!referenceVariant || repair || previewRow?.status!=='candidate'){showReference(null);return}
+    showReference({type:'FeatureCollection',features:[
+      {type:'Feature',properties:{role:'continuous-reference'},geometry:referenceVariant.geometry},
+      ...referenceVariant.anchors.map((point,i)=>({type:'Feature' as const,
+        properties:{role:'unverified-berth',endpoint:i},
+        geometry:{type:'Point' as const,coordinates:point}})),
+    ]})
+    return ()=>showReference(null)
+  },[referenceVariant,previewRow?.status,repair,showReference])
   const canInsert=enabled&&selectedIndex>=0&&rows.length<384
   const canRemove=enabled&&selectedIndex>0&&selectedIndex<rows.length-1&&(selected?.key??0)>=10000
-  const selectRow=(key:number)=>{setActive(key);setLocalCheck(current=>current?.row===key?current:undefined)
+  const selectRow=(key:number)=>{if(active!==key)setVariant(0);setActive(key);setLocalCheck(current=>current?.row===key?current:undefined)
     setMapChoices(x=>x?.key===key?x:undefined)}
   function setDraftLine(key:number,line:Line,fromMap=false){
     if(!enabled)return
@@ -366,13 +384,22 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
             incoming={rows[i-1]?.line} fromPlace={rows[i-1]?.end?.place_id??rows[i-1]?.end?.id} outgoing={r.line} onPick={e=>endpoint(i,e)} onIntermediate={rows.length<384?c=>insertIntermediate(i,c):undefined}/>
           {terminal?<output aria-label="终点无后续线路">—</output>:
             <LineCell snapshot={snapshot} value={r.line} from={r.end} to={rows[i+1]?.end} disabled={!enabled}
-              knownTrace={r.status!=='failed'&&!!r.segment?.trace?.length} connector={r.segment?.short_connector}
+              knownTrace={r.status!=='failed'&&!!(r.segment?.trace?.length||r.segment?.reference_preview?.length)} connector={r.segment?.short_connector}
               onPick={line=>setDraftLine(r.key,line)}/>}
         </div>
         {r.status==='failed'&&<small className="shared-fault">{r.segment?.reason||'走法待核定'}</small>}
         {r.status==='bound'&&<small className="shared-row-label" data-tone="checked" title={r.segment?.evidence}>{data?.group?'库内参考':'区段拓扑已核验'}</small>}
         {r.status==='pending'&&<small className="shared-row-label" data-tone="pending">邻接待复核</small>}
         {r.status==='candidate'&&<small className="shared-row-label" data-tone="pending">{r.segment?.reason||'参考待核验'}</small>}
+        {previewRow?.key===r.key&&referenceVariant&&r.status==='candidate'&&<div className="shared-row-tools">
+          <small>紫线为有向轨道参考走法；空心标记是参考走法两端，不是已经确认的乘降位置。仅供核对，不参与回放。</small>
+          <button type="button" className="secondary compact" onClick={()=>locate(referenceVariant.anchors[0])}>起站参考位置</button>
+          <button type="button" className="secondary compact" onClick={()=>locate(referenceVariant.anchors[1])}>终站参考位置</button>
+          {variants&&variants.length>1&&<select aria-label="连续参考走法" value={variant<variants.length?variant:0}
+            onChange={e=>setVariant(Number(e.target.value))}>
+            {variants.map((v,i)=><option key={v.key} value={i}>参考走法 {i+1} · {Math.ceil(v.seconds/60)} 分钟下限</option>)}
+          </select>}
+        </div>}
         {!terminal&&<div className="shared-row-tools">
           <button type="button" className="secondary compact shared-junction-button" aria-expanded={detailsKey===r.key}
             onClick={()=>setDetailsKey(k=>k===r.key?undefined:r.key)}>接轨详情</button>

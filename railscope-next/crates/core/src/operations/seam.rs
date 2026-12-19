@@ -99,6 +99,27 @@ impl<'a> Network<'a> {
         c.rejected.is_none()&&c.seconds<=seconds as f64
     }
 
+    // Keep separate canonical slices. Map display must not interpolate across
+    // separate alignments or reconstruct the path using sampled replay points.
+    pub(super) fn candidate_display(&mut self, c:&Candidate)->Option<Value> {
+        if c.rejected.is_some() || c.clips.is_empty() || c.clips.len()>6000{return None}
+        let mut shapes=Vec::with_capacity(c.clips.len());
+        for (id,forward,from,to) in &c.clips {
+            let rail=self.rail(id)?;
+            let (lo,hi)=(from.min(*to),from.max(*to));
+            let mut points=if lo==0. && hi==1. {rail.track.shape}
+                else {serde_json::from_value(crate::line_history::clip_line(
+                    json!({"type":"LineString","coordinates":rail.track.shape}),lo,hi).ok()?["coordinates"].clone()).ok()?};
+            if !forward {points.reverse()}
+            if points.len()<2 || points.iter().flatten().any(|p|!p.is_finite()){return None}
+            shapes.push(points);
+        }
+        let start=shapes.first()?.first()?;
+        let end=shapes.last()?.last()?;
+        let anchors=[start,end];
+        Some(json!({"key":c.key,"seconds":c.seconds,"lines":c.lines,
+            "geometry":{"type":"MultiLineString","coordinates":shapes},"anchors":anchors}))
+    }
     fn candidate(&mut self,clips:Vec<Clip>,points:Vec<[f64;2]>,fast:bool)->Candidate {
         self.candidate_checked(clips,points,fast,&BTreeSet::new())
     }

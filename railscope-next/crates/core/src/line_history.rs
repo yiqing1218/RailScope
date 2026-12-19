@@ -170,7 +170,7 @@ fn built_in(db: &Connection, snapshot: &str, line_id: &str) -> Result<Option<See
 
 /// Clip only the displayed alignment where the published phase boundary is
 /// inside a physical edge. The canonical edge remains whole.
-fn clip_line(geometry: Value, start: f64, end: f64) -> Result<Value> {
+pub(crate) fn clip_line(geometry: Value, start: f64, end: f64) -> Result<Value> {
     ensure!(
         start >= 0.0 && start < end && end <= 1.0 && geometry["type"] == "LineString",
         "线路历史区段裁切引用无效"

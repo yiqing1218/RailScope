@@ -426,11 +426,22 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
         // Capture a locally validated clipped geometry independently of any
         // upstream/downstream failure. Never select a truncated or ambiguous catalogue.
         let eligible=row.layer.candidates.iter().filter(|c|c.rejected.is_none()
-            && row.layer.seconds.is_some_and(|t|t>0&&c.seconds<=t as f64)).take(2).collect::<Vec<_>>();
+            && row.layer.seconds.is_some_and(|t|t>0&&c.seconds<=t as f64)).take(4).collect::<Vec<_>>();
         let partial=if is_seam && row.control_error.is_none() && row.layer.station_known
             && row.reason!="clock" && !row.layer.limited && eligible.len()==1 {
             Some(&eligible[0].clips)
         }else{None};
+        // An independently continuous alternate is not a chosen passenger track.
+        // Expose at most three exact variants, only if the complete strict chain
+        // contains that candidate and there is no clock/topology rejection.
+        let continuous_preview=if status.0=="candidate" && row.control_error.is_none()
+            && row.layer.station_known && !row.layer.limited
+            && chain.as_ref().is_some_and(|c|c.complete) && partial.is_none() {
+            let ids=chain.as_ref().and_then(|c|c.rows[index]["candidates"].as_array());
+            eligible.iter().filter(|c|ids.is_some_and(|v|v.iter().any(|x|
+                x["key"]==c.key && x["from_upstream"]==true && x["to_downstream"]==true)))
+                .take(3).filter_map(|c|network.candidate_display(c)).collect::<Vec<_>>()
+        }else{Vec::new()};
         let raw=&originals[index];
         let points=if row.reason=="bound" {
             [row.points.first().copied(),row.points.last().copied()].into_iter().flatten().collect::<Vec<_>>()
@@ -441,7 +452,7 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
             "from_station":row.from_station,"to_station":row.to_station,"from":row.from,"to":row.to,"line":row.line,"tracks":row.tracks,
             "user_edited":changed.contains(&index),"partial_clips":partial,"display_tracks":row.display_tracks,"candidates":raw.original_candidates,"points":points,
             "port_edited":row.controlled,"control_error":row.control_error,
-            "geometry":{"type":"MultiLineString","coordinates":shapes},
+            "geometry":{"type":"MultiLineString","coordinates":shapes},"continuous_preview":continuous_preview,
             "original":{ "from":raw.from,"to":raw.to,"line":raw.line,"tracks":raw.tracks }}));
         if let Some(chain)=&chain {
             let view=views.last_mut().unwrap();

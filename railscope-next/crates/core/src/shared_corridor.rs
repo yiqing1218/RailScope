@@ -490,6 +490,15 @@ fn partial_projection(g:&Connection,v:&Value,stops:&[Stop],sidecar:&PartialRows,
             let target=stop_anchor(to_stop,&row["to_name"]);
             let reason=blocked.as_deref().or(row["reason"].as_str().filter(|s|!s.is_empty()))
                 .unwrap_or("本段走行路径未核定");
+            // This is display evidence only. Keep no adopted clips/trace; it
+            // cannot affect the preceding/following track contact or publication.
+            if blocked.is_none() && row["status"]=="candidate"
+                && let Some(options)=row["continuous_preview"].as_array() && !options.is_empty() {
+                out.push(json!({"from":origin,"to":target,"status":"candidate","local_index":i,
+                    "reason":"连续参考走法／端点待核","reference_preview":options,
+                    "diagnostics":[{"index":i,"from":row["from_name"],"to":row["to_name"],"reason":reason}]}));
+                continue;
+            }
             out.push(json!({"from":origin,"to":target,"status":"failed","local_index":i,
               "reason":reason,
               "diagnostics":[{"index":i,"from":row["from_name"],"to":row["to_name"],"reason":reason}]}));
@@ -972,6 +981,26 @@ mod tests{
     assert_eq!(collapse_pass_through(multiple,&mut Network::new(&db)).len(),3);
     let mut alternative=v; alternative[2]["line_id"]=json!("B");
     assert_eq!(collapse_pass_through(alternative,&mut Network::new(&db)).len(),3);
+ }
+ #[test]
+ fn continuous_references_do_not_become_route_clips_or_mask_blocked_edges(){
+    let graph=Connection::open_in_memory().unwrap();
+    let opts=json!([{"key":"candidate-a","geometry":{"type":"MultiLineString",
+      "coordinates":[[[0.,0.],[1.,1.]],[[1.,1.],[2.,1.]]]},"anchors":[[0.,0.],[2.,1.]]}]);
+    let normal=json!({"rows":[{"status":"candidate","from_name":"A","to_name":"B","continuous_preview":opts}]});
+    let pair=[Stop{id:"a".into(),name:"A".into(),rail:None,arrival:Some(0),departure:Some(0)},
+      Stop{id:"b".into(),name:"B".into(),rail:None,arrival:Some(120),departure:Some(120)}];
+    let hints=PartialRows::default();
+    let projected=partial_projection(&graph,&normal,&pair,&hints,true,None).unwrap();
+    assert_eq!(projected.len(),1);
+    assert_eq!(projected[0]["status"],"candidate");
+    assert_eq!(projected[0]["reference_preview"],opts);
+    assert!(projected[0]["clips"].is_null());
+    assert_eq!(projected[0]["presentation_proof"]["output_clips"],0);
+    let mut bad=normal.clone(); bad["rows"][0]["status"]=json!("failed");
+    let failed=partial_projection(&graph,&bad,&pair,&hints,true,None).unwrap();
+    assert_eq!(failed[0]["status"],"failed");
+    assert!(failed[0]["reference_preview"].is_null());
  }
  #[test]
  fn ordered_geometry_keeps_true_reverse_with_repeated_edge(){
