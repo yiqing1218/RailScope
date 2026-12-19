@@ -7,7 +7,7 @@ import type {MapLinePick} from './map-corridor-pick'
 import {describeError,opsApi,type ControlStep,type Corridor,type CorridorPreview} from './operations-api'
 
 type Clip=[string,boolean,number,number]
-type End={id:string;name:string;fractional_junction?:boolean;name_basis?:string;junction_evidence?:string;junction_evidence_source?:string;junction_context_evidence?:string;point?:[number,number];nearby?:boolean;clip?:boolean;place_id?:string;group?:boolean;entry?:string;choice_key?:string;connector?:[string,boolean][];track?:string;forward?:boolean;fraction?:number;evidence?:string;source_ref?:string;reference?:string}
+type End={id:string;name:string;yard_detail?:string;yard_evidence?:string;fractional_junction?:boolean;name_basis?:string;junction_evidence?:string;junction_evidence_source?:string;junction_context_evidence?:string;point?:[number,number];nearby?:boolean;clip?:boolean;place_id?:string;group?:boolean;entry?:string;choice_key?:string;connector?:[string,boolean][];track?:string;forward?:boolean;fraction?:number;evidence?:string;source_ref?:string;reference?:string}
 type LineEvidence='connected'|'departing'|'arriving'|'station_record'|'nearby'|'catalog'
 type Line={id:string;name:string;evidence?:LineEvidence}
 const evidenceLabel:Record<LineEvidence,string>={connected:'两端可接',departing:'起点可选 · 后续待核验',arriving:'终点可接 · 来向待核验',
@@ -481,6 +481,8 @@ function JunctionDetails({snapshot,row,previous,next,nextEnd,onPick,onDiagnostic
       .map(e=><small key={e}>线路位置参考：{readableEvidence(e)}</small>)}
     {row.end?.junction_context_evidence&&<small>线路位置参考：{readableEvidence(row.end.junction_context_evidence)}</small>}
     {row.end?.junction_evidence&&<small>站所归属：{readableEvidence(row.end.junction_evidence)}</small>}
+    {[row.end,j?.entry,j?.exit].filter((x,i,all)=>x?.yard_detail&&all.findIndex(a=>a?.yard_detail===x.yard_detail)===i)
+      .map(e=><small key={e?.yard_detail}>场区参考（不作为站所）：{e?.yard_detail}{e?.yard_evidence?' · '+readableEvidence(e.yard_evidence):''}</small>)}
     {!!groups.length&&<label>精确轨迹 <select aria-label="选择接轨轨迹" value={String(Math.min(index,groups.length-1))} onChange={e=>setIndex(Number(e.target.value))}>
       {groups.map((x,i)=><option key={i} value={i}>{x.name}</option>)}</select></label>}
     {clips?.length&&!trace&&!traceProblem&&<small role="status">正在读取有向轨段…</small>}

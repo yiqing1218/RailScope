@@ -74,7 +74,10 @@ const prior=await readFile(receipt,'utf8').catch(e=>{if(e.code==='ENOENT')return
 const results=prior.trim()?prior.trim().split('\n').map(s=>JSON.parse(s)):[]
 assert.ok(results.length<=120)
 for(const [i,r]of results.entries())assert.deepEqual({index:r.index,day:r.day,run:r.run,expected:r.expected},rows[i])
-const validMainName=v=>typeof v==='string'&&v.trim()&&!/未命名接轨点|\bosm:(?:node|way|relation):|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|^\d{6,}$/i.test(v)
+const genericMain=new Set(['铁路设施','国铁设施','铁路车站','国铁车站','车站','火车站','线路所','道岔',
+  '铁路道岔','股道','国铁轨道','铁路轨道','未命名接轨点','未命名车站','客场','货场','综合场','站场',
+  '高速场','到发场','调车场','编组场','联络线','铁路站场','未知','不明'])
+const validMainName=v=>!genericMain.has(typeof v==='string'?v.trim():'')&&typeof v==='string'&&v.trim()&&!/未命名接轨点|\bosm:(?:node|way|relation):|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|^\d{6,}$/i.test(v)
 const validClip=c=>Array.isArray(c)&&c.length===4&&typeof c[0]==='string'&&typeof c[1]==='boolean'
   &&c.slice(2).every(x=>Number.isFinite(x)&&x>=0&&x<=1)&&c[2]!==c[3]&&c[1]===(c[3]>c[2])
 

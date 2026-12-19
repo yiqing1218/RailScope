@@ -49,6 +49,16 @@ fn has_relation_members(g:&Connection)->Result<bool>{
         [],|r|r.get(0))?)
 }
 
+fn meaningful_name(name:&str)->bool{
+    let s=name.trim();
+    !s.is_empty()&&!matches!(s,"铁路设施"|"国铁设施"|"铁路车站"|"国铁车站"|"车站"|"火车站"|
+        "线路所"|"道岔"|"铁路道岔"|"股道"|"国铁轨道"|"铁路轨道"|"未命名接轨点"|"未命名车站"|
+        "客场"|"货场"|"综合场"|"站场"|"高速场"|"到发场"|"调车场"|"编组场"|"联络线"|"铁路站场"|
+        "未知"|"不明")
+        && !s.as_bytes().iter().all(u8::is_ascii_digit) && !s.to_ascii_lowercase().starts_with("osm:")
+        && uuid::Uuid::parse_str(s).is_err()
+}
+
 /// Explicit source membership only; the nearest facility is not an owner.
 pub(crate) fn node_place(g:&Connection,node:&str)->Result<Option<(String,String)>>{
     let mut direct=g.prepare_cached("SELECT DISTINCT e.id,e.name FROM node n
@@ -56,7 +66,8 @@ pub(crate) fn node_place(g:&Connection,node:&str)->Result<Option<(String,String)
       WHERE n.id=?1 AND e.name<>'' AND (e.kind='station' AND e.class='rail_station'
         OR e.kind='facility' AND instr(e.name,'线路所')>0 AND e.class IN ('junction','crossover','spur_junction','signal_box'))
       AND e.status NOT IN ('planned','construction','disused') LIMIT 2")?;
-    let direct=direct.query_map([node],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let direct=direct.query_map([node],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?.into_iter().filter(|(_,n)|meaningful_name(n)).collect::<Vec<_>>();
     if direct.len()==1 {return Ok(direct.into_iter().next())}
     if !direct.is_empty()||!has_relation_members(g)? {return Ok(None)}
     let mut stmt=g.prepare_cached("SELECT DISTINCT e.id,e.name FROM node n
@@ -65,7 +76,8 @@ pub(crate) fn node_place(g:&Connection,node:&str)->Result<Option<(String,String)
       CROSS JOIN source_relation_member b ON b.relation_ref=rel.ref
       CROSS JOIN entity e ON e.source_ref=b.member_ref AND e.kind='station' AND e.class='rail_station'
       WHERE n.id=? AND e.name<>'' AND e.status NOT IN ('planned','construction','disused') LIMIT 2")?;
-    let rows=stmt.query_map([node],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let rows=stmt.query_map([node],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?.into_iter().filter(|(_,n)|meaningful_name(n)).collect::<Vec<_>>();
     Ok((rows.len()==1).then(||rows[0].clone()))
 }
 
@@ -98,21 +110,22 @@ fn end(g:&Connection,id:&str,label:Option<&str>,clip:&Clip,arrival:bool)->Result
     // A clipped interior point does not inherit the name of the track end.
     let place=if clipped{None}else{node_place(g,id)?};
     let precise=if clipped{None}else{r.as_ref().and_then(|x|x.2.as_deref())};
-    let (name,basis)=match (label,place.as_ref(),precise) {
-        (Some(l),_,_)=>(l,"timetable_outer"),
-        (_,Some((_,p)),_)=>(p.as_str(),"mapped_place"),
-        (_,_,Some(n))=>(n,"named_source_node"),
+    let (name,basis)=match (label.filter(|name|meaningful_name(name)),place.as_ref()) {
+        (Some(l),_)=>(l,"timetable_outer"),
+        (_,Some((_,p)))=>(p.as_str(),"mapped_place"),
         _=>("","unidentified"),
     };
     let source_ref=if clipped{None}else{r.as_ref().map(|x|x.3.clone())};
-    Ok(json!({"id":id,"name":name,"name_basis":basis,"source_ref":source_ref,
+    Ok(json!({"id":id,"name":name,"name_basis":basis,"source_ref":source_ref,"source_name":precise,
         "point":if clipped{None}else{r.map(|(x,y,_,_)|[x,y])},"clip":clipped,
         "track":clip.0,"forward":clip.1,"fraction":f,"place_id":place.map(|p|p.0)}))
 }
 
 fn add_context(port:&mut Value,left:&str,right:&str,kind:&str) {
     if port["name_basis"]!="unidentified"{return}
-    let range=match (left.trim(),right.trim()){
+    let left=if meaningful_name(left){left.trim()}else{""};
+    let right=if meaningful_name(right){right.trim()}else{""};
+    let range=match (left,right){
         ("","")=>"本区段".to_owned(),
         (a,"")|("",a)=>format!("{a}附近区段"),
         (a,b) if a==b=>format!("{a}区段"),
@@ -148,7 +161,7 @@ fn apply_audited_name(g:&Connection,names:Option<&Connection>,probes:&mut Networ
         let ctx=stmt.query_row(params![node,l.0,l.1,r.0,r.1],|x|
             Ok((x.get::<_,String>(0)?,x.get::<_,String>(1)?)));
         if let Ok((label,evidence))=ctx {
-            if !label.trim().is_empty()&&label.len()<=200&&!evidence.trim().is_empty()&&evidence.len()<=1500
+            if meaningful_name(&label)&&label.len()<=200&&!evidence.trim().is_empty()&&evidence.len()<=1500
                 && probes.contact(&l,&r).is_ok(){
                 for port in [&mut a["to"],&mut b["from"]]{
                     if verified_owner(port)||port["name_basis"]=="timetable_call"{continue}
@@ -170,8 +183,13 @@ fn apply_audited_name(g:&Connection,names:Option<&Connection>,probes:&mut Networ
         &&name.contains("线路所");
     let station=kind=="station"&&class=="rail_station";
     let yard=kind=="facility"&&class=="rail_yard_site"&&relation=="inside_named_station_yard";
-    if !office&&!station&&!yard{return}
+    if !meaningful_name(&name)||!office&&!station&&!yard{return}
     for port in [&mut a["to"],&mut b["from"]]{
+        if yard {
+            port["yard_detail"]=json!(name);
+            port["yard_evidence"]=json!(evidence);
+            continue
+        }
         if matches!(port["name_basis"].as_str(),Some("mapped_place"|"timetable_outer"|"audited_signed_pair")){continue}
         port["name"]=json!(name);port["name_basis"]=json!("audited_signed_pair");
         port["junction_evidence"]=json!(evidence);port["junction_relation"]=json!(relation);
@@ -405,14 +423,14 @@ fn load_partial(path:&Path,scope:&str,day:&str,run:&str,stops:&[Stop])->Result<P
 
 fn stop_anchor(stop:Option<&Stop>,fallback:&Value)->Value {
     if let Some(s)=stop {
-        json!({"id":s.rail,"place_id":s.rail,"name":s.name,"group":s.rail.is_some()})
+        json!({"id":s.rail,"place_id":s.rail,"name":if meaningful_name(&s.name){s.name.as_str()}else{"计划停站名称待核"},"group":s.rail.is_some()})
     }else{json!({"id":"","name":fallback})}
 }
 
 fn name_stop_port(port:&mut Value,stop:&Stop) {
     if let Some(group)=stop.rail.as_ref() {
         if !verified_owner(port){port["place_id"]=json!(group);}
-        if port["name_basis"]=="unidentified" {
+        if port["name_basis"]=="unidentified"&&meaningful_name(&stop.name) {
             port["name"]=json!(stop.name);
             port["name_basis"]=json!("timetable_call");
         }
@@ -906,6 +924,14 @@ mod tests{
     if let Some(path)=std::env::var_os("RS_PARTIAL_OUTPUT"){
         std::fs::write(path,serde_json::to_vec_pretty(&result).unwrap()).unwrap();
     }
+ }
+ #[test]
+ fn default_labels_raw_ids_and_bare_yards_are_not_place_names(){
+    for x in ["铁路设施","铁路车站","道岔","  客场   ","货场","综合场","站场","高速场","012345","osm:way:729",
+        "91a9419c-1a0c-5e93-8943-fdec00c384a9"]{assert!(!meaningful_name(x),"{x}")}
+    assert!(meaningful_name("上海虹桥"));
+    assert!(meaningful_name("平东线路所"));
+    assert!(meaningful_name("前场枢纽（鹰厦端）"));
  }
  #[test]
  fn contextual_caption_never_creates_a_station_owner(){
