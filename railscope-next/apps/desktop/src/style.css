@@ -1188,3 +1188,26 @@ summary { cursor: pointer; color: #3b575c; }
   font-weight: 400;
   line-height: 1.4;
 }
+
+/* One corridor table: track editing stays at the selected boundary. */
+.shared-route-table,.shared-record,.shared-inline-check,.shared-insert-toolbar,.shared-actions{min-inline-size:0;box-sizing:border-box}
+.shared-route-table .shared-record{display:grid;gap:8px;padding:10px}
+.shared-route-table .shared-grid{column-gap:8px}
+.shared-route-table .one-cell-picker input{box-sizing:border-box;min-height:34px}
+.shared-inline-check{display:grid;gap:8px;border-top:1px solid var(--atlas-stroke);padding-top:8px;cursor:default}
+.shared-inline-context{display:grid;gap:4px;overflow-wrap:anywhere}
+.shared-inline-actions{display:flex;flex-wrap:wrap;gap:8px}
+.shared-inline-actions button,.shared-insert-actions button{min-height:32px;max-width:100%;white-space:normal}
+.shared-inline-check .shared-local-check{margin:0}
+.shared-advanced{min-width:0;overflow-wrap:anywhere}
+.shared-advanced summary{cursor:pointer;font-size:.78rem}
+.shared-advanced[open] summary{margin-block-end:6px}
+@media(max-width:760px){
+  .national-inspector{position:fixed!important;inset:auto 0 0!important;width:100%!important;max-width:none!important;height:min(78dvh,720px);z-index:8;box-sizing:border-box}
+  .national-inspector-content{min-width:0;overflow-x:hidden}
+  .shared-route-table .shared-grid>:nth-child(2) .one-cell-popup{max-width:75vw}
+}
+
+.archive-islands,.archive-island{display:grid;min-width:0;overflow-wrap:anywhere}
+.archive-island{gap:4px;margin-top:8px;padding:8px;border:1px solid var(--atlas-stroke);border-radius:6px}
+.archive-island button{justify-self:start}

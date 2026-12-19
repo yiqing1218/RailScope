@@ -778,8 +778,18 @@ fn partial_projection(g:&Connection,v:&Value,stops:&[Stop],sidecar:&PartialRows,
             let hard=blocked.is_some()||row["status"]=="separate"||row["status"]=="failed";
             let line=(!hard&&row["local_options_complete"]==true).then(||common_local_line(g,&previews)).flatten();
             let reason=if !hard&&!previews.is_empty(){"局部走法有轨道依据；接续与乘降待核"}else{reason};
+            let mut rejected_islands=row["rejected_islands"].as_array().cloned().unwrap_or_default();
+            for island in &mut rejected_islands {
+                let path=serde_json::from_value::<Vec<Clip>>(island["signed_clips"].clone()).unwrap_or_default();
+                if let Ok(mut parts)=project_scoped(g,&path,None,None,true,&BTreeSet::new(),&operational_identity::Boundaries::new()){
+                    apply_audited_rows(g,names,&mut parts);
+                    let parts=checked_presentation(parts,&mut probes);
+                    island["parts"]=json!(parts.iter().map(|r|json!({"line_id":r["line_id"],"line_name":r["line_name"],
+                        "from":r["from"],"to":r["to"]})).collect::<Vec<_>>());
+                }
+            }
             out.push(json!({"from":origin,"to":target,"status":if hard{"failed"}else{"candidate"},
-              "blocking_evidence":hard,"local_index":i,"local_preview":previews,"local_options_complete":row["local_options_complete"],"reason":reason,
+              "blocking_evidence":hard,"local_index":i,"local_preview":previews,"rejected_islands":rejected_islands,"local_options_complete":row["local_options_complete"],"reason":reason,
               "line_id":line.as_ref().map(|x|&x.0),"line_name":line.as_ref().map(|x|&x.1),
               "diagnostics":[{"index":i,"from":row["from_name"],"to":row["to_name"],"reason":reason}]}));
             continue;

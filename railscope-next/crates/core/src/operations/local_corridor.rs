@@ -448,6 +448,11 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
             && row.layer.station_known && row.reason!="clock" && !eligible.is_empty() {
             eligible.iter().take(3).filter_map(|c|network.candidate_display(c)).collect::<Vec<_>>()
         }else{Vec::new()};
+        let rejected_islands=if is_seam && status.0=="failed" && row.control_error.is_none()
+            && row.layer.station_known && eligible.is_empty() && !changed.contains(&index) {
+            row.layer.seconds.map(|seconds|row.layer.candidates.iter().filter(|c|c.rejected.is_some()).take(3)
+                .flat_map(|c|network.rejected_islands(c,row.fast,seconds)).collect::<Vec<_>>()).unwrap_or_default()
+        }else{Vec::new()};
         let local_options_complete=!row.layer.limited&&eligible.len()<=3&&local_preview.len()==eligible.len();
         let raw=&originals[index];
         let points=if row.reason=="bound" {
@@ -460,7 +465,7 @@ pub(crate) fn execute(db:&Connection, work:&mut Connection, canonical:&Connectio
             "user_edited":changed.contains(&index),"partial_clips":partial,"display_tracks":row.display_tracks,"candidates":raw.original_candidates,"points":points,
             "port_edited":row.controlled,"control_error":row.control_error,
             "geometry":{"type":"MultiLineString","coordinates":shapes},"continuous_preview":continuous_preview,
-            "local_preview":local_preview,"local_options_complete":local_options_complete,
+            "local_preview":local_preview,"local_options_complete":local_options_complete,"rejected_islands":rejected_islands,
             "original":{ "from":raw.from,"to":raw.to,"line":raw.line,"tracks":raw.tracks }}));
         if let Some(chain)=&chain {
             let view=views.last_mut().unwrap();

@@ -152,6 +152,55 @@ impl<'a> Network<'a> {
             "end_tracks":[c.clips.first()?,c.clips.last()?],"signed_clips":c.clips,
             "geometry":{"type":"MultiLineString","coordinates":shapes},"anchors":anchors}))
     }
+    // Diagnostic only: validate each signed clip and split at every rejected
+    // contact. Keep exact slices separate; no geometry or stop is inferred across a break.
+    pub(super) fn rejected_islands(&mut self, c:&Candidate, fast:bool, seconds:i64)->Vec<Value> {
+        if c.rejected.is_none() || c.clips.len()<2 || c.clips.len()>6000 || !(1..259200).contains(&seconds){return Vec::new()}
+        let mut islands=Vec::new();
+        let mut start=None;
+        let mut seen=BTreeSet::new();
+        let mut preceding=None;
+        let mut push=|this:&mut Self,start:usize,end:usize,cause:Option<&str>,before:Option<&str>| {
+            if end-start<2{return}
+            let part=this.candidate(c.clips[start..end].to_vec(),Vec::new(),fast);
+            if part.seconds>seconds as f64{return}
+            if let Some(mut display)=this.candidate_display(&part){
+                display["source_candidate"]=json!(c.key);
+                display["begin_clip"]=json!(start);
+                display["end_clip_exclusive"]=json!(end);
+                display["break_before"]=json!(before);
+                display["break_after"]=json!(cause);
+                if start>0 {display["before_clip"]=json!(&c.clips[start-1]);}
+                if end<c.clips.len(){display["after_clip"]=json!(&c.clips[end]);}
+                islands.push(display);
+            }
+        };
+        for (i,clip) in c.clips.iter().enumerate() {
+            let single=self.candidate(vec![clip.clone()],Vec::new(),fast);
+            let valid=single.rejected.is_none();
+            let direction=(clip.0.clone(),clip.1);
+            let entry=if !valid{Some("轨段方向、类型或裁切未通过")}
+             else if let Some(lo)=start{
+                self.contact(&c.clips[i-1],clip).err().or_else(||
+                    ((c.clips[i-1].0!=clip.0||c.clips[i-1].1!=clip.1)&&i>lo&&seen.contains(&direction))
+                       .then_some("候选重复有向轨道"))
+             }else{None};
+            if let Some(why)=entry{
+                if let Some(lo)=start.take(){push(self,lo,i,Some(why),preceding);}
+                preceding=Some(why);seen.clear();
+            }
+            if valid{
+                start.get_or_insert(i);
+                seen.insert(direction);
+            }
+        }
+        if let Some(lo)=start{push(self,lo,c.clips.len(),None,preceding);}
+        islands.sort_by_key(|p|std::cmp::Reverse(p["end_clip_exclusive"].as_u64().unwrap_or(0)-p["begin_clip"].as_u64().unwrap_or(0)));
+        islands.truncate(8);
+        islands.sort_by_key(|p|p["begin_clip"].as_u64().unwrap_or(0));
+        islands
+    }
+
     fn candidate(&mut self,clips:Vec<Clip>,points:Vec<[f64;2]>,fast:bool)->Candidate {
         self.candidate_checked(clips,points,fast,&BTreeSet::new())
     }
