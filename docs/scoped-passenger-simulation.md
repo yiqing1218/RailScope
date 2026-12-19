@@ -45,4 +45,3 @@ The test checks positive shared/details/regular and national frames for G4256
 2026-12-04 and D7877 2026-11-30. It exercises a missing permit, wrong map or
 date, changed timetable/points/cut/motion/platform/source type, and omitted or
 foreign yard IDs. D2111's design-width-inferred contacts are not eligible.
-
