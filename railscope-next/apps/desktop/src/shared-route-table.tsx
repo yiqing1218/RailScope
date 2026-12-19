@@ -45,6 +45,14 @@ const preciseBranchPort=(e:End|null|undefined)=>e?.track&&typeof e.forward==='bo
 const endpointKey=(e:End)=>JSON.stringify([e.entry??e.id,e.id,e.connector??[]])
 const fixed=(label:string,group?:string|null,source?:End|null):End=>source?.id?
   {...source,name:label,place_id:group??source.place_id}:{id:group??'',name:label,place_id:group??undefined,group:!!group}
+function displayRailways(names:string[]|undefined){
+  if(!names?.length)return undefined
+  const compact=names.filter((name,i)=>{
+    const base=name.replace(/上行|下行/,'')
+    return base===name||names[i-1]!==base&&names[i+1]!==base
+  })
+  return compact.join(' → ')
+}
 function initial(d:Readback,run:PlanDetail):Draft[]{
   const control=d.group?d.rows:d.projection??[]
   const a=run.stops[0]?.rail_id,z=run.stops.at(-1)?.rail_id
@@ -405,7 +413,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showReference,
           </div>
           {terminal?<output aria-label="终点无后续线路">—</output>:
             <LineCell snapshot={snapshot} value={r.line} from={r.end} to={rows[i+1]?.end} disabled={!enabled}
-              knownTrace={r.status!=='failed'&&!!(r.segment?.trace?.length||r.segment?.reference_preview?.length)} connector={r.segment?.short_connector} referenceLabel={startReference?.railway_names?.join(' → ')}
+              knownTrace={r.status!=='failed'&&!!(r.segment?.trace?.length||r.segment?.reference_preview?.length)} connector={r.segment?.short_connector} referenceLabel={displayRailways(startReference?.railway_names)}
               onPick={line=>setDraftLine(r.key,line)}/>}
         </div>
         {r.status==='failed'&&<small className="shared-fault">{r.segment?.reason||'走法待核定'}</small>}
@@ -417,6 +425,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showReference,
           <button type="button" className="secondary compact" onClick={()=>showReference?.(renderReference(referenceVariant),true)}>查看整段参考</button>
           <button type="button" className="secondary compact" onClick={()=>locate(referenceVariant.anchors[0])}>起站参考位置</button>
           <button type="button" className="secondary compact" onClick={()=>locate(referenceVariant.anchors[1])}>终站参考位置</button>
+          {!!referenceVariant.railway_names?.length&&<small title="按实际经过的轨段顺序，可含方向分支">原始线名：{referenceVariant.railway_names.join(' → ')}</small>}
           {variants&&variants.length>1&&<select aria-label="连续参考走法" value={variant<variants.length?variant:0}
             onChange={e=>setVariant(Number(e.target.value))}>
             {variants.map((v,i)=><option key={v.key} value={i}>参考走法 {i+1} · {Math.ceil(v.seconds/60)} 分钟下限</option>)}

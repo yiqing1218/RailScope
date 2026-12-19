@@ -71,7 +71,7 @@ try {
  if(mustDiagnose){
    assert.equal(await ui('return document.querySelectorAll("[data-departure-contact=conflict]").length'),1);
    assert.equal(await ui('return document.querySelectorAll("[data-arrival-contact=conflict]").length'),1);
-   assert.ok(await ui('return document.querySelector(".shared-record").innerText.includes("沪昆客线")'));
+   assert.ok(await ui('return [...document.querySelectorAll(".shared-record input[role=combobox]")].some(e=>e.placeholder.includes("沪昆客线"))'));
  }
  await poll(()=>ui('const b=[...document.querySelectorAll(".shared-row-tools button")].find(x=>x.textContent==="查看整段参考");if(!b)return false;b.click();return true;'));
  await new Promise(r=>setTimeout(r,1800));
