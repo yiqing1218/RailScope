@@ -51,12 +51,14 @@ fn has_relation_members(g:&Connection)->Result<bool>{
 
 /// Explicit source membership only; the nearest facility is not an owner.
 pub(crate) fn node_place(g:&Connection,node:&str)->Result<Option<(String,String)>>{
-    let found=g.query_row("SELECT e.id,e.name FROM node n CROSS JOIN entity e ON e.source_ref=n.source_ref
+    let mut direct=g.prepare_cached("SELECT DISTINCT e.id,e.name FROM node n
+      CROSS JOIN entity e ON e.source_ref=n.source_ref
       WHERE n.id=?1 AND e.name<>'' AND (e.kind='station' AND e.class='rail_station'
         OR e.kind='facility' AND instr(e.name,'线路所')>0 AND e.class IN ('junction','crossover','spur_junction','signal_box'))
-      AND e.status NOT IN ('planned','construction','disused')
-      ORDER BY e.kind='facility' DESC,e.id LIMIT 1",[node],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
-    if found.is_some()||!has_relation_members(g)? {return Ok(found)}
+      AND e.status NOT IN ('planned','construction','disused') LIMIT 2")?;
+    let direct=direct.query_map([node],|r|Ok((r.get(0)?,r.get(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    if direct.len()==1 {return Ok(direct.into_iter().next())}
+    if !direct.is_empty()||!has_relation_members(g)? {return Ok(None)}
     let mut stmt=g.prepare_cached("SELECT DISTINCT e.id,e.name FROM node n
       CROSS JOIN source_relation_member a ON a.member_ref=n.source_ref AND a.role IN ('stop','stop_entry_only','stop_exit_only')
       CROSS JOIN source_object rel ON rel.ref=a.relation_ref AND json_extract(rel.tags,'$.public_transport')='stop_area'
@@ -86,19 +88,121 @@ pub(crate) fn place_members(g:&Connection,id:&str)->Result<BTreeSet<String>>{
 }
 
 fn end(g:&Connection,id:&str,label:Option<&str>,clip:&Clip,arrival:bool)->Result<Value>{
-    let r:Option<(f64,f64,Option<String>)>=g.query_row(
-        "SELECT n.longitude,n.latitude,coalesce(nullif(json_extract(o.tags,'$.name:zh'),''),nullif(json_extract(o.tags,'$.name'),''))
-         FROM node n LEFT JOIN source_object o ON o.ref=n.source_ref WHERE n.id=?",
-         [id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
+    let mut stmt=g.prepare_cached(
+        "SELECT n.longitude,n.latitude,coalesce(nullif(json_extract(o.tags,'$.name:zh'),''),nullif(json_extract(o.tags,'$.name'),'')),n.source_ref
+         FROM node n LEFT JOIN source_object o ON o.ref=n.source_ref WHERE n.id=?")?;
+    let r:Option<(f64,f64,Option<String>,String)>=stmt.query_row(
+         [id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).optional()?;
     let f=if arrival{clip.3}else{clip.2};
     let clipped=(f-if clip.1==arrival{1.}else{0.}).abs()>1e-8;
-    let precise=r.as_ref().and_then(|x|x.2.as_deref());
-    let place=node_place(g,id)?;
-    let name=label.or(place.as_ref().map(|p|p.1.as_str())).or(precise).map(str::to_owned).unwrap_or_else(||
-        if clipped{"股道内定位点".into()}else{"未命名接轨点".into()});
-    Ok(json!({"id":id,"name":name,"point":if clipped{None}else{r.map(|(x,y,_)|[x,y])},"clip":clipped,
+    // A clipped interior point does not inherit the name of the track end.
+    let place=if clipped{None}else{node_place(g,id)?};
+    let precise=if clipped{None}else{r.as_ref().and_then(|x|x.2.as_deref())};
+    let (name,basis)=match (label,place.as_ref(),precise) {
+        (Some(l),_,_)=>(l,"timetable_outer"),
+        (_,Some((_,p)),_)=>(p.as_str(),"mapped_place"),
+        (_,_,Some(n))=>(n,"named_source_node"),
+        _=>("","unidentified"),
+    };
+    let source_ref=if clipped{None}else{r.as_ref().map(|x|x.3.clone())};
+    Ok(json!({"id":id,"name":name,"name_basis":basis,"source_ref":source_ref,
+        "point":if clipped{None}else{r.map(|(x,y,_,_)|[x,y])},"clip":clipped,
         "track":clip.0,"forward":clip.1,"fraction":f,"place_id":place.map(|p|p.0)}))
 }
+
+fn add_context(port:&mut Value,left:&str,right:&str,kind:&str) {
+    if port["name_basis"]!="unidentified"{return}
+    let range=match (left.trim(),right.trim()){
+        ("","")=>"本区段".to_owned(),
+        (a,"")|("",a)=>format!("{a}附近区段"),
+        (a,b) if a==b=>format!("{a}区段"),
+        (a,b)=>format!("{a}—{b}区间"),
+    };
+    port["name"]=json!(format!("{range} · {kind}"));
+    port["name_basis"]=json!("route_context");
+}
+
+fn verified_owner(port:&Value)->bool {
+    matches!(port["name_basis"].as_str(),Some("mapped_place"|"named_source_node"|"timetable_outer"|"audited_signed_pair"))
+}
+
+fn open_junction_names(path:&Path,scope:&str)->Option<Connection>{
+    if !path.is_file(){return None}
+    let db=Connection::open_with_flags(path,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    let valid=db.query_row("SELECT EXISTS(SELECT 1 FROM junction_meta WHERE scope=?)",
+        [scope],|r|r.get::<_,bool>(0)).ok()?;
+    valid.then_some(db)
+}
+
+fn apply_audited_name(g:&Connection,names:Option<&Connection>,probes:&mut Network<'_>,a:&mut Value,b:&mut Value){
+    let Some(names)=names else{return};
+    if a["status"]=="failed"||b["status"]=="failed"||a["to"]["clip"]==true||b["from"]["clip"]==true{return}
+    let Some(node)=a["to"]["id"].as_str().filter(|n|!n.is_empty()&&b["from"]["id"]==*n)else{return};
+    let (Some(l),Some(r))=(last_clip(a),first_clip(b)) else{return};
+    let mapped=audited_match(names,node,&l,&r);
+    let Some((id,relation,evidence))=mapped else{
+        let mut stmt=match names.prepare_cached("SELECT label,evidence FROM junction_context WHERE node=?1
+            AND in_edge=?2 AND in_forward=?3 AND out_edge=?4 AND out_forward=?5"){
+            Ok(q)=>q,Err(_)=>return
+        };
+        let ctx=stmt.query_row(params![node,l.0,l.1,r.0,r.1],|x|
+            Ok((x.get::<_,String>(0)?,x.get::<_,String>(1)?)));
+        if let Ok((label,evidence))=ctx {
+            if !label.trim().is_empty()&&label.len()<=200&&!evidence.trim().is_empty()&&evidence.len()<=1500
+                && probes.contact(&l,&r).is_ok(){
+                for port in [&mut a["to"],&mut b["from"]]{
+                    if verified_owner(port)||port["name_basis"]=="timetable_call"{continue}
+                    port["name"]=json!(label);
+                    port["name_basis"]=json!("audited_context");
+                    port["junction_context_evidence"]=json!(evidence);
+                }
+            }
+        }
+        return
+    };
+    if !matches!(relation.as_str(),"exact_turnout_of"|"inside_named_station_yard")
+        || evidence.trim().is_empty()||evidence.len()>1500||probes.contact(&l,&r).is_err(){return}
+    let asset=g.query_row("SELECT name,kind,class,source_ref FROM entity WHERE id=? AND name<>''
+        AND status NOT IN ('planned','construction','disused','abandoned')",[&id],
+        |r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?))).optional();
+    let Ok(Some((name,kind,class,place_source)))=asset else{return};
+    let office=kind=="facility"&&matches!(class.as_str(),"junction"|"crossover"|"spur_junction"|"signal_box")
+        &&name.contains("线路所");
+    let station=kind=="station"&&class=="rail_station";
+    let yard=kind=="facility"&&class=="rail_yard_site"&&relation=="inside_named_station_yard";
+    if !office&&!station&&!yard{return}
+    for port in [&mut a["to"],&mut b["from"]]{
+        if matches!(port["name_basis"].as_str(),Some("mapped_place"|"timetable_outer"|"audited_signed_pair")){continue}
+        port["name"]=json!(name);port["name_basis"]=json!("audited_signed_pair");
+        port["junction_evidence"]=json!(evidence);port["junction_relation"]=json!(relation);
+        port["junction_entity_kind"]=json!(if office{"line_office"}else if station{"station"}else{"yard"});
+        port["junction_evidence_source"]=json!(place_source);
+        if office||station{port["place_id"]=json!(id);}
+    }
+}
+
+fn last_clip(row:&Value)->Option<Clip>{
+    row["clips"].as_array()?.last().and_then(|v|serde_json::from_value(v.clone()).ok())
+}
+fn first_clip(row:&Value)->Option<Clip>{
+    row["clips"].as_array()?.first().and_then(|v|serde_json::from_value(v.clone()).ok())
+}
+
+fn audited_match(db:&Connection,node:&str,l:&Clip,r:&Clip)->Option<(String,String,String)>{
+    let mut stmt=db.prepare_cached("SELECT place_id,relation,evidence FROM junction_name
+       WHERE node=?1 AND in_edge=?2 AND in_forward=?3 AND out_edge=?4 AND out_forward=?5").ok()?;
+    stmt.query_row(params![node,l.0,l.1,r.0,r.1],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).ok()
+}
+
+fn apply_audited_rows(g:&Connection,names:Option<&Connection>,rows:&mut[Value]){
+    if names.is_none(){return}
+    let mut probes=Network::new(g);
+    for i in 1..rows.len(){
+        let (before,after)=rows.split_at_mut(i);
+        apply_audited_name(g,names,&mut probes,&mut before[i-1],&mut after[0]);
+    }
+}
+
 fn direction(t:Option<&Track>,d:bool)->bool{
     t.is_some_and(|x|x.active&&(if d{x.forward}else{x.reverse}))
 }
@@ -132,7 +236,10 @@ fn spans(path:&[Clip],t:&HashMap<String,Track>)->Vec<(usize,usize,BTreeMap<Strin
     }
     out
 }
-fn cover_internal_station_gaps(path:&[Clip],tracks:&mut HashMap<String,Track>){
+#[cfg(test)]
+fn cover_internal_station_gaps(path:&[Clip],tracks:&mut HashMap<String,Track>,
+        safe_join:impl FnMut(&Clip,&Clip)->bool){
+    let mut safe_join=safe_join;
     let mut i=1;
     while i<path.len() {
         if !tracks.get(&path[i].0).is_some_and(|t|t.lines.is_empty()) {i+=1;continue}
@@ -143,15 +250,35 @@ fn cover_internal_station_gaps(path:&[Clip],tracks:&mut HashMap<String,Track>){
             meters+=t.meters*(path[i].3-path[i].2).abs();i+=1;
         }
         if i==a{i+=1;continue}
-        if i==path.len()||meters>1800.||i-a>24||!path[a-1..=i].windows(2).all(|p|continuous(tracks,&p[0],&p[1])){continue}
+        if i==path.len()||meters>1800.||i-a>24||!path[a-1..=i].windows(2).all(|p|continuous(tracks,&p[0],&p[1])&&safe_join(&p[0],&p[1])){continue}
         let (Some(left),Some(right))=(tracks.get(&path[a-1].0),tracks.get(&path[i].0))else{continue};
         let common=left.lines.iter().filter(|(k,_)|right.lines.contains_key(*k)).map(|(k,v)|(k.clone(),v.clone())).collect::<BTreeMap<_,_>>();
         if common.len()!=1{continue}
         for r in &path[a..i]{if let Some(t)=tracks.get_mut(&r.0){t.lines=common.clone();}}
     }
 }
-fn project(g:&Connection,path:&[Clip],start:Option<&str>,finish:Option<&str>,known:bool)->Result<Vec<Value>> {
-    project_scoped(g,path,start,finish,known,&BTreeSet::new())
+fn project(g:&Connection,path:&[Clip],start:Option<&str>,finish:Option<&str>,known:bool,names:Option<&Connection>)->Result<Vec<Value>> {
+    let mut rows=project_scoped(g,path,start,finish,known,&BTreeSet::new())?;
+    apply_audited_rows(g,names,&mut rows);
+    // Neighboring established route names, in path order. Never assign the
+    // stable ID or ownership of a nearby station or junction to this point.
+    let mut next=vec![String::new();rows.len().saturating_mul(2)];
+    let mut anchor=String::new();
+    for (i,row) in rows.iter().enumerate().rev(){
+        for (j,key) in ["to","from"].into_iter().enumerate(){
+            if verified_owner(&row[key]) {anchor=row[key]["name"].as_str().unwrap_or("").to_owned();}
+            next[i*2+1-j]=anchor.clone();
+        }
+    }
+    let mut prev=String::new();
+    for (i,row) in rows.iter_mut().enumerate(){
+        for (j,key) in ["from","to"].into_iter().enumerate(){
+            if verified_owner(&row[key]) {prev=row[key]["name"].as_str().unwrap_or("").to_owned();}
+            add_context(&mut row[key],&prev,&next[i*2+j],"接轨位置待核");
+        }
+    }
+    let mut probes=Network::new(g);
+    Ok(project_interchanges(collapse_ambiguous(collapse_pass_through(rows,&mut probes),&mut probes),&mut probes))
 }
 
 fn project_scoped(g:&Connection,path:&[Clip],start:Option<&str>,finish:Option<&str>,known:bool,yard:&BTreeSet<String>)->Result<Vec<Value>> {
@@ -160,7 +287,6 @@ fn project_scoped(g:&Connection,path:&[Clip],start:Option<&str>,finish:Option<&s
     // still have an empty set. Never infer a business line for an unnamed lead.
     for id in yard {if let Some(t)=assets.get_mut(id){t.active=true;}}
 
-    cover_internal_station_gaps(path,&mut assets);
     let mut out=Vec::new();
     for (i,z,choices,valid) in spans(path,&assets){
         let a=&path[i];let b=&path[z-1];
@@ -173,7 +299,9 @@ fn project_scoped(g:&Connection,path:&[Clip],start:Option<&str>,finish:Option<&s
           "line_id":id,"line_name":label,"line_options":choices,
           "status":if !valid&&known{"failed"}else if !known||choices.len()!=1{"candidate"}else{"bound"},
           "reason":if !valid{"当前图包方向、用途或接续未通过"}else if choices.is_empty(){"原参考轨道未归属到唯一线路"}else if choices.len()>1{"有多条来源线路重叠"}else if !known{"局部参考，未验证整趟"}else{""},
-          "track_count":z-i,"trace":known.then(||path[i..z].iter().map(|x|(&x.0,x.1)).collect::<Vec<_>>())}));
+          "track_count":z-i, "span_meters":path[i..z].iter().map(|c|assets.get(&c.0)
+              .map_or(f64::INFINITY,|t|t.meters*(c.3-c.2).abs())).sum::<f64>(),
+          "clips":known.then_some(&path[i..z]), "trace":known.then(||path[i..z].iter().map(|x|(&x.0,x.1)).collect::<Vec<_>>())}));
     }
     Ok(out)
 }
@@ -189,7 +317,8 @@ fn evidence_label(raw:&str)->String {
     }else{label.to_owned()}
 }
 
-pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,local:Option<Value>,partial:&Path)->Result<Value>{
+pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,local:Option<Value>,partial:&Path,junction_path:Option<&Path>)->Result<Value>{
+    let junction_names=junction_path.and_then(|p|open_junction_names(p,scope));
     chrono::NaiveDate::parse_from_str(day,"%Y-%m-%d")?;
     let (name,a,z,corridor):(String,String,String,Option<String>)=b.query_row(
         "SELECT r.code,coalesce(a.name,r.origin),coalesce(z.name,r.destination),r.corridor FROM run r
@@ -208,7 +337,7 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
           WHERE r.day=?1 AND r.record='dated_plan' AND c.edges=?2 ORDER BY r.code,r.id LIMIT 501")?;
         let refs=unique.query_map(params![day,serialized],|r|Ok(json!({"code":r.get::<_,String>(0)?,"run":r.get::<_,String>(1)?})))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        let rows=project(g,&path,Some(&a),Some(&z),true)?;
+        let rows=project(g,&path,Some(&a),Some(&z),true,junction_names.as_ref())?;
         return Ok(json!({"day":day,"run":run,"code":name,"group":group_id,
             "corridor":cid,"reference_source":source,"refs":refs,"rows":rows,"first":a,"last":z}));
     }
@@ -217,7 +346,7 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
     if let Some(v)=local {
         let stops = timetable_stops(b,run)?;
         let sidecar=load_partial(partial,scope,day,run,&stops).unwrap_or_default();
-        projection=partial_projection(g,&v,&stops,&sidecar,name.starts_with(['G','D','C','S']))?;
+        projection=partial_projection(g,&v,&stops,&sidecar,name.starts_with(['G','D','C','S']),junction_names.as_ref())?;
         // An unbound run is not a corridor. These are repair windows, not
         // concatenated full edges pretending to be a connected shared route.
         // The repair engine owns the clipped candidates and exact station seams.
@@ -279,9 +408,10 @@ fn stop_anchor(stop:Option<&Stop>,fallback:&Value)->Value {
 
 fn name_stop_port(port:&mut Value,stop:&Stop) {
     if let Some(group)=stop.rail.as_ref() {
-        port["place_id"]=json!(group);
-        if matches!(port["name"].as_str(),Some("股道内定位点"|"未命名接轨点")) {
+        if !verified_owner(port){port["place_id"]=json!(group);}
+        if port["name_basis"]=="unidentified" {
             port["name"]=json!(stop.name);
+            port["name_basis"]=json!("timetable_call");
         }
     }
 }
@@ -289,7 +419,7 @@ fn name_stop_port(port:&mut Value,stop:&Stop) {
 // Never drop a later interval because the previous stop or seam failed. A
 // confirmed local trace is divided into original line spans without asserting
 // dispatch, boarding, or a complete corridor. Red seams are separate rows.
-fn partial_projection(g:&Connection,v:&Value,stops:&[Stop],sidecar:&PartialRows,fast:bool)->Result<Vec<Value>> {
+fn partial_projection(g:&Connection,v:&Value,stops:&[Stop],sidecar:&PartialRows,fast:bool,names:Option<&Connection>)->Result<Vec<Value>> {
     let Some(all)=v["rows"].as_array() else{return Ok(Vec::new())};
     let mut out:Vec<Value>=Vec::new();
     let mut previous:Option<(Clip,Value)>=None;
@@ -345,6 +475,21 @@ fn partial_projection(g:&Connection,v:&Value,stops:&[Stop],sidecar:&PartialRows,
             continue;
         }
         let mut spans=project_scoped(g,&clips,None,None,true,&draft_yard)?;
+        if let Some(s)=from_stop {name_stop_port(&mut spans[0]["from"],s);}
+        if let (Some(s),Some(last))=(to_stop,spans.last_mut()) {name_stop_port(&mut last["to"],s);}
+        let left=row["from_name"].as_str().unwrap_or("");
+        let right=row["to_name"].as_str().unwrap_or("");
+        let mut kinds=vec!["接轨位置待核";spans.len()+1];
+        for (i,pair) in spans.windows(2).enumerate() {
+            if pair[0]["line_id"].is_string()&&pair[1]["line_id"].is_string()&&pair[0]["line_id"]!=pair[1]["line_id"] {
+                kinds[i+1]="换线点待核";
+            }
+        }
+        for (i,r) in spans.iter_mut().enumerate() {
+            add_context(&mut r["from"],left,right,kinds[i]);
+            add_context(&mut r["to"],left,right,kinds[i+1]);
+            r["explicit_track_edit"]=row["user_edited"].clone();
+        }
         if let Some((last,left))=previous.take(){
             if let Err(reason)=probes.contact(&last,&clips[0]){
                 let name=&row["from_name"];
@@ -354,39 +499,235 @@ fn partial_projection(g:&Connection,v:&Value,stops:&[Stop],sidecar:&PartialRows,
                     "diagnostics":[{"index":i,"from":name,"to":name,"reason":reason}]}));
             }
         }
-        if let Some(s)=from_stop {name_stop_port(&mut spans[0]["from"],s);}
-        if let (Some(s),Some(last))=(to_stop,spans.last_mut()) {name_stop_port(&mut last["to"],s);}
         previous=clips.last().zip(spans.last()).map(|(clip,r)|(clip.clone(),r["to"].clone()));
         for r in &mut spans {
             r["local_index"]=json!(i);
             r["evidence"]=json!(evidence);
             r["diagnostics"]=json!([{"index":i,"from":row["from_name"],"to":row["to_name"],"reason":evidence}]);
         }
-        if let Some(last)=out.last_mut() {
-            if let Some(first)=spans.first_mut().filter(|r|r["line_id"].is_string()
-                && r["line_id"]==last["line_id"] && r["status"]=="bound" && last["status"]=="bound") {
-                // Equal line identities alone do not join rows: a bad seam has
-                // already appended a failed row and is an explicit barrier.
-                last["to"]=first["to"].clone();
-                let count=last["track_count"].as_u64().unwrap_or(0)+first["track_count"].as_u64().unwrap_or(0);
-                last["track_count"]=json!(count);
-                let mut prior=last["trace"].as_array().cloned().unwrap_or_default();
-                let mut add=first["trace"].as_array().cloned().unwrap_or_default();
-                if !prior.is_empty()&&prior.last()==add.first(){add.remove(0);}
-                prior.extend(add);
-                last["trace"]=json!(prior);
-                if let Some(details)=last["diagnostics"].as_array_mut() {
-                    details.extend(first["diagnostics"].as_array().into_iter().flatten().cloned());
-                }
-                if last["evidence"]!=first["evidence"] {
-                    last["evidence"]=json!("多个连续区间，各区间来源见诊断记录");
-                }
-                spans.remove(0);
-            }
-        }
         out.extend(spans);
     }
-    Ok(out)
+    apply_audited_rows(g,names,&mut out);
+    Ok(project_interchanges(collapse_ambiguous(collapse_pass_through(out,&mut probes),&mut probes),&mut probes))
+}
+
+fn read_clips(row:&Value)->Vec<Clip>{
+    serde_json::from_value(row["clips"].clone()).unwrap_or_default()
+}
+
+fn protected_passage_port(v:&Value)->bool{
+    matches!(v["name_basis"].as_str(),Some("audited_context"|"timetable_outer")) || (v["name_basis"]=="audited_signed_pair" && v["junction_entity_kind"]=="line_office")
+        ||matches!(v["name_basis"].as_str(),Some("mapped_place"|"named_source_node"))&&v["name"].as_str().is_some_and(|s|s.contains("线路所"))
+}
+
+fn join_rows(probes:&mut Network<'_>,a:&Value,b:&Value)->bool{
+    let (l,r)=(&a["to"],&b["from"]);
+    if a["status"]=="failed"||b["status"]=="failed"||a["explicit_track_edit"]==true||b["explicit_track_edit"]==true
+        || protected_passage_port(l)||protected_passage_port(r)
+        ||l["place_id"].is_string()&&r["place_id"].is_string()&&l["place_id"]!=r["place_id"]{return false}
+    last_clip(a).zip(first_clip(b)).is_some_and(|(u,v)|probes.contact(&u,&v).is_ok())
+}
+
+fn merge_display_row(left:&mut Value,right:Value){
+    let mut parts=left["internal_points"].as_array().cloned().unwrap_or_default();
+    let mut local=last_clip(left).into_iter().collect::<Vec<_>>();
+    if right["line_id"].is_null(){local.extend(read_clips(&right));}
+    else{local.extend(first_clip(&right));}
+    parts.push(json!({"arrival":left["to"],"departure":right["from"],"clips":normalize(&local),
+        "reason":"同线有向连续；原始端口保留，不作为换线点"}));
+    parts.extend(right["internal_points"].as_array().into_iter().flatten().cloned());
+    left["internal_points"]=json!(parts);
+    if right["line_id"].is_null() {left["display_continuation"]=json!(true);}
+    left["to"]=right["to"].clone();
+    left["span_meters"]=json!(left["span_meters"].as_f64().unwrap_or(0.)+right["span_meters"].as_f64().unwrap_or(0.));
+    let mut clips=read_clips(left); clips.extend(read_clips(&right));
+    let clips=normalize(&clips);
+    left["track_count"]=json!(clips.len());
+    left["trace"]=json!(clips.iter().map(|x|(&x.0,x.1)).collect::<Vec<_>>());
+    left["clips"]=json!(clips);
+    if let Some(details)=left["diagnostics"].as_array_mut() {
+        for item in right["diagnostics"].as_array().into_iter().flatten() {
+            if !details.iter().any(|x|x["index"]==item["index"]){details.push(item.clone());}
+        }
+    }
+    if left["evidence"]!=right["evidence"]{
+        left["evidence"]=json!("多个连续区间，各区间来源见诊断记录");
+    }
+}
+
+// Only presentation is consolidated. Clipped draft trace and every removed
+// display boundary survive in the row, and the formal Corridor never changes.
+fn collapse_pass_through(rows:Vec<Value>,probes:&mut Network<'_>)->Vec<Value>{
+    let mut out=Vec::new();
+    let mut source=std::collections::VecDeque::from(rows);
+    while let Some(mut left)=source.pop_front(){
+        if left["status"]!="bound"||!left["line_id"].is_string(){out.push(left);continue}
+        while let Some(right)=source.front() {
+            if right["status"]=="bound"&&right["line_id"]==left["line_id"]&&join_rows(probes,&left,right) {
+                merge_display_row(&mut left,source.pop_front().unwrap());continue
+            }
+            // Look at most four display spans ahead, allowing only short
+            // pieces with no named line, never an ambiguous competing line.
+            // Accumulate separately so a failed check cannot drop a real row.
+            let mut neutral:Vec<&Value>=Vec::new();
+            let mut metres=0.;
+            let mut edges=0;
+            let mut ended=false;
+            for r in source.iter().take(5) {
+                let prior=neutral.last().copied().unwrap_or(&left);
+                if !join_rows(probes,prior,r){break}
+                if r["status"]=="bound"&&r["line_id"]==left["line_id"]&&!neutral.is_empty(){
+                    ended=true;break
+                }
+                if r["status"]!="candidate"||!r["line_id"].is_null()
+                    ||r["line_options"].as_object().is_none_or(|x|!x.is_empty()) {break}
+                let Some(count)=r["track_count"].as_u64()else{break};
+                edges+=count;metres+=r["span_meters"].as_f64().unwrap_or(f64::INFINITY);
+                if edges>24||metres>1800.||!read_clips(r).windows(2).all(|p|probes.contact(&p[0],&p[1]).is_ok()){break}
+                neutral.push(r);
+            }
+            if !ended{break}
+            let count=neutral.len();
+            for _ in 0..=count {merge_display_row(&mut left,source.pop_front().unwrap());}
+        }
+        out.push(left);
+    }
+    out
+}
+
+// Overlapping route relations need not make one independently physical
+// interval read as a series of switch guesses. Only group when at least two
+// source line identities remain common; never pick a line in this pass.
+fn collapse_ambiguous(rows:Vec<Value>,probes:&mut Network<'_>)->Vec<Value>{
+    let mut out=Vec::new();
+    let mut source=std::collections::VecDeque::from(rows);
+    while let Some(mut left)=source.pop_front(){
+        if left["status"]!="candidate" {out.push(left);continue}
+        let mut common=left["line_options"].as_object().cloned().unwrap_or_default();
+        if common.len()<2 {out.push(left);continue}
+        while let Some(right)=source.front(){
+            if right["status"]!="candidate"||!join_rows(probes,&left,right){break}
+            let matching=common.iter().filter(|(k,_)|right["line_options"].get(*k).is_some())
+                .map(|(k,v)|(k.clone(),v.clone())).collect::<serde_json::Map<_,_>>();
+            if matching.len()>=2 {
+                common=matching;merge_display_row(&mut left,source.pop_front().unwrap());continue
+            }
+            let (Some(leadin),Some(after))=(source.front(),source.get(1))else{break};
+            let matching=common.iter().filter(|(k,_)|after["line_options"].get(*k).is_some())
+                .map(|(k,v)|(k.clone(),v.clone())).collect::<serde_json::Map<_,_>>();
+            if matching.len()<2||after["status"]!="candidate"||!join_rows(probes,leadin,after)||
+                leadin["line_options"].as_object().is_none_or(|x|!x.is_empty())||
+                leadin["span_meters"].as_f64().is_none_or(|m|m>1800.)||
+                leadin["track_count"].as_u64().is_none_or(|n|n>24)||
+                !read_clips(leadin).windows(2).all(|p|probes.contact(&p[0],&p[1]).is_ok()){break}
+            common=matching;
+            merge_display_row(&mut left,source.pop_front().unwrap());
+            merge_display_row(&mut left,source.pop_front().unwrap());
+        }
+        left["line_options"]=json!(common);
+        out.push(left);
+    }
+    out
+}
+
+fn line_context(row:&Value)->Value {
+    json!({"id":row["line_id"],"name":row["line_name"]})
+}
+fn actual_join(probes:&mut Network<'_>,a:&Value,b:&Value)->bool {
+    a["status"]!="failed"&&b["status"]!="failed"
+       && last_clip(a).zip(first_clip(b)).is_some_and(|(u,v)|probes.contact(&u,&v).is_ok())
+}
+
+fn display_junction(mut ports:Vec<&Value>)->Option<(String,Option<String>)>{
+    ports.retain(|p|p["name"].as_str().is_some_and(|s|!s.trim().is_empty()));
+    let offices=ports.iter().filter(|p|p["junction_entity_kind"]=="line_office"
+        || p["name_basis"]=="mapped_place"&&p["name"].as_str().is_some_and(|v|v.contains("线路所"))).collect::<Vec<_>>();
+    let canonical=if offices.is_empty(){ports.iter().filter(|p|p["place_id"].is_string()&&
+        matches!(p["name_basis"].as_str(),Some("mapped_place"|"timetable_call"|"audited_signed_pair"))).collect::<Vec<_>>()}
+        else{offices};
+    let ids=canonical.iter().filter_map(|p|p["place_id"].as_str()).collect::<BTreeSet<_>>();
+    if ids.len()==1 {
+        return Some((canonical[0]["name"].as_str()?.to_owned(),ids.first().map(|x|x.to_string())))
+    }
+    let hints=ports.iter().filter(|p|p["name_basis"]=="audited_context").filter_map(|p|p["name"].as_str())
+      .map(|x|x.split('（').next().unwrap_or(x)).collect::<BTreeSet<_>>();
+    if hints.len()==1 {return Some((hints.first()?.to_string(),None))}
+    None
+}
+
+// Keep line -> junction -> line in the main table. Join-only geometries
+// belong to the appropriate transition detail, not to either named line.
+fn project_interchanges(rows:Vec<Value>,probes:&mut Network<'_>)->Vec<Value>{
+    let mut source=std::collections::VecDeque::from(rows);
+    let mut out:Vec<Value>=Vec::new();
+    while let Some(first)=source.pop_front(){
+        let Some(left)=out.last()else{out.push(first);continue};
+        if left["status"]!="bound"||!left["line_id"].is_string()||first["explicit_track_edit"]==true{
+            out.push(first);continue
+        }
+        let remaining=std::iter::once(&first).chain(source.iter());
+        let mut connector=Vec::new();
+        let mut used=0;
+        let mut found=false;
+        let mut prior=left;
+        let mut metres=0.;
+        for row in remaining.take(9) {
+            if row["explicit_track_edit"]==true||!actual_join(probes,prior,row){break}
+            if row["status"]=="bound"&&row["line_id"].is_string() {
+                found=row["line_id"]!=left["line_id"];break
+            }
+            if row["status"]!="candidate"||!row["line_id"].is_null()
+                ||row["line_options"].as_object().is_none_or(|v|!v.is_empty()){break}
+            let clips=read_clips(row);
+            if clips.is_empty()||!clips.windows(2).all(|p|probes.contact(&p[0],&p[1]).is_ok()){break}
+            metres+=row["span_meters"].as_f64().unwrap_or(f64::INFINITY);
+            if metres>12_000.||connector.len()+clips.len()>64{break}
+            connector.extend(clips);prior=row;used+=1;
+        }
+        if !found{out.push(first);continue}
+        let mut mid=Vec::new();
+        let mut right=if used==0{first}else{
+            mid.push(first);
+            for _ in 1..used{mid.push(source.pop_front().unwrap());}
+            source.pop_front().unwrap()
+        };
+        let ports=std::iter::once(&left["to"]).chain(mid.iter().flat_map(|r|[&r["from"],&r["to"]]))
+            .chain(std::iter::once(&right["from"])).collect::<Vec<_>>();
+        let display=display_junction(ports);
+        let original_exit=right["from"].clone();
+        let original_entry=left["to"].clone();
+        if let Some((caption,_))=display.as_ref() {
+            right["from"]["name"]=json!(caption);
+        } else if !verified_owner(&right["from"]) {
+            let mut context=right["from"].clone();
+            context["name_basis"]=json!("unidentified");
+            let enter=left["diagnostics"].as_array().and_then(|items|items.last()).and_then(|v|v["from"].as_str()).unwrap_or("");
+            let exit=right["diagnostics"].as_array().and_then(|items|items.first()).and_then(|v|v["to"].as_str()).unwrap_or("");
+            add_context(&mut context,enter,exit,"换线点归属待核");
+            right["from"]["name"]=context["name"].clone();
+        }
+        let connector=normalize(&connector);
+        let complete=connector.iter().all(|c|(c.2-if c.1{0.}else{1.}).abs()<1e-8&&(c.3-if c.1{1.}else{0.}).abs()<1e-8)
+            &&original_exit["clip"]!=true&&original_entry["clip"]!=true;
+        // The editor's composed route accepts whole-edge connectors only. If
+        // a verified draft contains fractional clips, keep it read-only as
+        // baseline evidence; the user may select a fresh exact candidate.
+        right["from"]["entry"]=original_entry["id"].clone();
+        right["from"]["connector"]=json!(connector.iter().map(|c|(&c.0,c.1)).collect::<Vec<_>>());
+        right["from"]["fractional_junction"]=json!(!complete);
+        let route=last_clip(left).into_iter().chain(connector).chain(first_clip(&right)).collect::<Vec<_>>();
+        right["junction"]=json!({"status":"verified","incoming":line_context(left),"outgoing":line_context(&right),
+            "entry":original_entry,"exit":original_exit,"clips":normalize(&route),
+            "anchor_group":display.as_ref().and_then(|(_,id)|id.as_deref()),"anchor_label":right["from"]["name"],"reason":"已通过当前图包有向实体接续；不代表实车进路授权",
+            "internal_rows":mid.iter().map(|r|json!({"from":r["from"],"to":r["to"],"diagnostics":r["diagnostics"],"evidence":r["evidence"]})).collect::<Vec<_>>()});
+        if let Some(diagnostics)=right["diagnostics"].as_array_mut(){
+            for item in mid.iter().filter_map(|m|m["diagnostics"].as_array()).flatten() {
+                if !diagnostics.iter().any(|x|x["index"]==item["index"]){diagnostics.push(item.clone());}
+            }
+        }
+        out.push(right);
+    }
+    out
 }
 
 fn repair_windows(v:&Value)->Vec<Value> {
@@ -453,7 +794,7 @@ mod tests{
       {"status":"failed","from_name":"不会成为端点的途经站","to_name":"另一途经站"},
       {"status":"ok","tracks":[["edge",true]],"from_name":"另一途经站","to_name":"末站"}
     ]});
-    let r=partial_projection(&d,&v,&[],&HashMap::new(),true).unwrap();
+    let r=partial_projection(&d,&v,&[],&HashMap::new(),true,None).unwrap();
     assert_eq!(r.len(),3);
     assert_eq!(r[0]["status"],"bound");
     assert_eq!(r[0]["from"]["fraction"],0.2);
@@ -503,7 +844,8 @@ mod tests{
         let g=Connection::open_with_flags(pack.join("canonical.sqlite"),rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
         let q=serde_json::from_value(json!({"day":date,"run":run})).unwrap();
         let local=crate::operations::local_corridor::execute(&b,&mut work,&g,&snapshot,&scope,q).unwrap();
-        execute(&b,&g,&date,&run,&scope,Some(local),&std::path::PathBuf::from(std::env::var_os("RAILSCOPE_NEXT_PARTIAL").unwrap())).unwrap()
+        execute(&b,&g,&date,&run,&scope,Some(local),&std::path::PathBuf::from(std::env::var_os("RAILSCOPE_NEXT_PARTIAL").unwrap()),
+            std::env::var_os("RAILSCOPE_NEXT_JUNCTION_NAMES").map(std::path::PathBuf::from).as_deref()).unwrap()
     }else{
         let profile=tempfile::tempdir().unwrap();
         let engine=crate::Engine::new(packs.into(),profile.path().join("workspace.sqlite")).unwrap();
@@ -527,6 +869,65 @@ mod tests{
     }
  }
  #[test]
+ fn contextual_caption_never_creates_a_station_owner(){
+    let mut raw=json!({"name":"","name_basis":"unidentified","id":"actual-switch","track":"e","forward":true,"fraction":1.});
+    add_context(&mut raw,"甲","乙","换线点待核");
+    assert_eq!(raw["name"],"甲—乙区间 · 换线点待核");
+    assert_eq!(raw["id"],"actual-switch");
+    assert!(raw["place_id"].is_null()&&!verified_owner(&raw));
+    let mut station=json!({"name":"丙线路所","name_basis":"mapped_place","place_id":"j"});
+    add_context(&mut station,"甲","乙","换线点待核");
+    assert_eq!(station["name"],"丙线路所");
+    assert_eq!(station["place_id"],"j");
+ }
+ #[test]
+ fn short_same_line_passage_is_not_a_transfer_but_keeps_signed_debug_ports(){
+    fn row(a:f64,b:f64,line:Option<&str>,slot:usize)->Value{
+        json!({"from":{"id":"node","name":"甲","track":"t","fraction":a},
+          "to":{"id":"node","name":"乙","track":"t","fraction":b},
+          "clips":[["t",true,a,b]],"trace":[["t",true]],"track_count":1,
+          "span_meters":100., "line_id":line,
+          "line_options":line.map(|x|BTreeMap::from([(x,x)])).unwrap_or_default(),
+          "status":if line.is_some(){"bound"}else{"candidate"},
+          "diagnostics":[{"index":slot,"from":"a","to":"b"}]})
+    }
+    let db=Connection::open_in_memory().unwrap();
+    let v=vec![row(0.,0.3,Some("A"),0),row(0.3,0.5,None,1),row(0.5,1.,Some("A"),2)];
+    let x=collapse_pass_through(v.clone(),&mut Network::new(&db));
+    assert_eq!(x.len(),1);
+    assert_eq!(x[0]["clips"],json!([["t",true,0.,1.]]));
+    assert_eq!(x[0]["internal_points"].as_array().unwrap().len(),2);
+    assert_eq!(x[0]["diagnostics"].as_array().unwrap().len(),3);
+    assert_eq!(x[0]["display_continuation"],true);
+    let mut protected=v.clone(); protected[1]["from"]["name_basis"]=json!("mapped_place"); protected[1]["from"]["name"]=json!("某线路所");
+    assert_eq!(collapse_pass_through(protected,&mut Network::new(&db)).len(),3);
+    let mut absent=v.clone(); absent[1]["status"]=json!("failed");
+    assert_eq!(collapse_pass_through(absent,&mut Network::new(&db)).len(),3);
+    let mut multiple=v.clone(); multiple[1]["line_options"]=json!({"A":"a","B":"b"});
+    assert_eq!(collapse_pass_through(multiple,&mut Network::new(&db)).len(),3);
+    let mut alternative=v; alternative[2]["line_id"]=json!("B");
+    assert_eq!(collapse_pass_through(alternative,&mut Network::new(&db)).len(),3);
+ }
+ #[test]
+ fn curated_lookup_matches_exact_signed_pair_and_map_scope(){
+    let dir=tempfile::tempdir().unwrap();
+    let file=dir.path().join("junction-names-v1.sqlite");
+    let db=Connection::open(&file).unwrap();
+    db.execute_batch("CREATE TABLE junction_meta(scope TEXT PRIMARY KEY);
+       INSERT INTO junction_meta VALUES('scope-one');
+       CREATE TABLE junction_name(node TEXT,in_edge TEXT,in_forward INTEGER,out_edge TEXT,out_forward INTEGER,
+         place_id TEXT,relation TEXT,evidence TEXT);
+       INSERT INTO junction_name VALUES('n','l',1,'r',0,'j','exact_turnout_of','source');").unwrap();
+    assert!(open_junction_names(&file,"other").is_none());
+    let source=open_junction_names(&file,"scope-one").unwrap();
+    let l=("l".to_owned(),true,0.,1.);
+    let r=("r".to_owned(),false,1.,0.);
+    assert_eq!(audited_match(&source,"n",&l,&r).unwrap().0,"j");
+    assert!(audited_match(&source,"other",&l,&r).is_none());
+    assert!(audited_match(&source,"n",&r,&l).is_none());
+    assert!(audited_match(&source,"n",&l,&("r".into(),true,0.,1.)).is_none());
+ }
+ #[test]
  fn stops_do_not_split_track_sequence_but_switch_and_opposing_direction_do(){
     let p=vec![("a".into(),true,0.,0.4),("a".into(),true,0.4,1.),("b".into(),true,0.,1.),("c".into(),true,0.,1.),("d".into(),false,1.,0.)];
     let d=HashMap::from([("a".into(),t("n0","n1","R1")),("b".into(),t("n1","n2","R1")),("c".into(),t("n2","n3","R2")),("d".into(),t("n4","n3","R2"))]);
@@ -534,10 +935,10 @@ mod tests{
     assert_eq!(spans(&n,&d).iter().map(|(a,b,_,v)|(*a,*b,*v)).collect::<Vec<_>>(),vec![(0,2,true),(2,3,true),(3,4,false)]);
     let mut gap=d.clone();
     gap.get_mut("b").unwrap().lines.clear();
-    cover_internal_station_gaps(&n,&mut gap);
+    cover_internal_station_gaps(&n,&mut gap,|_,_|true);
     assert!(gap["b"].lines.is_empty(),"a gap between different lines must not invent a membership");
     gap.get_mut("c").unwrap().lines=BTreeMap::from([("R1".into(),"R1".into())]);
-    cover_internal_station_gaps(&n,&mut gap);
+    cover_internal_station_gaps(&n,&mut gap,|_,_|true);
     assert_eq!(spans(&n,&gap)[0].1,3,"an unnamed station throat within one line is not a new row");
  }
 }

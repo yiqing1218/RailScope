@@ -49,6 +49,15 @@ if(process.env.RS_REQUIRE_COMPLETE_DRAFT==='1'){
   const covered=new Set(data.projection.filter(r=>r.trace?.length).flatMap(r=>r.diagnostics?.map(q=>q.index)??[]))
   assert.equal(covered.size,12,'G1329 projected all 12 source interval slots')
 }
+if(process.env.RS_REQUIRE_JUNCTION_LABELS==='1'){
+  const ends=data.projection.flatMap(row=>[row.from,row.to]).filter(Boolean)
+  assert.ok(ends.every(e=>e.name&&!e.name.includes('未命名接轨点')),'no generic unlabeled controls')
+  assert.ok(ends.some(e=>['audited_signed_pair','audited_context'].includes(e.name_basis)),'exact signed source is read')
+  assert.ok(data.projection.some(r=>r.internal_points?.length),'continuous same-line points retained as details')
+  for(const e of ends.filter(e=>e.name_basis==='route_context'||e.name_basis==='audited_context')){
+    assert.ok(!e.junction_evidence,'contextual position is not a station ownership claim')
+  }
+}
 const code=data.code
 await wait(()=>js('!!document.querySelector("[aria-label=国铁运营日]")'),'national inspector')
 await js(`(()=>{const n=document.querySelector('[aria-label=国铁运营日]');n.value=${JSON.stringify(day)};n.dispatchEvent(new Event('change',{bubbles:true}));})()`)
@@ -67,11 +76,28 @@ assert.ok(ui.slice(1,-1).every(r=>r.endpoints.every(n=>!n.disabled&&!n.readOnly)
 assert.ok(ui.slice(0,-1).every(r=>r.endpoints.some(n=>!n.disabled&&!n.readOnly)),'first-line option stays editable')
 for(const [i,row] of data.projection.entries()){
   if(row.status!=='failed'&&row.trace?.length&&!row.line_id){
-    assert.equal(ui[i].endpoints.at(-1)?.placeholder,'已算通道 · 线名待核','drawn geometry cannot resemble an empty defect row')
+    assert.equal(ui[i].endpoints.at(-1)?.placeholder,row.short_connector?'短联络段 · 线名待核':'已算通道 · 线名待核','drawn geometry cannot resemble an empty defect row')
   }
 }
 const initialScreenshot=await msg("Page.captureScreenshot",{format:"png"});
 await writeFile(output.replace(/\.json$/,".png"),Buffer.from(initialScreenshot.data,"base64"));
+if(process.env.RS_REQUIRE_JUNCTION_LABELS==='1'){
+  const byPass=data.projection.findIndex(r=>r.internal_points?.length)
+  const failed=data.projection.findIndex(r=>r.status==='failed')
+  const change=data.projection.findIndex(r=>r.junction?.status==='verified')
+  for(const position of [byPass,change,failed].filter(i=>i>=0)){
+    await js(`document.querySelectorAll(".shared-record")[${position}].querySelector(".shared-junction-button").click()`)
+    await wait(()=>js('!!document.querySelector(".shared-junction-detail")'),'open junction details')
+    assert.equal(await js('document.querySelectorAll(".shared-junction-detail").length'),1)
+    if(position===byPass||position===change){
+      await wait(()=>js('!!document.querySelector(".shared-junction-detail ol li")'),'load directed OSM way+node clips')
+    }else{
+      assert.ok(await js('!!document.querySelector(".shared-junction-detail .shared-fault")'))
+    }
+  }
+  const pic=await msg("Page.captureScreenshot",{format:"png"})
+  await writeFile(output.replace(/\.json$/,"-junction-detail.png"),Buffer.from(pic.data,"base64"))
+}
 const rowControls=ui.map((r,i)=>({i,status:r.status,edit:r.endpoints.some(n=>!n.disabled&&!n.readOnly)}))
 const optionalIndices=[rowControls.find(r=>r.status==='bound')?.i,rowControls.find(r=>r.status==='failed')?.i,ui.length-2]
 for(const i of new Set(optionalIndices.filter(Number.isInteger))){

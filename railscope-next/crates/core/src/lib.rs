@@ -232,7 +232,9 @@ impl Engine {
                     }else{None};
                     let partial=std::env::var_os("RAILSCOPE_NEXT_PARTIAL")
                         .map(std::path::PathBuf::from).unwrap_or_else(||path.with_file_name("partial-corridor-v1.sqlite"));
-                    shared_corridor::execute(&timetable,&canonical,&day,&run,&scope,local,&partial)
+                    let junction_names=std::env::var_os("RAILSCOPE_NEXT_JUNCTION_NAMES")
+                        .map(std::path::PathBuf::from).unwrap_or_else(||path.with_file_name("junction-names-v1.sqlite"));
+                    shared_corridor::execute(&timetable,&canonical,&day,&run,&scope,local,&partial,Some(&junction_names))
                 },
                 repair::Request::Local{query}=>{
                     let timetable=rusqlite::Connection::open_with_flags(&path,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;

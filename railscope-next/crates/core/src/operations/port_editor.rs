@@ -37,6 +37,7 @@ pub struct ChannelStep {
 #[serde(tag="operation",rename_all="snake_case")]
 pub enum Query {
     Track { id:String },
+    JunctionTrace { clips:Vec<(String,bool,f64,f64)> },
     SearchNodes { name:String },
     SearchPlaces { name:String },
     ComposeChannel { name:String, steps:Vec<ChannelStep> },
@@ -85,6 +86,30 @@ fn track_info(db:&Connection,id:&str)->Result<Value>{
     let lines=lines(db,id)?;
     Ok(json!({"id":id,"name":name,"source":source,"tags":serde_json::from_str::<Value>(&tags)?,"class":t.class,"status":t.status,
         "from":t.from,"to":t.to,"from_point":from,"to_point":to,"forward":t.forward,"reverse":t.reverse,"geometry":t.shape,"lines":lines}))
+}
+
+fn junction_trace(db:&Connection,clips:&[(String,bool,f64,f64)])->Result<Value>{
+    ensure!(!clips.is_empty()&&clips.len()<=128,"接轨轨段超过详情上限");
+    let mut out=Vec::new();
+    let mut probe=super::seam::Network::new(db);
+    let mut stmt=db.prepare_cached("SELECT e.source_ref,t.from_node,t.to_node,t.forward,t.reverse,
+      fn.source_ref,tn.source_ref,e.status,e.class FROM edge t JOIN entity e ON e.id=t.id
+      JOIN node fn ON fn.id=t.from_node JOIN node tn ON tn.id=t.to_node
+      WHERE t.id=? AND e.kind='rail'")?;
+    for (i,c) in clips.iter().enumerate() {
+        identifier(&c.0)?;
+        ensure!((0.0..=1.0).contains(&c.2)&&(0.0..=1.0).contains(&c.3)&&c.1==(c.3>c.2)&&c.3!=c.2,
+          "接轨裁片位置或方向不合法");
+        let (way,a,b,forward,reverse,sa,sb,status,class):(String,String,String,bool,bool,String,String,String,String)=stmt.query_row([&c.0],
+            |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?,r.get(7)?,r.get(8)?)))?;
+        let reject=if status!="operating"||class=="unknown"||!(if c.1{forward}else{reverse}){
+            Some("当前图包方向或运营状态不可用于接续")
+        }else if i>0{probe.contact(&clips[i-1],c).err()}else{None};
+        let (from,to,from_source,to_source)=if c.1{(a,b,sa,sb)}else{(b,a,sb,sa)};
+        out.push(json!({"edge":c.0,"forward":c.1,"start":c.2,"end":c.3,"way":way,"from":from,
+          "to":to,"from_source":from_source,"to_source":to_source,"rejection":reject}));
+    }
+    Ok(json!(out))
 }
 
 fn node_search(db:&Connection,q:&str)->Result<Value>{
@@ -1099,6 +1124,7 @@ fn payload(db:&Connection,tracks:&[Edge],diagnostic:bool)->Result<Value>{
 pub(crate) fn execute(db:&Connection,scope:&str,q:Query)->Result<Value>{
     match q {
         Query::Track{id}=>track_info(db,&id),
+        Query::JunctionTrace{clips}=>junction_trace(db,&clips),
         Query::SearchNodes{name}=>node_search(db,&name),
         Query::SearchPlaces{name}=>search_places(db,&name),
         Query::ComposeChannel{name,steps}=>compose_channel(db,scope,name,&steps),
