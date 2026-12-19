@@ -1,0 +1,160 @@
+{
+  "title": "上海地铁1号线",
+  "snapshots": [
+    "shanghai-osm-202609-v4",
+    "china-osm-202609-v3"
+  ],
+  "line_ids": [
+    "0d28e39d-a311-5e85-b03e-5e603acbb774",
+    "408e1caa-58f5-5cc5-b0b5-48d0633616df",
+    "ac200889-1ad7-5bd3-834c-78cf69253edc",
+    "e3c340f6-6f02-56dd-8229-cdad35f17efe"
+  ],
+  "source": {
+    "reference": "https://www.shlgbj.gov.cn/view/6181",
+    "version": "2020-08-11",
+    "verification_status": "automatic_reference",
+    "confidence": 0.85
+  },
+  "events": [
+    {
+      "code": "initial-construction",
+      "name": "一期工程开工",
+      "date": "1990-01-19",
+      "status": "construction",
+      "edge_ids": [
+        "c10dc52b-9bec-598c-adba-9aafd4aad789",
+        "1f9984d7-918f-5784-8a3b-2e1e517e67db",
+        "bc5f3202-72c8-56ff-8b80-13e09bd45eae",
+        "0af5b64e-7279-57fe-abe4-10af11d7f6e0",
+        "1fa55626-bb36-5c0e-b68b-7985b98ca553",
+        "a173269c-0b6d-520c-900d-cb670c9922df",
+        "e3a9abb9-25c7-5f64-a750-9bfa733249bb",
+        "ccd00ded-a25f-5e8f-bcfc-3907ca93a567",
+        "db3dbb1a-34b4-578d-aa9f-ddf7d435a39a",
+        "2cc53078-abe1-5610-958c-1e72da7566cf",
+        "db13c528-3316-5f2a-b1b2-5bf51b040ff3",
+        "9cb35514-a554-5256-921a-82872f02768d",
+        "f6653599-8d37-579b-a1cb-88887955c110",
+        "1e17d733-3615-507f-8937-3d8d7bd70cdf",
+        "11b2c8d2-3e3f-5f89-9231-7e61f20e77e0",
+        "82d6fbef-7dba-539a-9afb-82849fe7f41c",
+        "26876635-fcd3-5af2-9ba9-26d42a4f3715",
+        "a70a7dcc-4667-591c-b7e1-eed968d87d15"
+      ]
+    },
+    {
+      "code": "southern-trial",
+      "name": "锦江乐园—徐家汇观光试运营",
+      "date": "1993-05-28",
+      "status": "operating",
+      "edge_ids": [
+        "c10dc52b-9bec-598c-adba-9aafd4aad789",
+        "1f9984d7-918f-5784-8a3b-2e1e517e67db",
+        "bc5f3202-72c8-56ff-8b80-13e09bd45eae",
+        "0af5b64e-7279-57fe-abe4-10af11d7f6e0",
+        "1fa55626-bb36-5c0e-b68b-7985b98ca553",
+        "a173269c-0b6d-520c-900d-cb670c9922df"
+      ]
+    },
+    {
+      "code": "initial-opening",
+      "name": "徐家汇—上海火车站开通试运营",
+      "date": "1995-04-10",
+      "status": "operating",
+      "edge_ids": [
+        "e3a9abb9-25c7-5f64-a750-9bfa733249bb",
+        "ccd00ded-a25f-5e8f-bcfc-3907ca93a567",
+        "db3dbb1a-34b4-578d-aa9f-ddf7d435a39a",
+        "2cc53078-abe1-5610-958c-1e72da7566cf",
+        "db13c528-3316-5f2a-b1b2-5bf51b040ff3",
+        "9cb35514-a554-5256-921a-82872f02768d",
+        "f6653599-8d37-579b-a1cb-88887955c110",
+        "1e17d733-3615-507f-8937-3d8d7bd70cdf",
+        "11b2c8d2-3e3f-5f89-9231-7e61f20e77e0",
+        "82d6fbef-7dba-539a-9afb-82849fe7f41c",
+        "26876635-fcd3-5af2-9ba9-26d42a4f3715",
+        "a70a7dcc-4667-591c-b7e1-eed968d87d15"
+      ]
+    },
+    {
+      "code": "southern-extension",
+      "name": "莘庄—锦江乐园南延伸试运营",
+      "date": "1996-12-28",
+      "status": "operating",
+      "edge_ids": [
+        "bc258df8-087f-5df1-9b26-2b623379b98b",
+        "e66722d8-e198-5a5c-b5fb-143ea5d27085",
+        "6335a7a7-51ba-5d43-b0c2-2193d1eb4c89",
+        "68727d57-09ae-5992-9d53-0428e6afc9bf",
+        "823b1e04-191e-5393-8a2d-40180ab236f2",
+        "c7495f52-694c-5b54-af6a-62c418f76a2e",
+        "67502b11-34db-5050-8fd3-83e4c2f7b445",
+        "578cc8c4-44cd-58f0-88b1-d5e64b7ff9e4",
+        "e28bb211-bc10-5a1f-b3e6-d503ee0fa225",
+        "7a313a37-7e98-56a3-8e8f-55e95b0ced6d",
+        "a8fc23a7-c048-5897-a8f6-5f525c488acf",
+        "e3996fff-7963-578f-8fb6-4de732ba8e99",
+        "c2e03331-bb30-5e6c-b96a-33c09a1d2bd5",
+        "955b9b33-39d7-5e45-b120-28bd8def12cd",
+        "09f24112-f9a5-5446-86ed-60b1b49d902c",
+        "4b749010-9d78-5f1a-ba49-9795e38e4634",
+        "f13a670c-72d2-5507-ab4b-425959230537",
+        "a8685c17-e6bc-5ff3-ac45-280a23519ec6"
+      ]
+    },
+    {
+      "code": "through-service",
+      "name": "南延伸段与主线贯通运营",
+      "date": "1997-07-01",
+      "status": "operating",
+      "edge_ids": [
+        "bc258df8-087f-5df1-9b26-2b623379b98b",
+        "e66722d8-e198-5a5c-b5fb-143ea5d27085",
+        "6335a7a7-51ba-5d43-b0c2-2193d1eb4c89",
+        "68727d57-09ae-5992-9d53-0428e6afc9bf",
+        "823b1e04-191e-5393-8a2d-40180ab236f2",
+        "c7495f52-694c-5b54-af6a-62c418f76a2e",
+        "67502b11-34db-5050-8fd3-83e4c2f7b445",
+        "578cc8c4-44cd-58f0-88b1-d5e64b7ff9e4",
+        "e28bb211-bc10-5a1f-b3e6-d503ee0fa225",
+        "7a313a37-7e98-56a3-8e8f-55e95b0ced6d",
+        "a8fc23a7-c048-5897-a8f6-5f525c488acf",
+        "e3996fff-7963-578f-8fb6-4de732ba8e99",
+        "c2e03331-bb30-5e6c-b96a-33c09a1d2bd5",
+        "955b9b33-39d7-5e45-b120-28bd8def12cd",
+        "09f24112-f9a5-5446-86ed-60b1b49d902c",
+        "4b749010-9d78-5f1a-ba49-9795e38e4634",
+        "f13a670c-72d2-5507-ab4b-425959230537",
+        "a8685c17-e6bc-5ff3-ac45-280a23519ec6"
+      ]
+    },
+    {
+      "code": "north-extension",
+      "name": "上海火车站—共富新村开通",
+      "date": "2004-12-28",
+      "status": "operating",
+      "edge_ids": [
+        "3dc2e6f0-395f-540c-a892-d01658487035",
+        "c234c71b-900f-5f18-917f-89a9929648fc",
+        "f8f0a685-5482-5ffd-87f5-d5793637705d",
+        "6d09dfbc-8b05-5771-93c4-7933ddc2dfae",
+        "d5eb1340-9547-5b0a-82d9-e192882b0ffa",
+        "ad84cf1f-7ed3-55f1-94dc-6d83d2be6b84",
+        "4aa0b8a3-8da0-5746-aa4e-c95ef19c83d2",
+        "a485d6d7-4d83-5089-a2e5-7714909bdcf6"
+      ]
+    },
+    {
+      "code": "far-north-extension",
+      "name": "共富新村—富锦路开通",
+      "date": "2007-12-29",
+      "status": "operating",
+      "edge_ids": [
+        "e0786951-8984-53fc-b74e-91d0d6cecd35",
+        "bca7c4ba-2fae-5c6f-9b5d-f8ee01de0d2e",
+        "f0c01f54-7f42-5a37-8489-8ec50e550e77"
+      ]
+    }
+  ]
+}

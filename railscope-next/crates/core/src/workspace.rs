@@ -28,6 +28,8 @@ pub struct Override {
     pub profile: crate::external_data::Profile,
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub import_sources: std::collections::BTreeMap<String, crate::external_data::Source>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub station_drawing: Option<crate::station_layout::DrawingSettings>,
 }
 
 impl Override {
@@ -90,6 +92,9 @@ impl Override {
                     .is_none_or(|value| (0.0..=1.0).contains(&value)),
             "线宽须为 0.25–24 像素，透明度须为 0–1"
         );
+        if let Some(drawing) = &self.station_drawing {
+            drawing.validate()?;
+        }
         Ok(())
     }
 }
@@ -280,7 +285,6 @@ pub fn visuals(db: &Connection, pack: &Pack, after: Option<&str>) -> Result<Vec<
     let mut base = canonical.prepare("SELECT render_id,kind,class FROM entity WHERE id=?")?;
     let mut rows = modified.query(params![pack.manifest.snapshot, after])?;
     let mut output = Vec::new();
-    let stations = pack.stations()?;
     while let Some(row) = rows.next()? {
         let id: String = row.get(0)?;
         let text: String = row.get(1)?;
@@ -288,10 +292,15 @@ pub fn visuals(db: &Connection, pack: &Pack, after: Option<&str>) -> Result<Vec<
             .query_row([&id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
             .optional()?;
         if let Some((render_id, kind, class)) = info {
+            let station = if kind == "station" {
+                pack.stations()?.display(render_id as u64).cloned()
+            } else {
+                None
+            };
             output.push(Visual {
                 id,
                 render_id,
-                station: stations.display(render_id as u64).cloned(),
+                station,
                 kind,
                 class,
                 value: serde_json::from_str(&text)?,
@@ -515,6 +524,7 @@ pub fn apply(
         .transpose()?
         .unwrap_or_default();
     value.profile = before.profile.clone();
+    value.station_drawing = before.station_drawing.clone();
     let prior = serde_json::to_value(&before)?;
     let next = serde_json::to_value(&value)?;
     value.import_sources = before.import_sources;
@@ -522,6 +532,21 @@ pub fn apply(
         .import_sources
         .retain(|field, _| field.starts_with("profile.") || prior.get(field) == next.get(field));
     record(&tx, snapshot, entity, &value, "apply")?;
+    tx.commit()?;
+    state(db, snapshot, entity)
+}
+
+pub fn set_station_drawing(
+    db: &mut Connection,
+    snapshot: &str,
+    entity: &str,
+    expected: i64,
+    drawing: crate::station_layout::DrawingSettings,
+) -> Result<State> {
+    let tx = transaction(db, expected)?;
+    let mut value = state(&tx, snapshot, entity)?.value;
+    value.station_drawing = Some(drawing);
+    record(&tx, snapshot, entity, &value, "station_drawing")?;
     tx.commit()?;
     state(db, snapshot, entity)
 }
@@ -638,6 +663,73 @@ mod tests {
             assert!(apply(&mut db, "first", "a", 0, value).is_err());
         }
         assert_eq!(state(&db, "first", "a")?.revision, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn drawing_preferences_use_workspace_revisions_and_preserve_site_metadata() -> Result<()> {
+        let mut db = Connection::open_in_memory()?;
+        initialize(&db)?;
+        let drawing = crate::station_layout::DrawingSettings {
+            strokes: Default::default(),
+            directions: Default::default(),
+            learn: false,
+            pins: Default::default(),
+            detail: None,
+            free_alignment: false,
+            turnout_angle: Some(45),
+            style: None,
+            axis_deg: None,
+            body_start_m: Some(-150.0),
+            body_end_m: Some(250.0),
+            body_scale: 0.7,
+            left_scale: 1.3,
+            right_scale: 1.8,
+            track_spacing: 2.0,
+            straighten: 0.6,
+        };
+        apply(
+            &mut db,
+            "snapshot",
+            "site",
+            0,
+            Override {
+                note: "现场资料".into(),
+                ..Override::default()
+            },
+        )?;
+        assert!(set_station_drawing(&mut db, "snapshot", "site", 0, drawing.clone()).is_err());
+        let mut invalid = drawing.clone();
+        invalid.pins.insert("junction".to_string(), [0.0, 2501.0]);
+        assert!(set_station_drawing(&mut db, "snapshot", "site", 1, invalid).is_err());
+        let mut invalid = drawing.clone();
+        invalid.body_end_m = Some(-100.0);
+        assert!(set_station_drawing(&mut db, "snapshot", "site", 1, invalid).is_err());
+
+        let edited = set_station_drawing(&mut db, "snapshot", "site", 1, drawing)?;
+        assert_eq!(edited.value.note, "现场资料");
+        assert_eq!(edited.revision, 2);
+        let note = apply(
+            &mut db,
+            "snapshot",
+            "site",
+            edited.revision,
+            Override {
+                note: "新备注".into(),
+                ..Override::default()
+            },
+        )?;
+        assert_eq!(note.value.station_drawing.unwrap().right_scale, 1.8);
+        assert!(state(&db, "other", "site")?.value.station_drawing.is_none());
+        assert!(
+            replay(&mut db, "snapshot", "site", note.revision, false)?
+                .value
+                .station_drawing
+                .is_some()
+        );
+        let undone = replay(&mut db, "snapshot", "site", note.revision + 1, false)?;
+        assert!(undone.value.station_drawing.is_none());
+        assert_eq!(undone.value.note, "现场资料");
         Ok(())
     }
 }

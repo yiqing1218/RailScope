@@ -1,0 +1,222 @@
+[
+  {
+    "order": 1,
+    "id": "station-identity",
+    "title": "站点绑定",
+    "reuse": "r97_station_identity_v2.py；station_map_alias；station_anchor_correction_log",
+    "scan": "扫全体站序、国家、实体、同名、命名空间电报码和坐标；去重到站码×来源",
+    "verify": "同名异站、公交编号、跨境同名、成都东公告别名；用官方站名+独立地理证据复核",
+    "fix": "核准后只改站点映射，归档旧行；若已绑径路依赖旧坐标，先列影响，再走回归",
+    "status": "ready",
+    "note": "NWH 旧站位与客运新位置；TGP 已有回放落点；其余见检查点"
+  },
+  {
+    "order": 2,
+    "id": "platform-berth",
+    "title": "站台与停车股道",
+    "reuse": "national_platform_berth_inventory.py, national_platform_geometry_scan.py; former R95–R96 side and contact checks",
+    "scan": "对每个停站候选查轨道侧、站台轮廓、层级、障碍股道和落点范围",
+    "verify": "以西宁/秦安正例、天水南隔轨和站台重叠反例；无站台资料不判通过",
+    "fix": "重建进出同一股道及分点，分别检查两个相邻区间",
+    "status": "ready",
+    "note": "Phase 02 read-only archive contact inventory and optional facility geometry screen available; actual train-specific berth validation and fix remain separate"
+  },
+  {
+    "order": 3,
+    "id": "corridor-choice",
+    "title": "线路选择",
+    "reuse": "audit_reference_routes.py、compare_d1808_witnesses.py、reuse_xulian_archive.py",
+    "scan": "生成同端点可达线路候选，记录线路编号、主线和联络线顺序",
+    "verify": "兰州—定西与兰州西—定西北、徐兰与徐连独立分层；线路公开资料和逐站顺序相符",
+    "fix": "替换候选的线路组合，不修改原始轨道或时刻表",
+    "status": "reuse",
+    "note": "保留多解及依据"
+  },
+  {
+    "order": 4,
+    "id": "connector-coverage",
+    "title": "联络线缺失",
+    "reuse": "topology_corridors.py、rail_batch_search.py",
+    "scan": "两端口按稳定拓扑追踪，输出具体缺失接头与可能的站前/站后联络",
+    "verify": "V586/V587 阳泉北、白荫阳涉；实际工程存在、节点端点一致、线路状态适用",
+    "fix": "核实后加入版本化派生连接或放入已验证区间库，不凭距离造线",
+    "status": "reuse",
+    "note": "不放行不明货场联络"
+  },
+  {
+    "order": 5,
+    "id": "topology-break",
+    "title": "轨道数据断点",
+    "reuse": "audit_rail_routes.py、research_graph.py、topology_corridors.py",
+    "scan": "枚举无连接端点、相交非接节点、桥隧层级和装包遗漏",
+    "verify": "实体精确对齐、可复现的原始节点差异；无岔普通交叉不得接轨",
+    "fix": "按已证实来源更新拓扑覆盖层，回归其他引用边",
+    "status": "reuse",
+    "note": "图区完整性和连通性单列"
+  },
+  {
+    "order": 6,
+    "id": "direction-tags",
+    "title": "轨道方向冲突",
+    "reuse": "rail_batch_search.py、compare_d1808_witnesses.py",
+    "scan": "以同一拓扑分别跑有向/无向；定位首个方向冲突和来源标签",
+    "verify": "兰州—定西/从江；不能只因反向可达或临时反转就确认",
+    "fix": "只在独立方向证据充分时做有作用域的可逆纠正",
+    "status": "reuse",
+    "note": "保留两方向独立结论"
+  },
+  {
+    "order": 7,
+    "id": "lifecycle-class",
+    "title": "制式、用途与生命周期冲突",
+    "reuse": "repair_rail_classification.py、verify_r26_classification.py",
+    "scan": "检查开通日期、业务类别、轨道制式及用途，不把施工标记当制式",
+    "verify": "白云湖—江高正例；邻近在建线/货运线不得误放开",
+    "fix": "依据运营方及许可做逐轨段派生分类，按版本和生效日写入",
+    "status": "reuse",
+    "note": "保留 raw 标签"
+  },
+  {
+    "order": 8,
+    "id": "station-throat",
+    "title": "站前站后与端口接续",
+    "reuse": "rail_batch_search.py、r94_hukun_join_check.py、r96_chain.py",
+    "scan": "分开遍历进出站分叉；找两段实际共有的有向停靠端口",
+    "verify": "保留同股道同分点；站前、站后与异向各有反例",
+    "fix": "重算相邻两段并替换端口明确的已验证区间",
+    "status": "reuse",
+    "note": "不移动后续途经点"
+  },
+  {
+    "order": 9,
+    "id": "reversal",
+    "title": "转向与折返",
+    "reuse": "rail_batch_search.py、zhouxin-local/airport-c4828-reversal-event.json",
+    "scan": "检查道岔角度、反向重复边及上下车停留窗口",
+    "verify": "天津西假折返；花都真实折返必须有站点、时刻、股道和证据",
+    "fix": "把真实换向写作有界事件，拒绝非法转角，禁止全局豁免",
+    "status": "reuse",
+    "note": "变号不是折返"
+  },
+  {
+    "order": 10,
+    "id": "leg-reuse",
+    "title": "区段复用条件",
+    "reuse": "national_reuse_R29_lazy.py、verify_national_reuse_R29_lazy.py",
+    "scan": "比较运营日、线路快照、方向和两端端口、站序指纹",
+    "verify": "同形不同停站、反向套用、旧快照不兼容三个反例",
+    "fix": "精确条件匹配才复用，其余重核；记录来源和引用范围",
+    "status": "reuse",
+    "note": "精确 ID 与网络边，不用线路名替代"
+  },
+  {
+    "order": 11,
+    "id": "train-identity",
+    "title": "跨车次号的运行身份",
+    "reuse": "build_train_identity.py、add_left_quan_number_evidence.py",
+    "scan": "按日追踪同运行实例的区段车次和到发号码，检查重复记录",
+    "verify": "V586/V587 同一实例，异日同号不合并，换向事件独立",
+    "fix": "更新身份映射和分段车次；永不删除原始停站记录",
+    "status": "reuse",
+    "note": "必须保留原始来源"
+  },
+  {
+    "order": 12,
+    "id": "service-calendar",
+    "title": "运营日、时刻与来源",
+    "reuse": "import_gtfs_dates.py、verify_additive_dates.py、round29n_source_clock_audit.py",
+    "scan": "核 calendar/trips/stop_times、跨午夜和公告完整性，按日隔离",
+    "verify": "只有端点公告不得冒充逐站时刻；12/28 调图不能回退到 12/03",
+    "fix": "以新证据新增或分层；冲突显式留待确认",
+    "status": "reuse",
+    "note": "报告每个日期的独立分母"
+  },
+  {
+    "order": 13,
+    "id": "network-scope",
+    "title": "路网类型与覆盖边界",
+    "reuse": "build_pack.py、canonical.sql",
+    "scan": "扫描国铁、城轨、公交、跨境域、坐标和覆盖范围",
+    "verify": "沪苏通不得归为地铁；老挝站不能绑国内同名站；无地图明报缺覆盖",
+    "fix": "使用正确域的外部来源或专门数据包，保持原命名空间",
+    "status": "plan",
+    "note": "新增作用域审计入口和跨境样例"
+  },
+  {
+    "order": 14,
+    "id": "search-completeness",
+    "title": "寻路工具漏解",
+    "reuse": "rail_batch_search.py、rail_joint_checkpoint.py",
+    "scan": "记录端口候选截断、区域边界、扩展预算和双方可达集",
+    "verify": "可达但被最近端口漏掉的反例；图不可达与预算用尽分别列",
+    "fix": "只扩大对应站场或切换算法，保持物理约束；保存失败指纹",
+    "status": "reuse",
+    "note": "禁止无差别全网重复"
+  },
+  {
+    "order": 15,
+    "id": "ambiguous-route",
+    "title": "多解排歧",
+    "reuse": "compare_d1808_witnesses.py、prepare_reference_plan.py",
+    "scan": "列出可行路径与差异边、区间线路、端口和缺证据原因",
+    "verify": "候选同长/近长仍不能用最短判唯一；独立官方证据或人工选择",
+    "fix": "保存多个版本，只有获证或手工选定才进入整趟验收",
+    "status": "reuse",
+    "note": "在 UI 显示替代项"
+  },
+  {
+    "order": 16,
+    "id": "whole-run-chain",
+    "title": "整趟连续性",
+    "reuse": "verify_reference_recovery.py、r96_chain.py、RS Run/Frame",
+    "scan": "按顺序传播可用端口并检查所有行、时间、重边和正当换向",
+    "verify": "不能滑过营业停站、缺腿、邻日串用；真实程序回放与负例",
+    "fix": "替换整趟引用或局部故障腿后重新验整趟，完整回滚",
+    "status": "reuse",
+    "note": "候选不算正式通过"
+  },
+  {
+    "order": 17,
+    "id": "view-consistency",
+    "title": "地图、详情和回放一致性",
+    "reuse": "core/src/research.rs 查询契约；RS Run/Frame",
+    "scan": "给同一车次/日期取详情、地图和回放，逐点核站序、位置和版本",
+    "verify": "站库坐标纠正后不能有旧图标；手工通道三处同指向",
+    "fix": "统一选择路径和缓存键，分别加 API 出参、GUI 联动回归",
+    "status": "plan",
+    "note": "GUI 能操作才算通过"
+  },
+  {
+    "order": 18,
+    "id": "publish-and-undo",
+    "title": "发布、缓存及撤销",
+    "reuse": "reference_route_recovery、national_corridor_override、r85-delta 发布框架",
+    "scan": "对照事务前后快照、依赖引用、跨日和人工覆盖",
+    "verify": "备份可恢复、并发单写、邻日不变、撤销且保留用户版本",
+    "fix": "原子发布、读回校验、先备份，失败拒绝写入并记录",
+    "status": "reuse",
+    "note": "不自动覆盖人工通道"
+  },
+  {
+    "order": 19,
+    "id": "manual-workbench",
+    "title": "人工修复工作台",
+    "reuse": "docs/workbench.md；现有国铁通道编辑入口",
+    "scan": "聚合所有失败行及原因，核工作台是否能定位缺口和上下游",
+    "verify": "红行和地图准确联动；改其中一行/相邻几行保留其他行",
+    "fix": "保存草稿、预览核验、手动应用和撤销；不能只导出错误",
+    "status": "plan",
+    "note": "需要 GUI 验收定位和编辑"
+  },
+  {
+    "order": 20,
+    "id": "coverage-ledger",
+    "title": "审计覆盖与统计",
+    "reuse": "audit_reference_routes.py、r96_queue.py、r97 coverage CSV",
+    "scan": "建立车次全集与每类结果表，检查不同状态混算、遗漏和重复",
+    "verify": "逐行核分母=正式已绑+待办；一个问题可关联多趟，跨日分开",
+    "fix": "对账只报告实测：候选、局部、整趟回放及正式写入单列",
+    "status": "reuse",
+    "note": "不能用数目阈值当阶段退出条件"
+  }
+]

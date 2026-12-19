@@ -35,6 +35,7 @@ pub struct Entity {
     pub tags: Value,
     pub semantics: crate::cartography::Semantics,
     pub memberships: Vec<Summary>,
+    pub map_line_reference: Option<crate::line_display::LineReference>,
     pub station_links: Vec<StationLink>,
     pub site: Option<site::Site>,
     pub has_geometry: bool,
@@ -85,6 +86,147 @@ pub fn by_id(db: &Connection, id: &str) -> Result<Option<Summary>> {
     Ok(db.query_row(&sql, [id], summary).optional()?)
 }
 
+#[derive(Serialize)]
+pub struct LineConnection {
+    pub site: Summary,
+    pub line: Summary,
+    pub node_id: String,
+    pub source_ref: String,
+}
+
+pub fn line_connections(db: &Connection, id: &str) -> Result<Vec<LineConnection>> {
+    let mut query = db.prepare(
+        "WITH own(track, a, b) AS MATERIALIZED (
+           SELECT ed.id,ed.from_node,ed.to_node FROM line_member m
+           JOIN edge ed ON ed.id=m.member_id JOIN entity e ON e.id=ed.id
+           WHERE m.line_id=?1 AND e.kind='rail' AND e.status='operating'
+         ), anchors(id) AS (
+           SELECT a FROM own UNION SELECT b FROM own
+         ), named AS MATERIALIZED (
+           SELECT s.id AS site,n.id AS node,n.source_ref FROM anchors a JOIN node n ON n.id=a.id
+           JOIN entity s ON s.source_ref=n.source_ref
+           WHERE s.class IN ('junction','rail_station') AND s.name<>''
+         ), neighboring AS (
+           SELECT n.site,n.node,n.source_ref,e.id AS track FROM named n CROSS JOIN edge e ON e.from_node=n.node
+           UNION SELECT n.site,n.node,n.source_ref,e.id FROM named n CROSS JOIN edge e ON e.to_node=n.node
+         ) SELECT DISTINCT a.site,l.id,a.node,a.source_ref FROM neighboring a
+         CROSS JOIN entity t ON t.id=a.track AND t.kind='rail' AND t.status='operating'
+         CROSS JOIN line_member m ON m.member_id=a.track CROSS JOIN entity l ON l.id=m.line_id
+         WHERE l.class='railway' AND l.id<>?1 AND l.name<>'' AND a.track NOT IN (SELECT track FROM own)
+         ORDER BY l.name,a.site,l.id LIMIT 40",
+    )?;
+    let rows = query.query_map([id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?,
+        row.get::<_, String>(2)?, row.get::<_, String>(3)?)))?;
+    let mut result = Vec::new();
+    for row in rows {
+        let (site, line, node_id, source_ref) = row?;
+        if let (Some(site), Some(line)) = (by_id(db, &site)?, by_id(db, &line)?) {
+            result.push(LineConnection { site, line, node_id, source_ref });
+        }
+    }
+    Ok(result)
+}
+
+/// Read one relation's published member order. Opposite directions and branch
+/// relations retain their own lists, so their stations are never interleaved.
+pub fn ordered_line_stations(db: &Connection, id: &str) -> Result<Vec<Summary>> {
+    let sql = format!(
+        "SELECT {SUMMARY} FROM {ENTITY} JOIN line_member m ON e.id=m.member_id
+         WHERE m.line_id=? AND e.kind='station' AND e.name<>''
+         ORDER BY m.sequence,m.position"
+    );
+    let mut stmt = db.prepare(&sql)?;
+    let mut result = Vec::<Summary>::new();
+    for item in stmt.query_map([id], summary)? {
+        let item = item?;
+        // A route may reference both the station and its adjacent stop point.
+        if result.last().is_some_and(|previous| {
+            previous.name == item.name
+                && (previous.bounds[0] - item.bounds[0]).abs() < 0.006
+                && (previous.bounds[1] - item.bounds[1]).abs() < 0.006
+        }) {
+            continue;
+        }
+        result.push(item);
+    }
+    if result.len() > 1 {
+        return Ok(result);
+    }
+    let has_source_stops: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='source_relation_member')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_source_stops {
+        return Ok(result);
+    }
+    let mut positions = db.prepare(
+        "SELECT n.longitude,n.latitude,COALESCE(json_extract(n.tags,'$.name:zh'),json_extract(n.tags,'$.name'),'')
+         FROM entity l JOIN source_relation_member m ON m.relation_ref=l.source_ref
+         JOIN source_node n ON n.osm_id=CAST(substr(m.member_ref,10) AS INTEGER)
+         WHERE l.id=? AND l.class IN ('subway','light_rail','tram','monorail')
+           AND m.member_ref GLOB 'osm:node:*' AND m.role IN ('stop','stop_entry_only','stop_exit_only')
+         ORDER BY m.ordinal",
+    )?;
+    let points = positions
+        .query_map([id], |row| {
+            Ok((
+                row.get::<_, f64>(0)?,
+                row.get::<_, f64>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    if points.is_empty() {
+        return Ok(result);
+    }
+    let sql = format!(
+        "SELECT {SUMMARY} FROM spatial r JOIN geometry g ON g.rowid=r.rowid
+         JOIN entity e ON e.id=g.entity_id
+         WHERE r.min_x<=?1+?3 AND r.max_x>=?1-?3 AND r.min_y<=?2+.0013 AND r.max_y>=?2-.0013
+           AND e.kind='station' AND e.class='metro_station' AND e.name<>''
+         ORDER BY e.name,e.id LIMIT 32"
+    );
+    let mut search = db.prepare(&sql)?;
+    let mut matched = Vec::<Summary>::new();
+    for (x, y, name) in points {
+        let scale = y.to_radians().cos().abs().max(0.15);
+        let mut candidates = search
+            .query_map(params![x, y, 0.0013 / scale], summary)?
+            .collect::<rusqlite::Result<Vec<_>>>()?
+            .into_iter()
+            .map(|item| {
+                let [west, south, east, north] = item.bounds;
+                let distance = ((x - x.clamp(west, east)) * scale).hypot(y - y.clamp(south, north))
+                    * 111_195.0;
+                let direct = !name.is_empty()
+                    && item.name.trim_end_matches('站') == name.trim_end_matches('站');
+                (item, distance, direct)
+            })
+            .filter(|(_, distance, _)| *distance <= 140.0)
+            .collect::<Vec<_>>();
+        candidates.sort_by(|a, b| b.2.cmp(&a.2).then(a.1.total_cmp(&b.1)));
+        if let Some((item, distance, direct)) = candidates.first() {
+            if !direct
+                && candidates
+                    .iter()
+                    .skip(1)
+                    .any(|(other, gap, _)| other.name != item.name && *gap < distance + 32.0)
+            {
+                continue;
+            }
+            if !matched.last().is_some_and(|last| last.name == item.name) {
+                matched.push(item.clone());
+            }
+        }
+    }
+    Ok(if matched.len() > result.len() {
+        matched
+    } else {
+        result
+    })
+}
+
 pub fn list(pack: &Pack, filter: Filter) -> Result<Page> {
     ensure!(filter.query.chars().count() <= 128, "查询长度超过限制");
     ensure!(
@@ -119,16 +261,27 @@ pub fn list(pack: &Pack, filter: Filter) -> Result<Page> {
     } else {
         filter.limit.min(150)
     };
-    let mut sql = format!("SELECT {SUMMARY} FROM {ENTITY} ");
-    if !query.is_empty() && source_ref.is_none() && entity_id.is_none() {
-        sql.push_str("JOIN entity_search ON entity_search.entity_id = e.id ");
-    }
+    let search = !query.is_empty() && source_ref.is_none() && entity_id.is_none();
+    let mut sql = if search {
+        // Fix the join order for text queries. Starting with the ordered
+        // catalogue index can run the same FTS search once for every entity.
+        format!("WITH hits AS MATERIALIZED (SELECT entity_id FROM entity_search WHERE entity_search MATCH :query)
+                 SELECT {SUMMARY} FROM hits CROSS JOIN entity e ON e.id=hits.entity_id JOIN geometry g ON g.entity_id=e.id ")
+    } else {
+        format!("SELECT {SUMMARY} FROM {ENTITY} ")
+    };
     if filter.bbox.is_some() {
         sql.push_str("JOIN spatial s ON s.rowid = g.rowid ");
     }
-    sql.push_str(
-        "WHERE (:cursor IS NULL OR (e.name,e.id) > (SELECT name,id FROM entity WHERE id=:cursor)) ",
-    );
+    let group_search = search && filter.kind.is_none() && filter.parent.is_none();
+    // Prefer whole lines and stations over identically named track fragments
+    // in unfiltered searches. Use the same keys for ordering and pagination.
+    if group_search {
+        sql.push_str("WHERE (:cursor IS NULL OR (CASE e.kind WHEN 'line' THEN 0 WHEN 'station' THEN 1 ELSE 2 END,e.name,e.id) >
+            (SELECT CASE kind WHEN 'line' THEN 0 WHEN 'station' THEN 1 ELSE 2 END,name,id FROM entity WHERE id=:cursor)) ");
+    } else {
+        sql.push_str("WHERE (:cursor IS NULL OR (e.name,e.id) > (SELECT name,id FROM entity WHERE id=:cursor)) ");
+    }
     if filter.kind.is_some() {
         sql.push_str("AND e.kind = :kind ");
     }
@@ -139,8 +292,6 @@ pub fn list(pack: &Pack, filter: Filter) -> Result<Page> {
         sql.push_str("AND e.source_ref=:source_ref ");
     } else if entity_id.is_some() {
         sql.push_str("AND e.id=:entity_id ");
-    } else if !query.is_empty() {
-        sql.push_str("AND entity_search MATCH :query ");
     }
     if filter.bbox.is_some() {
         sql.push_str("AND s.max_x >= :west AND s.max_y >= :south AND s.min_x <= :east AND s.min_y <= :north ");
@@ -148,7 +299,11 @@ pub fn list(pack: &Pack, filter: Filter) -> Result<Page> {
     if filter.parent.is_some() {
         sql.push_str("AND e.id IN (SELECT member_id FROM line_member WHERE line_id=:parent) ");
     }
-    sql.push_str("ORDER BY e.name,e.id LIMIT :limit");
+    sql.push_str("ORDER BY ");
+    if group_search {
+        sql.push_str("CASE e.kind WHEN 'line' THEN 0 WHEN 'station' THEN 1 ELSE 2 END,");
+    }
+    sql.push_str("e.name,e.id LIMIT :limit");
     let mut statement = connection.prepare(&sql)?;
     statement.raw_bind_parameter(
         statement.parameter_index(":cursor")?.unwrap(),
@@ -328,19 +483,42 @@ pub fn get(pack: &Pack, id: &str) -> Result<Option<Entity>> {
     let sql = format!("SELECT {SUMMARY} FROM {ENTITY} WHERE e.id IN
                        (SELECT line_id FROM line_member WHERE member_id=?1) ORDER BY e.name,e.id LIMIT 50");
     let mut statement = connection.prepare(&sql)?;
-    let memberships = statement
+    let mut memberships: Vec<Summary> = statement
         .query_map([&base.id], summary)?
         .collect::<rusqlite::Result<_>>()?;
+    if base.kind == "metro" && pack.manifest.source_schema >= 3 {
+        for line in crate::line_display::track_services(&connection, &base.id)? {
+            if !memberships.iter().any(|item| item.id == line.id) {
+                memberships.push(line);
+            }
+        }
+    }
     let has_geometry=has_geometry || (base.kind=="line" && connection.query_row(
         "SELECT EXISTS(SELECT 1 FROM line_member m JOIN geometry g ON g.entity_id=m.member_id WHERE m.line_id=? AND g.wgs84_wkb IS NOT NULL)", [&base.id], |r|r.get::<_,bool>(0))?);
     let tags = serde_json::from_str(&tags)?;
-    let semantics = crate::cartography::classify(
+    let map_line_reference = if base.kind == "rail"
+        && !memberships.iter().any(|line| line.class == "railway")
+    {
+        crate::line_display::reference(&connection, &base, &tags, pack.manifest.snapshot.as_str())?
+    } else {
+        None
+    };
+    let mut semantics = crate::cartography::classify(
         &tags,
         &base.kind,
         &base.class,
         &base.status,
         verification == "verified",
     );
+    if matches!(base.kind.as_str(), "facility" | "station")
+        && semantics.rail_system == "unclassified"
+    {
+        semantics.rail_system = crate::cartography::facility_system(
+            &connection,
+            &base.id,
+            pack.manifest.source_schema >= 3,
+        )?;
+    }
     let role = crate::cartography::site_role(
         &tags,
         &base.kind,
@@ -378,6 +556,7 @@ pub fn get(pack: &Pack, id: &str) -> Result<Option<Entity>> {
         tags,
         semantics,
         memberships,
+        map_line_reference,
         station_links,
         site,
         has_geometry,
@@ -393,11 +572,11 @@ fn station_links(
 ) -> Result<Vec<StationLink>> {
     let stop_area = if has_relations {
         "UNION ALL SELECT line.id, 2
-         FROM source_relation_member own JOIN source_object area ON area.ref=own.relation_ref
-         JOIN source_relation_member stop ON stop.relation_ref=area.ref
-         JOIN source_relation_member service ON service.member_ref=stop.member_ref
+         FROM source_relation_member own CROSS JOIN source_object area ON area.ref=own.relation_ref
+         CROSS JOIN source_relation_member stop ON stop.relation_ref=area.ref
+         CROSS JOIN source_relation_member service ON service.member_ref=stop.member_ref
             AND service.role IN ('stop','stop_entry_only','stop_exit_only','platform','platform_entry_only','platform_exit_only')
-         JOIN entity line ON line.source_ref=service.relation_ref AND line.kind='line'
+         CROSS JOIN entity line ON line.source_ref=service.relation_ref AND line.kind='line'
          WHERE own.member_ref=?2 AND json_extract(area.tags,'$.public_transport')='stop_area'"
     } else {
         ""

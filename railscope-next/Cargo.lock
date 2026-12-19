@@ -2927,6 +2927,7 @@ name = "railscope-next"
 version = "0.8.4"
 dependencies = [
  "anyhow",
+ "base64 0.23.1",
  "railscope-next-core",
  "serde",
  "serde_json",
@@ -2935,6 +2936,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
  "windows-sys 0.61.2",
 ]
 

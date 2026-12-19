@@ -28,6 +28,7 @@ pub(crate) struct Display {
     pub(crate) render_id: u64,
     pub(crate) mode: &'static str,
     pub(crate) name: String,
+    pub(crate) line_rids: BTreeSet<u64>,
 }
 
 pub(crate) struct Station {
@@ -35,7 +36,6 @@ pub(crate) struct Station {
     pub(crate) point: Point,
     pub(crate) min_zoom: u64,
     pub(crate) interchange: bool,
-    pub(crate) line_rids: BTreeSet<u64>,
     pub(crate) rail_peer: Option<(u64, u64)>,
     pub(crate) business: Option<&'static str>,
     pub(crate) technical: Option<&'static str>,
@@ -57,7 +57,6 @@ pub(crate) struct Stations {
     owners: HashMap<u64, usize>,
     labels: HashMap<String, Vec<usize>>,
     by_longitude: Vec<usize>,
-    pub(crate) operating_sites: Vec<OperatingSite>,
 }
 
 impl Stations {
@@ -67,11 +66,51 @@ impl Stations {
              FROM entity e JOIN geometry g ON g.entity_id=e.id JOIN source_object s ON s.ref=e.source_ref
              WHERE e.kind='station' AND g.wgs84_wkb IS NOT NULL",
         )?;
-        let mut links = db.prepare(
-            "SELECT DISTINCT l.render_id FROM line_member m JOIN entity l ON l.id=m.line_id
-             WHERE m.member_id=? AND l.status NOT IN ('construction','planned','disused')
-               AND l.class IN ('railway','subway','light_rail','tram','train') LIMIT 64",
+        let v3: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='source_relation_member')",
+            [],
+            |row| row.get(0),
         )?;
+        let stop_area = if v3 {
+            "UNION SELECT line.id FROM entity own CROSS JOIN source_relation_member m ON m.member_ref=own.source_ref
+             CROSS JOIN source_object area ON area.ref=m.relation_ref AND json_extract(area.tags,'$.public_transport')='stop_area'
+             CROSS JOIN source_relation_member stop ON stop.relation_ref=area.ref
+             CROSS JOIN source_relation_member service ON service.member_ref=stop.member_ref
+               AND service.role IN ('stop','stop_entry_only','stop_exit_only','platform','platform_entry_only','platform_exit_only')
+             CROSS JOIN entity line ON line.source_ref=service.relation_ref AND line.kind='line' WHERE own.id=?1"
+        } else {
+            ""
+        };
+        let mut links = db.prepare(&format!(
+            "WITH related(id) AS (SELECT line_id FROM line_member WHERE member_id=?1
+                {stop_area})
+             SELECT DISTINCT l.render_id FROM related JOIN entity l ON l.id=related.id
+             WHERE l.status NOT IN ('construction','planned','disused')
+               AND l.class IN ('railway','subway','light_rail','tram','train') LIMIT 96",
+        ))?;
+        let mut anchored = HashMap::<String, BTreeSet<u64>>::new();
+        if v3 {
+            let mut query = db.prepare(
+                "WITH anchors AS MATERIALIZED (
+                    SELECT station.id, n.id AS node FROM node n CROSS JOIN entity station
+                    ON station.source_ref=n.source_ref AND station.kind='station' WHERE n.network='rail'
+                    AND n.source_ref IN (SELECT source_ref FROM entity WHERE kind='station')
+                 ), tracks AS (SELECT a.id, e.id AS edge FROM anchors a CROSS JOIN edge e ON e.from_node=a.node
+                    UNION SELECT a.id,e.id FROM anchors a CROSS JOIN edge e ON e.to_node=a.node)
+                 SELECT t.id,l.render_id FROM tracks t CROSS JOIN line_member m ON m.member_id=t.edge
+                 CROSS JOIN entity l ON l.id=m.line_id CROSS JOIN entity track ON track.id=t.edge
+                 WHERE track.kind IN ('rail','metro') AND track.status='operating'
+                   AND l.class IN ('railway','subway','light_rail','tram','train')
+                   AND l.status NOT IN ('construction','planned','disused')"
+            )?;
+            let mut rows = query.query([])?;
+            while let Some(row) = rows.next()? {
+                anchored
+                    .entry(row.get(0)?)
+                    .or_default()
+                    .insert(row.get::<_, i64>(1)? as u64);
+            }
+        }
         let mut candidates = Vec::new();
         let mut rows = query.query([])?;
         while let Some(row) = rows.next()? {
@@ -95,9 +134,10 @@ impl Stations {
             let named = ["name:zh", "name", "ref"]
                 .iter()
                 .any(|key| !tag(key).is_empty());
-            let line_rids: BTreeSet<u64> = links
-                .query_map([entity], |r| Ok(r.get::<_, i64>(0)? as u64))?
+            let mut line_rids: BTreeSet<u64> = links
+                .query_map([&entity], |r| Ok(r.get::<_, i64>(0)? as u64))?
                 .collect::<rusqlite::Result<_>>()?;
+            line_rids.extend(anchored.remove(&entity).into_iter().flatten());
             let interchange = facts.render_class == "metro_interchange";
             let min_zoom = match facts.render_class {
                 "metro_interchange" => 10,
@@ -122,11 +162,11 @@ impl Stations {
                         render_id: id,
                         mode,
                         name: if named { name } else { String::new() },
+                        line_rids,
                     },
                     point,
                     min_zoom,
                     interchange,
-                    line_rids,
                     rail_peer: None,
                     rail_ref: tag("railway:ref").into(),
                     business: facts.business,
@@ -135,9 +175,7 @@ impl Stations {
             ));
         }
         candidates.sort_by_key(|(priority, _)| *priority);
-        let mut result = Self::from_candidates(candidates.into_iter().map(|(_, station)| station));
-        result.operating_sites = load_operating_sites(db)?;
-        Ok(result)
+        Ok(Self::from_candidates(candidates.into_iter().map(|(_, station)| station)))
     }
 
     fn from_candidates(candidates: impl IntoIterator<Item = Station>) -> Self {
@@ -162,7 +200,7 @@ impl Stations {
                 owner.interchange |= station.interchange;
                 owner.business = owner.business.or(station.business);
                 owner.technical = owner.technical.or(station.technical);
-                owner.line_rids.extend(station.line_rids);
+                owner.display.line_rids.extend(station.display.line_rids);
                 output.owners.insert(id, index);
             } else {
                 let index = output.marks.len();
@@ -196,6 +234,21 @@ impl Stations {
                 .total_cmp(&output.marks[b].point.x())
         });
         output
+    }
+
+    pub(crate) fn for_lines<'a>(
+        &'a self,
+        lines: &'a BTreeSet<u64>,
+        manual: &'a BTreeSet<u64>,
+    ) -> impl Iterator<Item = &'a Station> + 'a {
+        self.marks
+            .iter()
+            .enumerate()
+            .filter_map(move |(index, station)| {
+                let selected = !station.display.line_rids.is_disjoint(lines)
+                    || manual.iter().any(|id| self.owners.get(id) == Some(&index));
+                selected.then_some(station)
+            })
     }
 
     pub(crate) fn display(&self, id: u64) -> Option<&Display> {
@@ -239,7 +292,7 @@ impl Stations {
     }
 }
 
-fn load_operating_sites(db: &Connection) -> Result<Vec<OperatingSite>> {
+pub(crate) fn load_operating_sites(db: &Connection) -> Result<Vec<OperatingSite>> {
     let mut query = db.prepare(
         "SELECT e.render_id,e.kind,e.class,e.status,e.name,e.verification,s.tags,g.wgs84_wkb
          FROM entity e CROSS JOIN source_object s ON s.ref=e.source_ref
@@ -247,7 +300,7 @@ fn load_operating_sites(db: &Connection) -> Result<Vec<OperatingSite>> {
          WHERE (e.kind='station' OR (e.kind='facility' AND e.class IN
              ('junction','crossover','spur_junction','signal_box','yard','depot','workshop',
               'engine_shed','station_area','station_building','railway_land')))
-           AND g.wgs84_wkb IS NOT NULL ORDER BY e.render_id",
+           AND g.wgs84_wkb IS NOT NULL",
     )?;
     let mut candidates = Vec::new();
     let mut rows = query.query([])?;
@@ -325,11 +378,11 @@ mod tests {
                 render_id: id,
                 mode,
                 name: name.into(),
+                line_rids: BTreeSet::from([id]),
             },
             point: Point::new(x, 31.2),
             min_zoom: 12,
             interchange: false,
-            line_rids: BTreeSet::from([id]),
             rail_peer: None,
             rail_ref: rail_ref.into(),
             business: None,
@@ -358,7 +411,7 @@ mod tests {
             .find(|mark| mark.display.render_id == 1)
             .unwrap();
         assert_eq!(mark.rail_peer, Some((4, 12)));
-        assert_eq!(mark.line_rids, BTreeSet::from([1, 2]));
+        assert_eq!(mark.display.line_rids, BTreeSet::from([1, 2]));
         assert!(stations.repeats_station_name("人民广场地铁站", Point::new(121.469, 31.2)));
         assert!(!stations.repeats_station_name("人民广场", Point::new(121.550, 31.2)));
     }

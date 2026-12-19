@@ -1,0 +1,89 @@
+{
+  "title": "上海地铁5号线",
+  "snapshots": [
+    "shanghai-osm-202609-v4",
+    "china-osm-202609-v3"
+  ],
+  "line_ids": [
+    "2325b1c6-40d9-5b08-83b7-6aa8a26e4268",
+    "426eb80b-2416-5e7d-823b-c37a667bdec7",
+    "72b00005-e7f1-51a1-8878-d8ff5e5e5973",
+    "a840959e-97d3-55c2-8aed-ecf47bc6062d"
+  ],
+  "source": {
+    "reference": "https://www.shlgbj.gov.cn/view/6181",
+    "version": "2020-08-11",
+    "verification_status": "automatic_reference",
+    "confidence": 0.85
+  },
+  "events": [
+    {
+      "code": "initial-work",
+      "name": "一期工程开工",
+      "date": "2000-08-08",
+      "status": "construction",
+      "edge_ids": [
+        "ca0af9e9-e924-5951-b2e0-6d24ad1b33e8",
+        "eec863a6-de6c-5de6-adb6-a7659b607831",
+        "ea6185d4-c686-58d0-9564-af83c48ed70b",
+        "e56eaff0-cde1-5594-b99f-94114bfb6f75",
+        "6f371856-aa0c-52e4-a482-d3e4690c9140",
+        "26b4d687-c754-5beb-9059-93998b2d9e8f",
+        "d40304ee-aeec-5625-919a-5c5649c95ca1",
+        "b7ad2646-04b5-5ed1-9a23-fa06655cbd42",
+        "d839e1f1-dba6-5ada-b077-fd1f5ec3b420"
+      ]
+    },
+    {
+      "code": "initial",
+      "name": "莘庄—闵行开发区开通",
+      "date": "2003-11-25",
+      "status": "operating",
+      "edge_ids": [
+        "ca0af9e9-e924-5951-b2e0-6d24ad1b33e8",
+        "eec863a6-de6c-5de6-adb6-a7659b607831",
+        "ea6185d4-c686-58d0-9564-af83c48ed70b",
+        "e56eaff0-cde1-5594-b99f-94114bfb6f75",
+        "6f371856-aa0c-52e4-a482-d3e4690c9140",
+        "26b4d687-c754-5beb-9059-93998b2d9e8f",
+        "d40304ee-aeec-5625-919a-5c5649c95ca1",
+        "b7ad2646-04b5-5ed1-9a23-fa06655cbd42",
+        "d839e1f1-dba6-5ada-b077-fd1f5ec3b420"
+      ]
+    },
+    {
+      "code": "south-work",
+      "name": "南延伸段开工",
+      "date": "2014-06-30",
+      "status": "construction",
+      "edge_ids": [
+        "c24309ab-25f9-5318-8556-9e3e7eabe74b",
+        "7b743aa8-0155-5f2a-88b1-9b6b24fe8fc3",
+        "0c2fd962-f439-5926-9d94-11a990a0fbb6",
+        "239e7cd7-946f-50ed-823e-a742099b66fe",
+        "e5dbfc25-943f-5522-8f72-0a1f21ee75f2",
+        "7d198366-3796-56ee-8858-ce1cecb7da62",
+        "a617463a-4aff-5584-a210-5baca3c2bfff",
+        "f969d84c-d0e6-5815-8e18-a27f0a0f15e1",
+        "da288066-561f-5102-814e-b95f3935fb87"
+      ]
+    },
+    {
+      "code": "south",
+      "name": "东川路—奉贤新城南延伸开通",
+      "date": "2018-12-30",
+      "status": "operating",
+      "edge_ids": [
+        "c24309ab-25f9-5318-8556-9e3e7eabe74b",
+        "7b743aa8-0155-5f2a-88b1-9b6b24fe8fc3",
+        "0c2fd962-f439-5926-9d94-11a990a0fbb6",
+        "239e7cd7-946f-50ed-823e-a742099b66fe",
+        "e5dbfc25-943f-5522-8f72-0a1f21ee75f2",
+        "7d198366-3796-56ee-8858-ce1cecb7da62",
+        "a617463a-4aff-5584-a210-5baca3c2bfff",
+        "f969d84c-d0e6-5815-8e18-a27f0a0f15e1",
+        "da288066-561f-5102-814e-b95f3935fb87"
+      ]
+    }
+  ]
+}

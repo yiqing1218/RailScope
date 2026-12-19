@@ -1,0 +1,128 @@
+{
+  "title": "上海地铁7号线",
+  "snapshots": [
+    "shanghai-osm-202609-v4",
+    "china-osm-202609-v3"
+  ],
+  "line_ids": [
+    "bbf6ad05-8266-5fa5-990f-f585dae1745f",
+    "c79a3d00-f161-52db-b6c1-0e8a0d81ca8f"
+  ],
+  "source": {
+    "reference": "https://www.shanghai.gov.cn/nw17239/20260119/3d0f7925181544e589f8894a94b787f7.html",
+    "version": "2026-01-19",
+    "verification_status": "automatic_reference",
+    "confidence": 0.85
+  },
+  "events": [
+    {
+      "code": "initial",
+      "name": "上海大学—花木路一期工程开工",
+      "date": "2005-11-24",
+      "status": "construction",
+      "source": {
+        "reference": "https://www.stedi.cn/news_in.aspx?id=563",
+        "version": "2009-09",
+        "verification_status": "automatic_reference",
+        "confidence": 0.8
+      },
+      "edge_ids": [
+        "2e0fe2fc-8065-538f-858e-84c01755e9d4",
+        "34e68964-6f54-5590-9ffc-6f083dec0601",
+        "b0f8863c-d97f-530a-bd8b-a18a18c92f16",
+        "fb866233-6863-53d9-ac92-851b856f5dc7",
+        "09e2c656-cb2c-54a9-9cd0-1e5c78cf94d2",
+        "f79f4577-1e09-5776-b78c-32506ce06aea",
+        "df480513-0799-502b-9e97-35835dc04121",
+        "6e6d6768-f319-510d-885c-3a01a9fcfd52",
+        "8662ba9b-21f0-5fc9-b43d-11d2190beb1a",
+        "2807d8e7-8cf1-57d5-81cd-97aa107fd5d9",
+        "6b6aa48e-4289-5d3e-b9bd-a2500f1bc0d6",
+        "1a6fa596-4481-510b-ba96-cc4fc431346f"
+      ],
+      "partial_edges": [
+        {
+          "edge_id": "c62ebf77-9253-5191-8946-40248b838d66",
+          "start": 0.10919865,
+          "end": 1
+        },
+        {
+          "edge_id": "9a5779c0-2845-5c54-8e06-4f4e3415e0f5",
+          "start": 0,
+          "end": 0.835956
+        }
+      ]
+    },
+    {
+      "code": "initial",
+      "name": "上海大学—花木路一期试运营",
+      "date": "2009-12-05",
+      "status": "operating",
+      "source": {
+        "reference": "https://news.ifeng.com/mainland/200912/1205_17_1463049.shtml",
+        "version": "2009-12-05",
+        "verification_status": "automatic_reference",
+        "confidence": 0.85
+      },
+      "edge_ids": [
+        "2e0fe2fc-8065-538f-858e-84c01755e9d4",
+        "34e68964-6f54-5590-9ffc-6f083dec0601",
+        "b0f8863c-d97f-530a-bd8b-a18a18c92f16",
+        "fb866233-6863-53d9-ac92-851b856f5dc7",
+        "09e2c656-cb2c-54a9-9cd0-1e5c78cf94d2",
+        "f79f4577-1e09-5776-b78c-32506ce06aea",
+        "df480513-0799-502b-9e97-35835dc04121",
+        "6e6d6768-f319-510d-885c-3a01a9fcfd52",
+        "8662ba9b-21f0-5fc9-b43d-11d2190beb1a",
+        "2807d8e7-8cf1-57d5-81cd-97aa107fd5d9",
+        "6b6aa48e-4289-5d3e-b9bd-a2500f1bc0d6",
+        "1a6fa596-4481-510b-ba96-cc4fc431346f"
+      ],
+      "partial_edges": [
+        {
+          "edge_id": "c62ebf77-9253-5191-8946-40248b838d66",
+          "start": 0.10919865,
+          "end": 1
+        },
+        {
+          "edge_id": "9a5779c0-2845-5c54-8e06-4f4e3415e0f5",
+          "start": 0,
+          "end": 0.835956
+        }
+      ]
+    },
+    {
+      "code": "north",
+      "name": "上海大学—美兰湖北延段试运营",
+      "date": "2010-12-28",
+      "status": "operating",
+      "source": {
+        "reference": "https://news.sina.com.cn/c/2010-12-23/100621694108.shtml",
+        "version": "2010-12-23",
+        "verification_status": "automatic_reference",
+        "confidence": 0.85
+      },
+      "edge_ids": [
+        "42630655-214c-597e-9c6a-5c39b9b272dc",
+        "acea1bd6-7fff-5268-8928-13f20b5067f3",
+        "f0614b4b-ef97-538d-b141-7e0b527bce56",
+        "620ef264-3547-55cb-a47a-ed586138659e",
+        "9f2bdd55-22c5-50ec-80cc-ab3202549f3b",
+        "f247ef75-fa06-568e-86ec-c789fe3f410d",
+        "169a1619-a23b-501b-ba40-404e3b857ce2"
+      ],
+      "partial_edges": [
+        {
+          "edge_id": "77847aa5-df20-5238-b9c5-e3bc669c9d27",
+          "start": 0.7103014,
+          "end": 1
+        },
+        {
+          "edge_id": "c62ebf77-9253-5191-8946-40248b838d66",
+          "start": 0,
+          "end": 0.10919865
+        }
+      ]
+    }
+  ]
+}

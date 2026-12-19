@@ -2,7 +2,8 @@
 
 use anyhow::{Context, Result, ensure};
 use railscope_next_core::{
-    Engine, catalog, exchange, external_data, graph, operations as rail_ops, pack, workspace,
+    Engine, catalog, exchange, external_data, graph, line_display, line_history, metro_atlas,
+    operations as rail_ops, pack, station_layout, workspace,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -18,11 +19,16 @@ use std::{
 use tauri::{Manager, State, http};
 use tokio::sync::Semaphore;
 
+mod presentation;
+
 type AppResult<T> = std::result::Result<T, String>;
 type Core<'a> = State<'a, Arc<Engine>>;
 #[derive(Default)]
 struct Routes(Mutex<HashMap<String, Arc<AtomicBool>>>);
-struct TileWorkers(Arc<Semaphore>);
+struct TileWorkers {
+    detail: Arc<Semaphore>,
+    preview: Arc<Semaphore>,
+}
 struct OpsClock(Mutex<rail_ops::Clock>);
 #[derive(Default)]
 struct InstallJobs(Mutex<HashMap<String, Arc<InstallProgress>>>);
@@ -299,6 +305,7 @@ async fn background<T: Send + 'static>(
 struct DataPacks {
     active: Option<pack::Manifest>,
     packs: Vec<pack::Manifest>,
+    repair_start_snapshot: Option<String>,
 }
 
 #[tauri::command]
@@ -308,6 +315,7 @@ async fn list_data_packs(engine: Core<'_>) -> AppResult<DataPacks> {
         Ok(DataPacks {
             active: engine.active().map(|pack| pack.manifest.clone()),
             packs: engine.packs()?,
+            repair_start_snapshot: std::env::var("RAILSCOPE_REPAIR_START_SNAPSHOT").ok(),
         })
     })
     .await
@@ -341,6 +349,7 @@ struct Inspection {
     entity: catalog::Entity,
     workspace: workspace::State,
     workspace_stations: Vec<catalog::Summary>,
+    map_service_group: Vec<catalog::Summary>,
 }
 
 #[tauri::command]
@@ -360,8 +369,14 @@ async fn get_entity(snapshot: String, id: String, engine: Core<'_>) -> AppResult
             } else {
                 Vec::new()
             };
+            let map_service_group = if entity.summary.kind == "line" {
+                line_display::service_group(&pack.connection()?, &entity.summary.id)?
+            } else {
+                Vec::new()
+            };
             Ok(Inspection {
                 entity,
+                map_service_group,
                 workspace,
                 workspace_stations,
             })
@@ -371,9 +386,248 @@ async fn get_entity(snapshot: String, id: String, engine: Core<'_>) -> AppResult
 }
 
 #[tauri::command]
+async fn get_line_stations(
+    snapshot: String,
+    id: String,
+    engine: Core<'_>,
+) -> AppResult<Vec<catalog::Summary>> {
+    let engine = Arc::clone(engine.inner());
+    background(move || {
+        catalog::ordered_line_stations(&engine.for_snapshot(&snapshot)?.connection()?, &id)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn get_line_connections(snapshot: String, id: String, engine: Core<'_>) -> AppResult<Vec<catalog::LineConnection>> {
+    let engine = Arc::clone(engine.inner());
+    background(move || catalog::line_connections(&engine.for_snapshot(&snapshot)?.connection()?, &id)).await
+}
+
+#[tauri::command]
 async fn get_geometry(snapshot: String, id: String, engine: Core<'_>) -> AppResult<Option<Value>> {
     let engine = Arc::clone(engine.inner());
-    background(move || catalog::geometry(&engine.for_snapshot(&snapshot)?.connection()?, &id)).await
+    background(move || line_display::geometry(&engine.for_snapshot(&snapshot)?.connection()?, &id))
+        .await
+}
+
+#[tauri::command]
+async fn research_data(
+    request: railscope_next_core::research::Request,
+    engine: Core<'_>,
+) -> AppResult<Value> {
+    let engine = Arc::clone(engine.inner());
+    background(move || engine.research(request)).await
+}
+
+#[tauri::command]
+async fn station_board_evidence(day:String,id:String,engine:Core<'_>)->AppResult<Vec<Value>> {
+    let engine=Arc::clone(engine.inner());
+    background(move || engine.station_board_evidence(&day,&id)).await
+}
+
+#[tauri::command]
+async fn national_repair(snapshot: String, request: railscope_next_core::repair::Request, engine: Core<'_>) -> AppResult<Value> {
+    let engine=Arc::clone(engine.inner());
+    background(move ||engine.national_repair(&snapshot,request)).await
+}
+
+#[tauri::command]
+async fn national_corridor_override(
+    snapshot:String,
+    request:railscope_next_core::research::OverrideRequest,
+    engine:Core<'_>,
+)->AppResult<Value>{
+    let engine=Arc::clone(engine.inner());
+    background(move ||engine.national_corridor_override(&snapshot,request)).await
+}
+
+#[tauri::command]
+async fn get_line_history(snapshot: String, id: String, engine: Core<'_>) -> AppResult<Value> {
+    let engine = Arc::clone(engine.inner());
+    background(move || {
+        let value = engine.with_workspace(&snapshot, |db, _| {
+            Ok(workspace::state(db, &snapshot, &id)?.value)
+        })?;
+        line_history::read(
+            &engine.for_snapshot(&snapshot)?.connection()?,
+            &snapshot,
+            &id,
+            value,
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+async fn get_urban_palette(
+    snapshot: String,
+    engine: Core<'_>,
+) -> AppResult<Vec<metro_atlas::PaletteRoute>> {
+    let engine = Arc::clone(engine.inner());
+    background(move || metro_atlas::urban_palette(engine.for_snapshot(&snapshot)?.as_ref())).await
+}
+
+#[tauri::command]
+async fn get_metro_atlas(snapshot: String, engine: Core<'_>) -> AppResult<metro_atlas::Atlas> {
+    let engine = Arc::clone(engine.inner());
+    background(move || metro_atlas::read(engine.for_snapshot(&snapshot)?.as_ref())).await
+}
+
+#[tauri::command]
+async fn list_urban_networks(
+    snapshot: String,
+    engine: Core<'_>,
+) -> AppResult<Vec<metro_atlas::Network>> {
+    let engine = Arc::clone(engine.inner());
+    background(move || metro_atlas::networks(engine.for_snapshot(&snapshot)?.as_ref())).await
+}
+
+#[tauri::command]
+async fn get_urban_tracks(
+    snapshot: String,
+    bounds: [f64; 4],
+    shanghai: bool,
+    engine: Core<'_>,
+) -> AppResult<metro_atlas::Atlas> {
+    let engine = Arc::clone(engine.inner());
+    background(move || {
+        metro_atlas::read_area(
+            engine.for_snapshot(&snapshot)?.as_ref(),
+            bounds,
+            shanghai,
+            true,
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+async fn list_network_histories(
+    snapshot: String,
+    bounds: Option<[f64; 4]>,
+    engine: Core<'_>,
+) -> AppResult<Vec<line_history::HistoryEntry>> {
+    let engine = Arc::clone(engine.inner());
+    background(move || {
+        engine.with_workspace(&snapshot, |db, pack| {
+            line_history::history_index(
+                &pack.connection()?,
+                db,
+                &snapshot,
+                bounds,
+                bounds.is_some(),
+            )
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn list_metro_histories(
+    snapshot: String,
+    engine: Core<'_>,
+) -> AppResult<Vec<line_history::HistoryEntry>> {
+    let engine = Arc::clone(engine.inner());
+    background(move || {
+        engine.with_workspace(&snapshot, |db, pack| {
+            line_history::metro_index(&pack.connection()?, db, &snapshot)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn get_station_layout(
+    snapshot: String,
+    id: String,
+    radius_m: u32,
+    engine: Core<'_>,
+) -> AppResult<StationLayoutView> {
+    let engine = Arc::clone(engine.inner());
+    background(move || {
+        let pack = engine.for_snapshot(&snapshot)?;
+        let layout = station_layout::read(&pack, &id, radius_m)?;
+        let settings =
+            engine.with_workspace(&snapshot, |db, _| workspace::state(db, &snapshot, &id))?;
+        Ok(StationLayoutView {
+            layout,
+            revision: settings.revision,
+            drawing: settings.value.station_drawing,
+        })
+    })
+    .await
+}
+
+#[derive(Serialize)]
+struct StationLayoutView {
+    #[serde(flatten)]
+    layout: station_layout::Layout,
+    revision: i64,
+    drawing: Option<station_layout::DrawingSettings>,
+}
+
+#[tauri::command]
+async fn save_station_drawing(
+    snapshot: String,
+    id: String,
+    expected: i64,
+    drawing: station_layout::DrawingSettings,
+    engine: Core<'_>,
+) -> AppResult<workspace::State> {
+    let engine = Arc::clone(engine.inner());
+    background(move || {
+        let pack = engine.for_snapshot(&snapshot)?;
+        let entity = catalog::get(&pack, &id)?
+            .filter(|entity| entity.site.is_some())
+            .context("当前快照没有可用的铁路场站")?;
+        engine.with_workspace(&snapshot, |db, _| {
+            workspace::set_station_drawing(db, &snapshot, &entity.summary.id, expected, drawing)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn get_admin_boundary(
+    snapshot: String,
+    region: String,
+    id: Option<i64>,
+    engine: Core<'_>,
+) -> AppResult<Value> {
+    let engine = Arc::clone(engine.inner());
+    background(move || engine.for_snapshot(&snapshot)?.admin_boundary(&region, id)).await
+}
+
+#[tauri::command]
+async fn get_focus_stations(
+    snapshot: String,
+    line_ids: Vec<String>,
+    station_ids: Vec<String>,
+    engine: Core<'_>,
+) -> AppResult<Value> {
+    let engine = Arc::clone(engine.inner());
+    background(move || {
+        engine
+            .for_snapshot(&snapshot)?
+            .focus_station_marks(&line_ids, &station_ids)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn get_export_station_labels(
+    snapshot: String,
+    bounds: [f64; 4],
+    engine: Core<'_>,
+) -> AppResult<Value> {
+    let engine = Arc::clone(engine.inner());
+    background(move || {
+        engine
+            .for_snapshot(&snapshot)?
+            .export_station_labels(bounds)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -495,6 +749,19 @@ async fn corridor_query(
     routes: State<'_, Arc<Routes>>,
 ) -> AppResult<Value> {
     let engine = Arc::clone(engine.inner());
+    // Endpoint lists use indexed adjacency only and do not compete with
+    // cancellable path searches that can occupy both routing slots.
+    if request.get("action").and_then(Value::as_str) == Some("lines") {
+        return background(move || {
+            rail_ops::corridor_query(
+                engine.for_snapshot(&snapshot)?.as_ref(),
+                request,
+                &AtomicBool::new(false),
+            )
+        })
+        .await;
+    }
+
     let routes = Arc::clone(routes.inner());
     let cancel = Arc::new(AtomicBool::new(false));
     {
@@ -617,18 +884,25 @@ fn main() {
                 .filter(|path| path.is_dir());
             let engine = Engine::with_bundled_packs(packs, data.join("workspace.sqlite"), bundled)?;
             app.manage(Arc::new(engine));
+            if std::env::var_os("RAILSCOPE_REPAIR_START_SNAPSHOT").is_some()
+                && let Some(window) = app.get_webview_window("main")
+            {
+                window.set_title("RailScope Next · 问题诊断与修复测试版")?;
+            }
             app.manage(Arc::new(Routes::default()));
             app.manage(OpsClock(Mutex::new(rail_ops::Clock::default())));
             app.manage(Arc::new(InstallJobs::default()));
             app.manage(Arc::new(ExchangeJobs::default()));
-            app.manage(TileWorkers(Arc::new(Semaphore::new(4))));
+            app.manage(TileWorkers {
+                detail: Arc::new(Semaphore::new(4)),
+                preview: Arc::new(Semaphore::new(2)),
+            });
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol(
             "railscope-tile",
             |context, request, responder| {
                 let engine = Arc::clone(context.app_handle().state::<Arc<Engine>>().inner());
-                let limiter = context.app_handle().state::<TileWorkers>().0.clone();
                 let origin = request
                     .headers()
                     .get(http::header::ORIGIN)
@@ -640,10 +914,16 @@ fn main() {
                     "" | "http://tauri.localhost" | "tauri://localhost"
                 ) || (cfg!(debug_assertions) && origin == "http://127.0.0.1:1420");
                 let path = request.uri().path().to_owned();
+                let workers = context.app_handle().state::<TileWorkers>();
+                let limiter = if path.starts_with("/theme/") || path.ends_with("/context") || path.ends_with("/archive") {
+                    // Keep the geographic preview responsive during cold source-geometry requests.
+                    workers.preview.clone()
+                } else {
+                    workers.detail.clone()
+                };
                 let method = request.method().clone();
                 tauri::async_runtime::spawn(async move {
-                    let mut response = http::Response::builder()
-                        .header("content-type", "application/vnd.mapbox-vector-tile");
+                    let mut response = http::Response::builder();
                     if allowed && !origin.is_empty() {
                         response = response
                             .header("access-control-allow-origin", origin)
@@ -657,6 +937,19 @@ fn main() {
                         responder.respond(response.status(503).body(Vec::new()).unwrap());
                         return;
                     };
+                    if let Some(asset) = path.strip_prefix("/theme/").map(str::to_owned) {
+                        let result = background(move || {
+                            let _permit = permit;
+                            engine.thematic_asset(&asset)
+                        }).await;
+                        let response = match result {
+                            Ok((mime, bytes)) => response.header("content-type", mime)
+                                .header("cache-control", "no-cache").body(bytes),
+                            Err(_) => response.status(404).body(Vec::new()),
+                        };
+                        responder.respond(response.unwrap());
+                        return;
+                    }
                     let result = background(move || {
                         let _permit = permit;
                         tile(&engine, &path)
@@ -664,6 +957,7 @@ fn main() {
                     .await;
                     let response = match result {
                         Ok((bytes, precision)) => response
+                            .header("content-type", "application/vnd.mapbox-vector-tile")
                             .header("cache-control", "public, max-age=86400, immutable")
                             .header("x-railscope-precision", precision)
                             .body(bytes.to_vec()),
@@ -682,7 +976,26 @@ fn main() {
             exchange_job,
             catalog_page,
             get_entity,
+            get_line_stations,
+            get_line_connections,
             get_geometry,
+            get_line_history,
+            research_data,
+            station_board_evidence,
+            national_corridor_override,
+            national_repair,
+            list_metro_histories,
+            get_metro_atlas,
+            get_urban_palette,
+            list_urban_networks,
+            get_urban_tracks,
+            list_network_histories,
+            get_station_layout,
+            save_station_drawing,
+            presentation::publish_view,
+            get_admin_boundary,
+            get_export_station_labels,
+            get_focus_stations,
             get_osm_source,
             update_workspace,
             replay_workspace,

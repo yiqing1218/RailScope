@@ -4,9 +4,17 @@ pub mod catalog;
 pub mod exchange;
 pub mod external_data;
 pub mod graph;
+pub mod line_display;
+pub mod line_history;
+pub mod metro_atlas;
 pub mod operations;
 pub mod pack;
 pub mod precision;
+pub mod research;
+pub mod repair;
+mod shared_corridor;
+pub mod station_layout;
+mod station_board;
 mod station_marks;
 mod tile_cache;
 pub mod workspace;
@@ -149,6 +157,109 @@ impl Engine {
 
     pub fn active(&self) -> ActivePack {
         self.active.read().unwrap().clone()
+    }
+
+    pub fn thematic_asset(&self, name: &str) -> Result<(&'static str, Vec<u8>)> {
+        use std::io::Read;
+        let mime = match name {
+            "basins.geojson" | "rivers.geojson" | "dialects.geojson" | "ethnicity.geojson" => "application/geo+json",
+            "population-2020.png" | "urban-1990.png" | "urban-2000.png" | "urban-2010.png" | "urban-2020.png" => "image/png",
+            _ => anyhow::bail!("专题资源不存在"),
+        };
+        let folder = self.root.parent().unwrap_or(&self.root).join("themes");
+        let file = fs::File::open(folder.join(name))?;
+        const MAX_BYTES: u64 = 16 * 1024 * 1024;
+        let mut bytes = Vec::new();
+        file.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
+        ensure!((bytes.len() as u64) <= MAX_BYTES, "专题资源超过大小限制");
+        Ok((mime, bytes))
+    }
+
+    pub fn research(&self, request: research::Request) -> Result<serde_json::Value> {
+        let path=self.research_path();
+        if let research::Request::StationDay { snapshot: Some(snapshot), line_id: Some(line_id), .. } = &request {
+            let pack = self.for_snapshot(snapshot)?;
+            let tracks = line_display::timetable_tracks(&pack.connection()?, line_id)?;
+            return research::read_with_tracks(&path, request, Some(&tracks));
+        }
+        if matches!(&request,research::Request::Run{..}|research::Request::Frame{..}|research::Request::NationalFrame{..}) {
+            if let Some(active)=self.active() {
+                return self.with_workspace(&active.manifest.snapshot,|db,pack| {
+                    let Some(digest)=pack.manifest.files.get("canonical.sqlite") else {return research::read(&path,request)};
+                    research::project(&path,db,&format!("{}:{}",active.manifest.snapshot,digest),request)
+                });
+            }
+        }
+        research::read(&path, request)
+    }
+
+    pub fn station_board_evidence(&self, day:&str, id:&str) -> Result<Vec<serde_json::Value>> {
+        let research=self.research_path();
+        station_board::for_run(&research.with_file_name("station-board"),day,id)
+    }
+
+    fn research_path(&self) -> std::path::PathBuf {
+        std::env::var_os("RAILSCOPE_NEXT_RESEARCH")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(||self.root.parent().unwrap_or(&self.root).join("research/research.sqlite"))
+    }
+
+    pub fn national_repair(&self, snapshot: &str, request: repair::Request) -> Result<serde_json::Value> {
+        ensure!(self.active().as_ref().is_some_and(|p|p.manifest.snapshot==snapshot),"当前快照已切换");
+        // A name or port lookup only reads the active immutable map. Do not
+        // queue behind an unrelated diagnostic running under the workspace lock.
+        let request=match request{
+            repair::Request::Ports{query}=>{
+                let pack=self.for_snapshot(snapshot)?;
+                let digest=pack.manifest.files.get("canonical.sqlite").context("缺少拓扑版本")?;
+                return operations::port_editor::execute(&pack.connection()?,&format!("{snapshot}:{digest}"),query);
+            },
+            request=>request,
+        };
+        let path=self.research_path();
+        let canonical_path=self.root.join(snapshot).join("canonical.sqlite");
+        self.with_workspace(snapshot,|db,pack|{
+            let digest=pack.manifest.files.get("canonical.sqlite").context("缺少拓扑版本")?;
+            let canonical=pack.connection()?;
+            let scope=format!("{snapshot}:{digest}");
+            match request {
+                repair::Request::Shared{day,run}=>{
+                    let timetable=rusqlite::Connection::open_with_flags(&path,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+                    let junction_names=std::env::var_os("RAILSCOPE_NEXT_JUNCTION_NAMES")
+                        .map(std::path::PathBuf::from).unwrap_or_else(||path.with_file_name("junction-names-v1.sqlite"));
+                    if db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='national_corridor_override')",[],|r|r.get::<_,bool>(0))?
+                        &&db.query_row("SELECT EXISTS(SELECT 1 FROM national_corridor_override WHERE snapshot=?1 AND id=?2 AND day=?3)",
+                          [&scope,&run,&day],|r|r.get::<_,bool>(0))? {
+                        let detail=research::project(&path,db,&scope,research::Request::Run{id:run.clone()})?;
+                        if detail["manual_corridor"].is_object() {
+                            return shared_corridor::effective_override(&timetable,&canonical,db,&detail,snapshot,&scope,&day,&run,&junction_names)
+                        }
+                    }
+                    let bound:Option<String>=timetable.query_row("SELECT corridor FROM run WHERE id=? AND day=?",[&run,&day],|r|r.get(0))?;
+                    let local=if bound.is_none(){
+                        let q=serde_json::from_value(serde_json::json!({"day":day,"run":run}))?;
+                        Some(operations::local_corridor::execute(&timetable,db,&canonical,snapshot,&scope,q)?)
+                    }else{None};
+                    let partial=std::env::var_os("RAILSCOPE_NEXT_PARTIAL")
+                        .map(std::path::PathBuf::from).unwrap_or_else(||path.with_file_name("partial-corridor-v1.sqlite"));
+                    shared_corridor::execute(&timetable,&canonical,&day,&run,&scope,local,&partial,Some(&junction_names))
+                },
+                repair::Request::Local{query}=>{
+                    let timetable=rusqlite::Connection::open_with_flags(&path,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+                    operations::local_corridor::execute(&timetable,db,&canonical,snapshot,&scope,query)
+                }
+                request=>repair::execute(&path,&canonical_path,&canonical,db,&scope,snapshot,request),
+            }
+        })
+    }
+
+    pub fn national_corridor_override(&self, snapshot:&str, request:research::OverrideRequest)->Result<serde_json::Value>{
+        let path=self.research_path();
+        ensure!(self.active().as_ref().is_some_and(|p|p.manifest.snapshot==snapshot),"Active snapshot changed");
+        self.with_workspace(snapshot,|db,pack|{
+            let digest=pack.manifest.files.get("canonical.sqlite").context("Canonical pack digest not available")?;
+            research::change(&path,db,&pack.connection()?,snapshot,&format!("{snapshot}:{digest}"),request)
+        })
     }
 
     pub fn activate(&self, snapshot: &str) -> Result<Manifest> {

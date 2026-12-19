@@ -14,7 +14,11 @@ use std::{
 };
 use uuid::Uuid;
 
+pub(crate) mod branch_search;
 mod corridors;
+pub(crate) mod local_corridor;
+pub(crate) mod port_editor;
+pub(crate) mod seam;
 mod cycles;
 mod legacy;
 mod schedule;
@@ -246,6 +250,13 @@ impl Scenario {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 enum Request {
+    StationTimetableDates,
+    StationTimetable {
+        id: String,
+        line_id: Option<String>,
+        day: String,
+        offset: u32,
+    },
     List {
         service_date: Option<String>,
     },
@@ -296,6 +307,12 @@ enum Request {
     },
     GetRun {
         id: String,
+    },
+    CorridorChart {
+        corridor_id: String,
+        version: u32,
+        service_date: String,
+        time_zone: String,
     },
     PreviewRun {
         run: Run,
@@ -897,7 +914,11 @@ fn save_run(db: &Connection, canonical: &Connection, snapshot: &str, mut run: Ru
             );
         }
         if let Some(id) = &stop.station_track_id {
-            track(canonical, id)?;
+            let station_track = track(canonical, id)?;
+            ensure!(
+                station_track.kind == service.mode && station_track.status == "operating",
+                "INVALID_STATION_TRACK · 到发股道须为同制式运营轨道"
+            );
         }
         if stop.stop_edge_id.is_some()
             || stop.stop_edge_sequence.is_some()
@@ -958,14 +979,18 @@ fn save_run(db: &Connection, canonical: &Connection, snapshot: &str, mut run: Ru
     Ok(run)
 }
 
-fn save_corridor(
+fn save_corridor(db:&Connection,canonical:&Connection,pack:&Pack,corridor:Corridor)->Result<Corridor> {
+    save_corridor_in_snapshot(db,canonical,&pack.manifest.snapshot,corridor)
+}
+
+fn save_corridor_in_snapshot(
     db: &Connection,
     canonical: &Connection,
-    pack: &Pack,
+    snapshot: &str,
     mut corridor: Corridor,
 ) -> Result<Corridor> {
     new_id(&mut corridor.id)?;
-    validate_corridor(canonical, &pack.manifest.snapshot, &mut corridor)?;
+    validate_corridor(canonical, snapshot, &mut corridor)?;
     corridors::validate_intent(canonical, &corridor)?;
     ensure!(
         !db.query_row(
@@ -1012,10 +1037,75 @@ fn stock_for(db: &Connection, trainset: Option<&Trainset>) -> Result<Option<Stoc
     }
 }
 
+fn station_timetable_dates(db: &Connection, snapshot: &str) -> Result<Value> {
+    let mut query = db.prepare(
+        "SELECT DISTINCT r.service_date FROM ops_run r
+         JOIN ops_service s ON s.id=r.service_id
+         LEFT JOIN ops_corridor c ON c.id=r.corridor_id AND c.version=r.corridor_version
+         WHERE (c.snapshot=?1 OR r.corridor_id IS NULL) AND json_extract(s.payload,'$.mode')='metro'
+         AND r.version=(SELECT max(version) FROM ops_run WHERE id=r.id)
+         AND json_extract(r.payload,'$.status')='scheduled' ORDER BY r.service_date DESC",
+    )?;
+    Ok(json!(query.query_map([snapshot], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?))
+}
+
+fn station_timetable(
+    db: &Connection, canonical: &Connection, snapshot: &str, id: &str,
+    line_id: Option<&str>, day: &str, offset: u32,
+) -> Result<Value> {
+    NaiveDate::parse_from_str(day, "%Y-%m-%d")?;
+    const PAGE: u32 = 24;
+    let tracks = line_id.map(|line| crate::line_display::timetable_tracks(canonical, line)).transpose()?;
+    let mut query = db.prepare(
+        "WITH calls AS (
+           SELECT r.id,r.service_date,json_extract(r.payload,'$.train_number') AS code,
+                  json_extract(r.payload,'$.origin_station_id') AS origin,
+                  json_extract(r.payload,'$.destination_station_id') AS destination,
+                  json_extract(p.value,'$.arrival_time_s') AS arrival,
+                  json_extract(p.value,'$.departure_time_s') AS departure,
+                  CAST(julianday(?3)-julianday(r.service_date) AS INTEGER)*86400 AS shift, p.key AS seq
+           FROM ops_run r JOIN ops_service s ON s.id=r.service_id
+           LEFT JOIN ops_corridor c ON c.id=r.corridor_id AND c.version=r.corridor_version
+           JOIN json_each(r.payload,'$.stops') p
+           WHERE (c.snapshot=?1 OR r.corridor_id IS NULL) AND json_extract(s.payload,'$.mode')='metro'
+           AND r.service_date BETWEEN date(?3,'-2 day') AND ?3
+           AND r.version=(SELECT max(version) FROM ops_run WHERE id=r.id)
+           AND json_extract(r.payload,'$.status')='scheduled'
+           AND json_extract(p.value,'$.station_id')=?2
+           AND COALESCE(json_extract(p.value,'$.pass_through'),0)=0
+           AND (?4 IS NULL OR json_extract(p.value,'$.stop_edge_id') IN (SELECT value FROM json_each(?4)))
+         ) SELECT id,service_date,code,origin,destination,arrival-shift,departure-shift FROM calls
+         WHERE (arrival-shift) BETWEEN 0 AND 86399 OR (departure-shift) BETWEEN 0 AND 86399
+         ORDER BY MAX(0,COALESCE(arrival-shift,departure-shift)), id, seq LIMIT ?5 OFFSET ?6",
+    )?;
+    let mut rows = query.query(params![snapshot, id, day, tracks, PAGE + 1, offset])?;
+    let mut items = Vec::new();
+    let mut names = HashMap::<String, String>::new();
+    let mut name = |station: Option<String>| -> Result<String> {
+        let Some(station) = station else { return Ok(String::new()) };
+        if let Some(name) = names.get(&station) { return Ok(name.clone()); }
+        let name = catalog::by_id(canonical, &station)?.map(|item| item.name).unwrap_or_default();
+        names.insert(station, name.clone());
+        Ok(name)
+    };
+    while let Some(row) = rows.next()? {
+        items.push(json!({"id":row.get::<_, String>(0)?,"day":row.get::<_, String>(1)?,
+            "code":row.get::<_, String>(2)?,"origin":name(row.get(3)?)?,"destination":name(row.get(4)?)?,
+            "arrival":row.get::<_, Option<i64>>(5)?,"departure":row.get::<_, Option<i64>>(6)?}));
+    }
+    let next = (items.len() > PAGE as usize).then(|| offset.saturating_add(PAGE));
+    items.truncate(PAGE as usize);
+    Ok(json!({"items":items,"next":next}))
+}
+
 pub fn execute(db: &mut Connection, pack: &Pack, request: Value) -> Result<Value> {
     let canonical = pack.connection()?;
     let snapshot = pack.manifest.snapshot.as_str();
     match serde_json::from_value::<Request>(request)? {
+        Request::StationTimetableDates => station_timetable_dates(db, snapshot),
+        Request::StationTimetable { id, line_id, day, offset } =>
+            station_timetable(db, &canonical, snapshot, &id, line_id.as_deref(), &day, offset),
         Request::MapCorridors => {
             let mut query = db.prepare(
                 "SELECT c.payload FROM ops_corridor c
@@ -1243,6 +1333,17 @@ pub fn execute(db: &mut Connection, pack: &Pack, request: Value) -> Result<Value
                 }
                 dates_by_mode.entry(mode).or_default().push(date);
             }
+            let mut last_runs = db.prepare(
+                "SELECT r.corridor_id,r.corridor_version,max(r.service_date) FROM ops_run r
+                 JOIN ops_corridor c ON c.id=r.corridor_id AND c.version=r.corridor_version
+                 WHERE c.snapshot=?1 AND json_extract(r.payload,'$.status')='scheduled'
+                 AND r.version=(SELECT max(version) FROM ops_run WHERE id=r.id)
+                 GROUP BY r.corridor_id,r.corridor_version",
+            )?;
+            let latest_run_dates = last_runs.query_map([snapshot], |r| {
+                let (id, version, date): (String, u32, String) = (r.get(0)?, r.get(1)?, r.get(2)?);
+                Ok((format!("{id}:{version}"),date))
+            })?.collect::<rusqlite::Result<BTreeMap<_, _>>>()?;
             let stock_types =
                 all::<StockType>(db, "SELECT payload FROM ops_stock ORDER BY id LIMIT 1000")?;
             let trainsets = all::<Trainset>(
@@ -1269,7 +1370,8 @@ pub fn execute(db: &mut Connection, pack: &Pack, request: Value) -> Result<Value
             let cycles =
                 all::<cycles::Cycle>(db, "SELECT payload FROM ops_cycle ORDER BY id LIMIT 100")?;
             Ok(
-                json!({ "corridors":corridors,"services":services,"runs":runs,"dates":dates,"dates_by_mode":dates_by_mode,"stock_types":stock_types,
+                json!({ "corridors":corridors,"services":services,"runs":runs,"dates":dates,"dates_by_mode":dates_by_mode,
+                       "latest_run_dates":latest_run_dates,"stock_types":stock_types,
                        "trainsets":trainsets,"scenarios":scenarios,"assignments":assignments,"cycles":cycles }),
             )
         }
@@ -1363,6 +1465,20 @@ pub fn execute(db: &mut Connection, pack: &Pack, request: Value) -> Result<Value
             Ok(serde_json::to_value(assignment)?)
         }
         Request::GetRun { id } => sim::details(db, &canonical, snapshot, &id),
+        Request::CorridorChart {
+            corridor_id,
+            version,
+            service_date,
+            time_zone,
+        } => sim::corridor_chart(
+            db,
+            &canonical,
+            snapshot,
+            &corridor_id,
+            version,
+            &service_date,
+            &time_zone,
+        ),
         Request::PreviewRun { run, time_s } => {
             sim::preview_run(db, &canonical, snapshot, &run, time_s)
         }
@@ -1506,4 +1622,77 @@ impl Clock {
         self.anchor = now;
         Ok(json!({"time_s":self.time_s,"rate":self.rate,"playing":self.playing}))
     }
+}
+
+pub(crate) fn national_override_path(
+    workspace: &Connection, canonical: &Connection, snapshot: &str, id: &str, version: u32,
+    stops: &[String], durations: &[i64],
+) -> Result<(String, Vec<Vec<[f64;3]>>, Vec<PassengerContact>, Vec<Vec<(String,bool)>>)> {
+    ensure!(stops.len() >= 2 && stops.len() == durations.len()+1, "MISSING_TIMETABLE");
+    let mut path: Corridor = from_row(workspace,
+        "SELECT payload FROM ops_corridor WHERE snapshot=?1 AND id=?2 AND version=?3 AND NOT EXISTS(SELECT 1 FROM ops_corridor_archive WHERE id=?2)",
+        params![snapshot,id,version])?.context("Unknown saved corridor version")?;
+    validate_national_path(canonical,snapshot,&mut path,stops,durations)
+}
+#[derive(Serialize)]
+pub(crate) struct PassengerContact {
+    node:String,
+    incoming:Option<(String,bool)>,
+    outgoing:Option<(String,bool)>,
+}
+fn validate_national_path(
+    canonical:&Connection,snapshot:&str,path:&mut Corridor,stops:&[String],durations:&[i64],
+)->Result<(String,Vec<Vec<[f64;3]>>,Vec<PassengerContact>,Vec<Vec<(String,bool)>>)>{
+    ensure!(stops.len()>=2&&stops.len()==durations.len()+1,"MISSING_TIMETABLE");
+    let tracks=validate_corridor(canonical,snapshot,path)?;
+    corridors::validate_intent(canonical,path)?;
+    ensure!(tracks.iter().all(|v| v.kind=="rail" && !matches!(v.class.as_str(),"yard"|"siding"|"spur"|"freight")), "Corridor is not an operating passenger rail path");
+    let unique: std::collections::BTreeSet<_> = path.edge_refs.iter().map(|r| &r.edge_id).collect();
+    ensure!(unique.len()==tracks.len(), "Repeated edge or reversal requires separate operation evidence");
+    let mut nodes: Vec<&str> = tracks.iter().zip(&path.edge_refs).map(|(t,r)|oriented(t,r.forward).0).collect();
+    nodes.push(&path.destination_node_id);
+    ensure!(nodes.iter().copied().collect::<std::collections::BTreeSet<_>>().len()==nodes.len(),
+        "Loop or repeated topology node requires separate operation evidence");
+    ensure!(stops.iter().collect::<std::collections::BTreeSet<_>>().len()==stops.len(),
+        "A repeated station requires explicit visit-level evidence");
+    let mut positions=Vec::new();
+    for (i,stop) in stops.iter().enumerate() {
+        let anchors=corridors::controls(canonical,stop)?;
+        let anchors=anchors.as_array().context("No station control evidence")?;
+        let found: Vec<_> = nodes.iter().enumerate().filter(|(j,n)| {
+            if i==0 && *j!=0 || i==stops.len()-1 && *j!=nodes.len()-1 || positions.last().is_some_and(|p|*j<=*p) {return false}
+            anchors.iter().any(|a|a["evidence"].as_str()!=Some("nearby_track_reference") && a["id"].as_str()==Some(**n))
+        }).map(|(j,_)|j).collect();
+        ensure!(found.len()==1, "Stop {} has no unique ordered, source-linked track anchor", i+1);
+        positions.push(found[0]);
+    }
+    let mut legs=Vec::new();
+    for (pair, seconds) in positions.windows(2).zip(durations) {
+        let mut leg: Vec<[f64;3]>=Vec::new();
+        let mut total=0.;
+        for k in pair[0]..pair[1] {
+            let track=&tracks[k];
+            let points: Vec<_> = if path.edge_refs[k].forward {track.shape.clone()} else {track.shape.iter().rev().copied().collect()};
+            let metric=|a:[f64;2],b:[f64;2]| ((b[0]-a[0])*((b[1]+a[1])/2.).to_radians().cos()).hypot(b[1]-a[1]);
+            let length: f64=points.windows(2).map(|w|metric(w[0],w[1])).sum();
+            ensure!(length.is_finite() && length>0.,"Invalid track geometry");
+            if let Some(last)=leg.last() {
+                ensure!(metric([last[0],last[1]],points[0])<0.00001, "Disconnected geometry");
+            } else {leg.push([points[0][0],points[0][1],total]);}
+            for w in points.windows(2) {
+                total+=track.meters*metric(w[0],w[1])/length;
+                leg.push([w[1][0],w[1][1],total]);
+            }
+        }
+        ensure!(*seconds>0 && total>0. && total <= *seconds as f64*400./3.6, "Timetable cannot accommodate corridor");
+        legs.push(leg);
+    }
+    let contacts=positions.iter().map(|&position|PassengerContact{
+        node:nodes[position].to_owned(),
+        incoming:position.checked_sub(1).map(|i|{let edge=&path.edge_refs[i];(edge.edge_id.clone(),edge.forward)}),
+        outgoing:path.edge_refs.get(position).map(|edge|(edge.edge_id.clone(),edge.forward)),
+    }).collect();
+    let leg_edges=positions.windows(2).map(|p|path.edge_refs[p[0]..p[1]].iter()
+        .map(|edge|(edge.edge_id.clone(),edge.forward)).collect()).collect();
+    Ok((path.name.clone(),legs,contacts,leg_edges))
 }

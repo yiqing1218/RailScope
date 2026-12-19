@@ -39,10 +39,17 @@ def describe(tags, rails_only=False):
         return "rail", category, status
     if rails_only:
         return None
-    if highway in {"motorway", "motorway_link"}:
+    motorway = {"motorway", "motorway_link"}
+    road_phases = [(marker, phase) for marker, phase in (("construction", "construction"), ("proposed", "planned"))
+                   if highway == marker or f"{marker}:highway" in tags]
+    if road_phases:
+        if len(road_phases) == 1:
+            marker, phase = road_phases[0]
+            subtype = tags.get(f"{marker}:highway") or (tags.get(marker) if highway == marker else highway)
+            if subtype in motorway:
+                return "road", subtype, phase
+    elif highway in motorway:
         return "road", highway, "operating"
-    if highway == "construction" and tags.get("construction") in {"motorway", "motorway_link"}:
-        return "road", tags["construction"], "construction"
     if railway in {"station", "halt", "tram_stop"} or tags.get("public_transport") == "station":
         mode = "metro_station" if tags.get("station") in {"subway", "light_rail"} or tags.get("subway") == "yes" else "rail_station"
         return "station", mode, "unknown"

@@ -12,6 +12,7 @@
     "@tanstack/react-virtual": "^3.13.12",
     "@tauri-apps/api": "^2.9.1",
     "lucide-react": "^0.577.0",
+    "maplibre-contour": "^0.2.0",
     "maplibre-gl": "5.17.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

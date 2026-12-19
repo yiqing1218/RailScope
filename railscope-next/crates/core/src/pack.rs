@@ -1,4 +1,8 @@
-use crate::{precision, station_marks::Stations, tile_cache::DiskTiles};
+use crate::{
+    precision,
+    station_marks::{OperatingSite, Stations, load_operating_sites},
+    tile_cache::DiskTiles,
+};
 use anyhow::{Context, Result, ensure};
 use flate2::read::GzDecoder;
 use lru::LruCache;
@@ -115,7 +119,9 @@ pub struct Pack {
     cache: Mutex<TileCache>,
     disk: Option<Arc<DiskTiles>>,
     stations: Mutex<Option<Arc<Stations>>>,
+    operating_sites: Mutex<Option<Arc<[OperatingSite]>>>,
     work: [Mutex<()>; 32],
+    preview_work: [Mutex<()>; 32],
 }
 
 impl Pack {
@@ -159,7 +165,9 @@ impl Pack {
             }),
             disk,
             stations: Mutex::new(None),
+            operating_sites: Mutex::new(None),
             work: std::array::from_fn(|_| Mutex::new(())),
+            preview_work: std::array::from_fn(|_| Mutex::new(())),
         };
         let connection = pack.connection()?;
         let version: u32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -184,6 +192,114 @@ impl Pack {
             &self.database,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?)
+    }
+
+    pub fn admin_boundary(&self, query: &str, id: Option<i64>) -> Result<serde_json::Value> {
+        use geozero::{ToJson, wkb::Wkb};
+        use rusqlite::params;
+        ensure!(query.chars().count() <= 80, "行政区名称过长");
+        if self.manifest.source_schema < 3 {
+            return Ok(serde_json::Value::Null);
+        }
+        let db = self.connection()?;
+        let polygon =
+            "substr(wkb,1,5) IN (x'0103000000',x'0106000000',x'0000000003',x'0000000006')";
+        if let Some(id) = id {
+            let sql = format!(
+                "SELECT name,source_ref,wkb FROM base_feature WHERE id=? AND kind='base_admin' AND {polygon}"
+            );
+            let (name, source, wkb) = db.query_row(&sql, [id], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Vec<u8>>(2)?,
+                ))
+            })?;
+            ensure!(
+                wkb.len() <= 12 * 1024 * 1024,
+                "原始边界过大，请导入简化后的 GeoJSON"
+            );
+            let geometry: serde_json::Value = serde_json::from_str(&Wkb(wkb).to_json()?)?;
+            return Ok(serde_json::json!({
+                "type": "Feature", "geometry": geometry, "properties": {
+                    "name": name, "source": source, "snapshot": self.manifest.snapshot
+                }
+            }));
+        }
+        let sql = format!(
+            "SELECT id,class,name FROM base_feature WHERE kind='base_admin' AND {polygon}
+             AND class IN ('4','5','6','7') AND name<>'' AND (?1<>'' OR class='4')
+             AND instr(name,?1)>0 ORDER BY class,name,id LIMIT 80"
+        );
+        let mut statement = db.prepare(&sql)?;
+        let boundaries = statement
+            .query_map(params![query.trim()], |row| {
+                Ok(serde_json::json!({
+                    "id": row.get::<_, i64>(0)?, "level": row.get::<_, String>(1)?,
+                    "name": row.get::<_, String>(2)?,
+                }))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(serde_json::Value::Array(boundaries))
+    }
+
+    pub fn focus_station_marks(
+        &self,
+        lines: &[String],
+        manual: &[String],
+    ) -> Result<serde_json::Value> {
+        use std::collections::BTreeSet;
+        ensure!(
+            lines.len() <= 65 && manual.len() <= 512,
+            "线路或车站关联数量超限"
+        );
+        let db = self.connection()?;
+        let mut query = db.prepare_cached(
+            "SELECT render_id FROM entity WHERE kind=?1 AND id IN (SELECT value FROM json_each(?2))"
+        )?;
+        let mut ids = |kind: &str, items: &[String]| -> Result<BTreeSet<u64>> {
+            Ok(query
+                .query_map(
+                    rusqlite::params![kind, serde_json::to_string(items)?],
+                    |row| Ok(row.get::<_, i64>(0)? as u64),
+                )?
+                .collect::<rusqlite::Result<_>>()?)
+        };
+        let lines = ids("line", lines)?;
+        let manual = ids("station", manual)?;
+        let stations = self.stations()?;
+        Ok(serde_json::Value::Array(stations.for_lines(&lines, &manual).map(|station| serde_json::json!({
+            "render_id": station.display.render_id, "name": station.display.name, "mode": station.display.mode,
+            "point": [station.point.x(), station.point.y()], "interchange": station.interchange,
+        })).collect()))
+    }
+
+    pub fn export_station_labels(&self, bounds: [f64; 4]) -> Result<serde_json::Value> {
+        ensure!(valid_bounds(bounds), "无效边界范围");
+        let stations = self.stations()?;
+        let mut marks = stations
+            .in_bounds(bounds)
+            .filter(|station| !station.display.name.is_empty())
+            .collect::<Vec<_>>();
+        marks.sort_by_key(|station| {
+            (
+                station.min_zoom,
+                std::cmp::Reverse(station.display.line_rids.len()),
+                station.display.render_id,
+            )
+        });
+        Ok(serde_json::Value::Array(
+            marks
+                .into_iter()
+                .take(1000)
+                .map(|station| {
+                    serde_json::json!({
+                        "name": station.display.name, "mode": station.display.mode,
+                        "point": [station.point.x(), station.point.y()]
+                    })
+                })
+                .collect(),
+        ))
     }
 
     pub fn stats(&self) -> TileStats {
@@ -230,11 +346,24 @@ impl Pack {
         Ok(stations)
     }
 
+    fn operating_sites(&self) -> Result<Arc<[OperatingSite]>> {
+        let mut cached = self.operating_sites.lock().unwrap();
+        if let Some(sites) = cached.as_ref() {
+            return Ok(sites.clone());
+        }
+        let sites: Arc<[OperatingSite]> = load_operating_sites(&self.connection()?)?.into();
+        *cached = Some(sites.clone());
+        Ok(sites)
+    }
+
     fn cached_tile(&self, z: u8, x: u32, y: u32, mode: TileMode) -> Result<Tile> {
         let coord = TileCoord::new(z, x, y)?;
         let key = (z, x, y, mode);
-        let _work = self.work
-            [((x as usize).wrapping_mul(31) ^ y as usize ^ z as usize) % self.work.len()]
+        let work = match mode {
+            TileMode::Archive | TileMode::Context => &self.preview_work,
+            TileMode::Detail | TileMode::Stations => &self.work,
+        };
+        let _work = work[((x as usize).wrapping_mul(31) ^ y as usize ^ z as usize) % work.len()]
         .lock()
         .unwrap();
         {
@@ -251,9 +380,9 @@ impl Pack {
         let result: Result<Tile> = if mode != TileMode::Archive {
             (|| {
                 let style_version = match mode {
-                    TileMode::Stations => "v2-station-and-site-marks",
+                    TileMode::Stations => "v3-station-line-memberships",
                     TileMode::Context => "v6-context",
-                    _ => "v9-station-labels",
+                    _ => "v11-road-lifecycles",
                 };
                 let cache_key = format!(
                     "{style_version}:{}:{z}/{x}/{y}",
@@ -268,7 +397,9 @@ impl Pack {
                 let address = precision::Address::new(z, x, y)?;
                 let data = match mode {
                     TileMode::Stations => {
-                        precision::generate_stations(self.stations()?.as_ref(), address)
+                        let stations = (z >= 9).then(|| self.stations()).transpose()?;
+                        let sites = self.operating_sites()?;
+                        precision::generate_stations(stations.as_deref(), &sites, address)
                     }
                     TileMode::Context => precision::generate_context(&self.connection()?, address)?,
                     _ => precision::generate_with_stations(

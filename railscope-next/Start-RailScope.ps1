@@ -5,7 +5,17 @@ $guidePath = Join-Path $PSScriptRoot 'README.md'
 
 try {
     $config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    $detected = foreach ($build in 'release', 'debug') {
+    $builds = @('release-next', 'release', 'debug')
+    $base = Join-Path $PSScriptRoot 'target/release-next/railscope-next.exe'
+    $baseTime = if (Test-Path -LiteralPath $base -PathType Leaf) { (Get-Item -LiteralPath $base).LastWriteTimeUtc } else { [DateTime]::MinValue }
+    $staged = foreach ($slot in 'release-ready-corridor-proof', 'release-ready-corridor', 'release-ready-next', 'release-ready') {
+        $file = Join-Path $PSScriptRoot "target/$slot/railscope-next.exe"
+        if ((Test-Path -LiteralPath $file -PathType Leaf) -and (Get-Item -LiteralPath $file).LastWriteTimeUtc -gt $baseTime) {
+            [pscustomobject]@{ Name = $slot; Time = (Get-Item -LiteralPath $file).LastWriteTimeUtc }
+        }
+    }
+    if ($staged) { $builds = @($staged | Sort-Object Time -Descending | ForEach-Object Name) + $builds }
+    $detected = foreach ($build in $builds) {
         $path = Join-Path $PSScriptRoot "target/$build/railscope-next.exe"
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
 

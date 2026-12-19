@@ -1,6 +1,7 @@
 import { t } from './i18n'
 import { invoke } from '@tauri-apps/api/core'
 import type { FeatureCollection, Geometry, LineString, MultiLineString } from 'geojson'
+import type {StationDay} from './research-data'
 
 export type Provenance = {
   source_kind: 'demo' | 'user_defined' | 'publisher' | 'gtfs' | 'osm'
@@ -64,6 +65,7 @@ export type Stop = {
   pass_through?: boolean
   platform_id?: string | null
   station_route_id?: string | null
+  station_track_id?: string | null
   stop_edge_id?: string | null
   stop_edge_sequence?: number | null
   stop_offset_m?: number | null
@@ -110,6 +112,7 @@ export type OperationList = {
   runs: Run[]
   dates: string[]
   dates_by_mode?: Partial<Record<Service['mode'],string[]>>
+  latest_run_dates?: Record<string,string>
   stock_types: StockType[]
   trainsets: Trainset[]
   assignments: Assignment[]
@@ -117,7 +120,8 @@ export type OperationList = {
 }
 
 export type ChartStop = Stop & { station_name?: string | null; distance_m?: number | null }
-export type RunChart = { run_id: string; corridor_id?: string | null; corridor_version?: number | null; stops: ChartStop[] }
+export type ChartRun = {run_id:string;train_number:string;stops:ChartStop[]}
+export type CorridorChart = {corridor_id:string;version:number;service_date:string;time_zone:string;length_m:number;runs:ChartRun[];omitted:number}
 export type Diagnostic = { code: string; message: string; run_id?: string | null }
 export type RunDetail = {
   run: Run
@@ -181,6 +185,9 @@ function operations<T>(snapshot: string, action: string, args: Record<string, un
 }
 
 export const opsApi = {
+  stationTimetableDates:(snapshot:string)=>operations<string[]>(snapshot,'station_timetable_dates'),
+  stationTimetable:(snapshot:string,id:string,day:string,offset:number,line_id?:string)=>
+    operations<StationDay>(snapshot,'station_timetable',{id,day,offset,line_id}),
   list: (snapshot: string, service_date?:string) => operations<OperationList>(snapshot, 'list', {service_date}),
   resolve: (snapshot: string, args: {
     start_id: string; end_id: string; strict: boolean; name: string; waypoints?: string[]; line_ids?: string[]
@@ -197,6 +204,8 @@ export const opsApi = {
   saveService: (snapshot: string, service: Service) => operations<Service>(snapshot, 'save_service', { service }),
   saveRun: (snapshot: string, run: Run) => operations<Run>(snapshot, 'save_run', { run }),
   getRun: (snapshot: string, id: string) => operations<RunDetail>(snapshot, 'get_run', { id }),
+  corridorChart: (snapshot:string, corridor_id:string, version:number, service_date:string, time_zone:string) =>
+    operations<CorridorChart>(snapshot, 'corridor_chart', {corridor_id,version,service_date,time_zone}),
   previewRun: (snapshot: string, run: Run, time_s: number) =>
     operations<TrainState>(snapshot, 'preview_run', { run, time_s }),
   suggestAnchors: (snapshot:string,run:Run) =>

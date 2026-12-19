@@ -11,11 +11,11 @@
   },
   "app": {
     "windows": [
-      { "label": "main", "title": "RailScope Next", "width": 1440, "height": 900, "minWidth": 850, "minHeight": 620 }
+      { "label": "main", "title": "RailScope Next", "url": "./index.html", "width": 1440, "height": 900, "minWidth": 850, "minHeight": 620 }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost railscope-tile: http://railscope-tile.localhost; img-src 'self' data: blob:; worker-src 'self' blob:; font-src 'self'",
-      "devCsp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost railscope-tile: http://railscope-tile.localhost ws://127.0.0.1:1420; img-src 'self' data: blob:; worker-src 'self' blob:; font-src 'self'"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: ipc: http://ipc.localhost railscope-tile: http://railscope-tile.localhost https://tiles.maps.eox.at https://gibs.earthdata.nasa.gov https://elevation-tiles-prod.s3.amazonaws.com https://tiles.openfreemap.org https://mapproxy.terrascope.be https://storage.googleapis.com; img-src 'self' data: blob:; worker-src 'self' blob:; font-src 'self'",
+      "devCsp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: ipc: http://ipc.localhost railscope-tile: http://railscope-tile.localhost https://tiles.maps.eox.at https://gibs.earthdata.nasa.gov https://elevation-tiles-prod.s3.amazonaws.com https://tiles.openfreemap.org https://mapproxy.terrascope.be https://storage.googleapis.com ws://127.0.0.1:1420; img-src 'self' data: blob:; worker-src 'self' blob:; font-src 'self'"
     }
   },
   "bundle": {

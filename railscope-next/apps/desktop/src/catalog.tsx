@@ -4,7 +4,7 @@ import { ArrowDown, ArrowLeft, ArrowUpRight, Building2, ChevronDown, ChevronRigh
   GitBranch, Layers3, LocateFixed, MapPin, Route as RouteIcon, Search, TrainFront, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, type Bounds, type Conflict, type Filter, type Group, type Kind, type Pack, type Page, type Summary } from './api'
-import { LayerTree, type LayerGroup, type Visibility } from './layers'
+import { LayerProfiles, LayerTree, type LayerGroup, type Visibility } from './layers'
 
 export const kindNames: Record<Kind, string> = {
   rail: '国铁轨道', metro: '城市轨道', road: '高速公路', station: '车站',
@@ -16,7 +16,8 @@ const classes: Record<string, string> = {
   motorway: '高速主线', motorway_link: '高速匝道', rail_station: '铁路车站', metro_station: '地铁车站',
   motorway_junction: '高速出入口', rest_area: '停车区', services: '服务区', toll_booth: '收费站',
   aerodrome: '机场', switch: '道岔', platform: '站台', station_area: '站区',
-  station_building:'站房', monorail:'单轨',
+  station_building:'站房', monorail:'单轨',signal:'信号机',signal_box:'信号楼',junction:'线路所',
+  spur_junction:'专用线接轨点',workshop:'检修库',depot:'车辆段',engine_shed:'机车库',
   railway_crossing: '铁路交叉点', level_crossing: '平交道口', railway: '铁路线路',
   train: '列车线路关系', road: '道路线路', unknown: '类别待核验',
 }
@@ -31,19 +32,41 @@ const types: { id: Kind; icon: typeof TrainFront }[] = [
   { id: 'facility', icon: Building2 }, { id: 'poi', icon: LocateFixed },
 ]
 
-const directorySections: { title:string; kinds:Kind[] }[] = [
-  {title:'线路与车站',kinds:['line','station']},
-  {title:'物理基础设施',kinds:['rail','metro','facility']},
-  {title:'道路与其他设施',kinds:['road','poi']},
-]
 const metroLineClasses = ['subway','light_rail','tram','monorail']
-const lineTypes = [
-  {id:'rail',label:'铁路线路',classes:['railway','high_speed','conventional','freight','train']},
-  {id:'metro',label:'城市轨道线路',classes:metroLineClasses},
-]
-const stationTypes = [
-  {id:'rail',label:'铁路车站',classes:['rail_station']},
-  {id:'metro',label:'地铁车站',classes:['metro_station']},
+type Branch={id:string;label:string;classes:string[]}
+const branches:Partial<Record<Kind,Branch[]>>={
+  line:[
+    {id:'rail',label:'铁路线路',classes:['railway','high_speed','conventional','freight']},
+    {id:'metro',label:'城市轨道线路',classes:metroLineClasses},
+    {id:'train',label:'列车线路关系',classes:['train']},
+    {id:'road',label:'道路线路',classes:['road']},
+  ],
+  station:[
+    {id:'rail',label:'铁路车站',classes:['rail_station']},
+    {id:'metro',label:'地铁车站',classes:['metro_station']},
+  ],
+  rail:[
+    {id:'main',label:'高速与普速',classes:['high_speed','conventional']},
+    {id:'yard',label:'站内与侧线',classes:['yard','siding','crossover']},
+    {id:'spur',label:'货运与专用线',classes:['freight','spur']},
+  ],
+  metro:[
+    {id:'subway',label:'地铁',classes:['subway']},
+    {id:'surface',label:'轻轨与有轨电车',classes:['light_rail','tram','monorail']},
+  ],
+  facility:[
+    {id:'site',label:'站区与站房',classes:['station_area','station_building']},
+    {id:'platform',label:'站台',classes:['platform']},
+    {id:'switch',label:'道岔与渡线',classes:['switch','crossover']},
+    {id:'signals',label:'信号与线路所',classes:['signal','signal_box','junction','spur_junction']},
+    {id:'depot',label:'场段与检修',classes:['yard','workshop','depot','engine_shed']},
+    {id:'crossing',label:'交叉与道口',classes:['railway_crossing','level_crossing']},
+  ],
+}
+const folders:{id:Kind;label:string}[]=[
+  {id:'line',label:'线路'},{id:'station',label:'车站'},
+  {id:'rail',label:'国铁轨道'},{id:'metro',label:'城轨轨道'},{id:'facility',label:'铁路设施'},
+  {id:'road',label:'高速公路'},{id:'poi',label:'交通设施'},
 ]
 
 export function PackMenu({ packs, active, changing, change, conflicts, onManage }: {
@@ -133,10 +156,17 @@ export function Catalog({ pack, selected, onSelect, group, setGroup, view, visib
     count: result.items.length, getScrollElement: () => list.current, estimateSize: () => 57, overscan: 6,
   })
 
-  const subtypes = !group && kind==='line' ? lineTypes : !group && kind==='station' ? stationTypes : []
+  const [expanded,setExpanded]=useState<Kind[]>(['line','station'])
+  const subtypes=(!group&&kind?branches[kind]:undefined)??[]
+  const branch=subtypes.find(option=>option.id===subtype)
+  function openFolder(id:Kind,child=''){
+    setSubtype(child)
+    setKind(id)
+    setExpanded(old=>old.includes(id)?old:[...old,id])
+  }
 
   function filter(cursor?: string): Filter {
-    const classes = subtypes.find(option=>option.id===subtype)?.classes
+    const classes=branch?.classes
     return { query: query.trim(), kind: group ? undefined : kind, parent: group?.id, bbox, cursor, classes }
   }
 
@@ -209,7 +239,7 @@ export function Catalog({ pack, selected, onSelect, group, setGroup, view, visib
         {query && <button className="icon" aria-label={t("清空搜索")} onClick={() => setQuery('')}><X size={15} /></button>}
       </label>
       <div className="section-label">
-        {browse ? <button className="back" onClick={overview}><ArrowLeft size={14} />{workGroup ?? group?.name ?? t(kind ? kindNames[kind] : "浏览目录")}</button>
+        {browse ? <button className="back" onClick={overview}><ArrowLeft size={14} />{workGroup ?? group?.name ?? t(branch?.label??(kind?kindNames[kind]:"浏览目录"))}</button>
           : <span>{t("按对象浏览")}</span>}
         <button className={nearby ? 'nearby on' : 'nearby'} aria-pressed={nearby} disabled={!pack || !!workGroup} title={t("限制在当前视野")}
           onClick={() => setNearby(!nearby)}><LocateFixed size={15} />{t("当前视野")}</button>
@@ -219,13 +249,30 @@ export function Catalog({ pack, selected, onSelect, group, setGroup, view, visib
           onClick={()=>setSubtype(option.id)}>{t(option.label)}</button>)}
       </div>}
       {!browse ? <div className="categories">
-        {directorySections.map(section=><section key={section.title}>
-          <h2 className="group-label">{t(section.title)}</h2>
-          {types.filter(type=>section.kinds.includes(type.id)).map(({ id, icon: Icon }) => <button key={id} disabled={!pack} onClick={() => {setSubtype('');setKind(id)}}>
-          <Icon size={18} /><span>{t(kindNames[id])}</span><small>{(pack?.counts[id] ?? 0).toLocaleString(document.documentElement.lang)}</small>
-          <ChevronRight size={15} />
-          </button>)}
-        </section>)}
+        {folders.map(({id,label},index)=>{
+          const Icon=types.find(entry=>entry.id===id)!.icon
+          const children=branches[id]
+          const open=expanded.includes(id)
+          return <section key={id} className="directory-folder">
+            {index===0&&<h2>{t("线路与车站")}</h2>}
+            {index===2&&<h2>{t("轨道与设施")}</h2>}
+            {index===5&&<h2>{t("其他交通")}</h2>}
+            <div className="directory-heading">
+              {children&&<button aria-label={t(label)+' · '+t(open?'收起':'展开')} aria-expanded={open}
+                onClick={()=>setExpanded(old=>open?old.filter(v=>v!==id):[...old,id])}>
+                {open?<ChevronDown size={15}/>:<ChevronRight size={15}/>}
+              </button>}
+              <button disabled={!pack} onClick={()=>openFolder(id)}>
+                <Icon size={16}/><span>{t(label)}</span>
+                <small>{(pack?.counts[id]??0).toLocaleString()}</small><ChevronRight size={14}/>
+              </button>
+            </div>
+            {open&&children&&<div className="directory-children">{children.map(child=>
+              <button disabled={!pack} key={child.id} onClick={()=>openFolder(id,child.id)}>
+                {t(child.label)}<ChevronRight size={13}/>
+              </button>)}</div>}
+          </section>
+        })}
         {groups.length > 0 && <div className="group-label">{t("工作区分组")}</div>}
         {groups.map(item => <button key={item.name} onClick={() => setWorkGroup(item.name)}>
           <Folder size={18} /><span className="group-name">{item.name}</span><small>{item.count}</small><ChevronRight size={15} />
@@ -251,8 +298,8 @@ export function Catalog({ pack, selected, onSelect, group, setGroup, view, visib
       </>}
       <div className="sidebar-base"><Database size={14} /> {pack ? t("{0} 个对象", Object.values(pack.counts).reduce((a, b) => a + b, 0).toLocaleString('zh-CN')) : t("等待安装离线数据")}</div>
     </> : <>
-      <div className="sidebar-heading"><span className="small-label">{t("地图显示")}</span><h1>{t("交通图层")}</h1></div>
-      <LayerTree visibility={visibility} onLayer={onLayer} onPreset={onPreset} includeConstruction/>
+      <LayerProfiles visibility={visibility} onPreset={onPreset}/>
+      <LayerTree visibility={visibility} onLayer={onLayer} onPreset={onPreset}/>
     </>}
   </aside>
 }

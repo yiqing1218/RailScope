@@ -4,20 +4,21 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Pack } from './api'
 import { defaultTrackViews, thematic, type TrackViews } from './cartography'
 import { presetDefaults, layerGroups, LayerPreset, LayerTree, type LayerGroup, type Visibility } from './layers'
-import type { MapTheme } from './map'
+import { basemaps } from './basemap'
+import { BasemapControls, type BasemapControlsProps } from './basemap-controls'
 import type { Level } from './operations-api'
 import { LanguageSelect } from './welcome'
 
-export const themes:Record<MapTheme,string>={light:'专业浅色',color:'常规彩色',dark:'深色',transport:'纯交通'}
 export const simulationLevels:Record<Level,string>={l1:'L1 计划',l2:'L2 径路',l3:'L3 场景'}
-type Mode='detail'|'operations'|'analysis'|'data'
-const layoutNames:Record<Mode,string>={detail:'地图',operations:'运行',analysis:'分析与诊断',data:'数据'}
+export type WorkbenchMode='detail'|'operations'|'national'|'history'|'analysis'|'data'
+type Mode=WorkbenchMode
+const layoutNames:Record<Mode,string>={detail:'地图',operations:'城轨运行',national:'国铁运行',history:'建设动画',analysis:'分析与诊断',data:'数据'}
 type Panel='hideLeft'|'hideRight'|'hideBottom'
 const panels:Record<Panel,string>={hideLeft:'任务面板',hideRight:'对象面板',hideBottom:'底部工作区'}
 export type SettingsSection='map'|'tracks'|'layers'|'layout'|'simulation'|'data'
-type SettingsProps={
+type SettingsProps=BasemapControlsProps&{
   open:boolean; section:SettingsSection; onSection:(section:SettingsSection)=>void; onClose:()=>void
-  theme:MapTheme; setTheme:(theme:MapTheme)=>void; overview:boolean; setOverview:(overview:boolean)=>void
+  overview:boolean; setOverview:(overview:boolean)=>void
   trackViews:TrackViews; setTrackViews:(views:TrackViews)=>void
   visibility:Visibility; onLayer:(key:LayerGroup,value:boolean)=>void; onPreset:(layers:Partial<Visibility>)=>void
   mode:Mode; layouts:Record<Mode,Record<Panel,boolean>>
@@ -33,7 +34,7 @@ function Setting({title,description,children}:{title:string;description?:string;
 }
 
 export function Settings(props:SettingsProps){
-  const {open,section,onSection,onClose,theme,setTheme,overview,setOverview,trackViews,setTrackViews,
+  const {open,section,onSection,onClose,theme,setTheme,overlay,setOverlay,overview,setOverview,trackViews,setTrackViews,
     visibility,onLayer,onPreset,layouts,onPanel,resetLayout,level,setLevel,pack,onData}=props
   const [query,setQuery]=useState('')
   const [layoutMode,setLayoutMode]=useState<Mode>(props.mode)
@@ -52,12 +53,8 @@ export function Settings(props:SettingsProps){
   const sections=[
     {id:'map',title:t("地图与底图"),icon:Map,description:t("设置底图外观和离线地图的显示精度。"),
       keywords:'底图主题 专业浅色 常规彩色 深色 纯交通 地图精度 离线源精度 概览 水域',
-      reset:()=>{setTheme('light');setOverview(false)},content:<>
-        <Setting title={t("底图主题")} description={t("浅色、彩色和深色保留地理参考。纯交通只显示交通对象。")}>
-          <select aria-label={t("底图主题")} value={theme} onChange={event=>setTheme(event.target.value as MapTheme)}>
-            {Object.entries(themes).map(([id,name])=><option key={id} value={id}>{t(name)}</option>)}
-          </select>
-        </Setting>
+      reset:()=>{setTheme('light');setOverlay('clean');setOverview(false)},content:<>
+        <BasemapControls theme={theme} setTheme={setTheme} overlay={overlay} setOverlay={setOverlay} details/>
         <div className="setting-row"><strong>{t("界面语言")}</strong><LanguageSelect/></div>
         <Setting title={t("地图精度")} description={t("离线源精度随缩放从概览切换到详细原始对象，概览适合大范围浏览。")}>
           <select aria-label={t("地图精度")} value={overview?'overview':'source'} onChange={event=>setOverview(event.target.value==='overview')}>
@@ -108,7 +105,7 @@ export function Settings(props:SettingsProps){
   ] satisfies {id:SettingsSection;title:string;icon:typeof Map;description:string;keywords:string;reset?:()=>void;content:ReactNode}[]
   const words=query.toLowerCase().trim().split(/\s+/).filter(Boolean)
   const localizedKeywords:Record<SettingsSection,string>={
-    map:[t("底图主题"),t("地图精度"),t("界面语言"),...Object.values(themes).map(name=>t(name))].join(' '),
+    map:[t("底图主题"),t("地图精度"),t("界面语言"),...Object.values(basemaps).map(item=>t(item.name)),t('影像叠加')].join(' '),
     tracks:[t("国铁配色"),t("城市轨道配色"),...Object.values(thematic).map(item=>t(item.name))].join(' '),
     layers:'',layout:Object.values(panels).map(name=>t(name)).join(' '),
     simulation:[t("仿真层级"),...Object.values(simulationLevels).map(name=>t(name))].join(' '),

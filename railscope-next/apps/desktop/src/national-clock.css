@@ -1,0 +1,31 @@
+.clock-live-panel{gap:6px;display:grid;padding:10px 12px}
+.clock-live-panel .national-clock-top{justify-content:space-between}
+.clock-mode{display:inline-flex;padding:3px 8px;border-radius:9px;background:#dbefe8;color:#20644d;font-size:11px;white-space:nowrap}
+.clock-mode[data-mode=paused]{background:#fff0d3;color:#734509}
+.clock-mode[data-mode=replay]{background:#e5eefb;color:#244a86}
+.clock-live-panel .clock-readout{font-family:ui-monospace,Consolas,monospace;font-size:34px;font-weight:750;letter-spacing:.01em;line-height:1}
+.clock-live-panel small,.clock-sidebar-part small,.clock-query-range{display:block;font-size:11px;opacity:.82}
+.clock-live-panel .national-clock-actions{flex-wrap:wrap;gap:6px;margin:0}
+.clock-live-panel input[type=date],.clock-live-panel input[type=time],.clock-live-panel select{font-variant-numeric:tabular-nums;min-width:0;max-width:100%}
+.clock-live-panel input[type=range]{margin:1px 0}
+.clock-sidebar-part{display:grid;gap:6px;padding:9px 10px;border-bottom:1px solid rgba(68,115,126,.22)}
+.clock-stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.clock-stat-grid>div{background:rgba(54,135,142,.12);padding:5px 7px;border-radius:5px}
+.clock-stat-grid strong{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+.clock-coverage-rate{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.clock-sidebar-part progress{width:100%;height:7px}
+.clock-sidebar-part .national-repair-entry{margin:0}
+.clock-coverage-note{font-size:11px;padding:5px 6px;margin:0;background:#fbecd3;color:#754b12;border-radius:4px}
+.clock-family-filters{display:flex;flex-wrap:wrap;gap:5px;padding:0!important}
+.clock-family-filters label{display:flex;align-items:center;gap:2px;font-size:11px;white-space:nowrap}
+.clock-family-filters input{margin:0}
+.clock-query-range{padding:0 10px}
+.national-results{min-height:64px;overflow-y:auto}
+.national-results .national-run-row small{white-space:normal}
+
+.clock-national-summary{padding-block:6px;gap:4px}
+.clock-national-summary .clock-stat-grid{gap:4px}
+.clock-national-summary .clock-stat-grid>div{padding-block:4px}
+.clock-national-summary progress{height:5px;margin:0}
+.clock-coverage-alert{margin:3px 10px;font-size:11px}
+.clock-diagnosis-entry{padding-block:5px}

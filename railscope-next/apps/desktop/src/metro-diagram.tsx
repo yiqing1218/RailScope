@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { createPortal } from 'react-dom'
+import { FigureActions } from './presentation'
 import { Maximize2, Minus, Plus, X } from 'lucide-react'
 import { t } from './i18n'
 import { formatTime, type Run, type RunDetail } from './operations-api'
@@ -207,6 +207,9 @@ export function MetroDiagram({lineName,line7,detail,axis,runs,time,date,dates,on
         <button type="button" className="secondary compact" onClick={()=>{setHover(undefined);setExpanded(!expanded)}}>
           {expanded?<X size={14}/>:<Maximize2 size={14}/>} {t(expanded?'关闭大图':'展开大图')}
         </button>
+        <FigureActions svg={svg} title={`${lineName??t('上海地铁')} · ${t('地铁交路运行图')}`}
+          caption={`${date} · ${firstStation} ↔ ${lastStation} · ${shortTime(start)} – ${shortTime(end)} · ${t("计划时刻")}`}
+          disabled={!shown.length}/>
       </div>
     </header>
     {rows.length<2||!traces.length?<div className="metro-empty">{t('所选线路当日暂无可绘制的车次。')}</div>:<>
@@ -264,10 +267,11 @@ export function MetroDiagram({lineName,line7,detail,axis,runs,time,date,dates,on
           </div>
         </div>
         <div className="metro-diagram-scroll">
-          <svg ref={svg} viewBox={'0 0 '+width+' '+height} data-overview={span>8*3600} tabIndex={0} role="group" aria-label={t('时间与站序运行图')}
+          <svg ref={svg} viewBox={'0 0 '+width+' '+height} data-overview={span>8*3600} data-embed-style tabIndex={0} role="group" aria-label={t('时间与站序运行图')}
             onPointerDown={startPan} onPointerMove={movePan} onPointerUp={finishPan}
             onPointerCancel={()=>{pan.current=undefined;setHover(undefined)}} onPointerLeave={()=>setHover(undefined)} onKeyDown={keyboard}>
             <defs><clipPath id={clipId}><rect x={left} y={top-3} width={right-left} height={bottom-top+6}/></clipPath></defs>
+            <rect width={width} height={height} className="metro-surface"/>
             <rect x={left} y={top} width={right-left} height={bottom-top} className="metro-paper"/>
             {line7&&firstBand>0&&lastBand>=0&&lastBand<rows.length-1&&<>
               <rect x={left} y={top} width={right-left} height={y(firstBand)-top} className="metro-band"/>
@@ -296,7 +300,7 @@ export function MetroDiagram({lineName,line7,detail,axis,runs,time,date,dates,on
                 const style={color:colors.get(trace.route)??routeColors[0]}
                 return <g key={trace.run.id} className={focus?'metro-trace highlighted':'metro-trace'} style={style}>
                   <polyline points={coords} className={['metro-plan',trace.reverse&&'return',trace.short&&'short',trace.run.id===selected&&'current'].filter(Boolean).join(' ')}/>
-                  <polyline points={coords} className="metro-hit" data-run={trace.run.id} role="button"
+                  <polyline points={coords} className="metro-hit" data-interactive data-run={trace.run.id} role="button"
                     tabIndex={trace.run.id===selected?0:-1} aria-label={trace.run.train_number+' · '+routeText(trace)}
                     onKeyDown={event=>{if(event.key==='Enter')selectTrace(trace,trace.first.departure)}}/>
                 </g>
@@ -328,6 +332,6 @@ export function MetroDiagram({lineName,line7,detail,axis,runs,time,date,dates,on
       </div>}
     </>}
   </section>
-  return expanded?createPortal(<dialog ref={dialog} className="metro-dialog" aria-label={t('上海地铁交路运行图')}
-    onCancel={event=>{event.preventDefault();setExpanded(false)}}>{content}</dialog>,document.body):content
+  return expanded?<dialog ref={dialog} className="metro-dialog" aria-label={t('上海地铁交路运行图')}
+    onCancel={event=>{event.preventDefault();setExpanded(false)}}>{content}</dialog>:content
 }

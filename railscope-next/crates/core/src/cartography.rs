@@ -4,6 +4,7 @@ use serde_json::Value;
 
 #[derive(Serialize)]
 pub struct Semantics {
+    pub rail_system: &'static str,
     pub render_class: &'static str,
     pub lifecycle: &'static str,
     pub reason: &'static str,
@@ -109,6 +110,108 @@ fn limit(value: &str) -> Option<f64> {
     };
     let number = number.parse::<f64>().ok()? * factor;
     (number.is_finite() && number > 0.0).then_some(number)
+}
+
+/// Display classification only. The graph keeps its existing mode and stable IDs.
+pub fn rail_system(tags: &Value, kind: &str, category: &str) -> &'static str {
+    let tag = |key: &str| tags[key].as_str().unwrap_or_default();
+    let urban = |value: &str| {
+        matches!(
+            value,
+            "subway" | "light_rail" | "tram" | "monorail" | "maglev" | "funicular"
+        )
+    };
+    if !matches!(kind, "rail" | "metro" | "line" | "station" | "facility")
+        || kind == "line" && category == "road"
+    {
+        return "not_rail";
+    }
+    if kind == "metro"
+        || matches!(category, "metro_station" | "tram_stop" | "subway_entrance")
+        || [
+            "railway",
+            "station",
+            "route",
+            "construction",
+            "proposed",
+            "construction:railway",
+            "proposed:railway",
+        ]
+        .into_iter()
+        .any(|key| urban(tag(key)))
+        || ["subway", "light_rail", "tram", "monorail", "maglev"]
+            .into_iter()
+            .any(|key| tag(key) == "yes")
+    {
+        return "urban";
+    }
+    let network = tag("network");
+    let operator = tag("operator");
+    let identity = [network, operator, tag("owner")];
+    if identity.iter().any(|value| {
+        matches!(
+            *value,
+            "中国铁路"
+                | "中国国家铁路集团"
+                | "中国国家铁路集团有限公司"
+                | "中国铁路总公司"
+                | "China Railway"
+        ) || value.starts_with("中国铁路") && value.contains("局")
+    }) {
+        return "national";
+    }
+    if identity
+        .iter()
+        .any(|value| value.contains("地方铁路") || value.contains("地方铁道"))
+        || matches!(tag("usage"), "industrial" | "military" | "tourism")
+        || matches!(tag("railway"), "narrow_gauge" | "preserved")
+        || matches!(category, "narrow_gauge" | "preserved")
+    {
+        return "local";
+    }
+    "unclassified"
+}
+
+/// Resolve untagged facilities through explicit map relation membership.
+pub(crate) fn facility_system(
+    db: &rusqlite::Connection,
+    id: &str,
+    has_relations: bool,
+) -> anyhow::Result<&'static str> {
+    let stop_area = if has_relations {
+        "UNION SELECT line.id FROM entity own CROSS JOIN source_relation_member m ON m.member_ref=own.source_ref
+         CROSS JOIN entity line ON line.source_ref=m.relation_ref AND line.kind='line' WHERE own.id=?1
+         UNION SELECT line.id FROM entity own CROSS JOIN source_relation_member m ON m.member_ref=own.source_ref
+         CROSS JOIN source_object area ON area.ref=m.relation_ref AND json_extract(area.tags,'$.public_transport')='stop_area'
+         CROSS JOIN source_relation_member stop ON stop.relation_ref=area.ref
+         CROSS JOIN source_relation_member service ON service.member_ref=stop.member_ref
+           AND service.role IN ('stop','stop_entry_only','stop_exit_only','platform','platform_entry_only','platform_exit_only')
+         CROSS JOIN entity line ON line.source_ref=service.relation_ref AND line.kind='line' WHERE own.id=?1"
+    } else {
+        ""
+    };
+    let sql = format!(
+        "WITH linked(id) AS (SELECT line_id FROM line_member WHERE member_id=?1 {stop_area})
+         SELECT e.class,s.tags FROM linked CROSS JOIN entity e ON e.id=linked.id
+         CROSS JOIN source_object s ON s.ref=e.source_ref
+         WHERE e.kind='line' ORDER BY e.name,e.id LIMIT 64"
+    );
+    let mut statement = db.prepare_cached(&sql)?;
+    let mut rows = statement.query([id])?;
+    let mut result = "unclassified";
+    while let Some(row) = rows.next()? {
+        let category: String = row.get(0)?;
+        let tags: Value = serde_json::from_str(&row.get::<_, String>(1)?)?;
+        let system = rail_system(&tags, "line", &category);
+        if matches!(system, "unclassified" | "not_rail") {
+            continue;
+        }
+        if result != "unclassified" && result != system {
+            return Ok("unclassified");
+        }
+        result = system;
+    }
+    Ok(result)
 }
 
 pub fn classify(
@@ -243,6 +346,7 @@ pub fn classify(
         None
     };
     Semantics {
+        rail_system: rail_system(tags, kind, legacy_class),
         render_class,
         lifecycle,
         reason,
@@ -264,6 +368,44 @@ pub fn classify(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn network_evidence_is_independent_of_facility_type_and_status() {
+        for (tags, kind, class, expected) in [
+            (
+                json!({"railway":"platform","subway":"yes"}),
+                "facility",
+                "platform",
+                "urban",
+            ),
+            (
+                json!({"railway":"switch","operator":"中国铁路上海局集团有限公司"}),
+                "facility",
+                "switch",
+                "national",
+            ),
+            (
+                json!({"railway":"rail","usage":"industrial"}),
+                "rail",
+                "freight",
+                "local",
+            ),
+            (
+                json!({"railway":"signal","ref":"0041"}),
+                "facility",
+                "signal",
+                "unclassified",
+            ),
+            (
+                json!({"railway":"proposed","proposed":"subway"}),
+                "metro",
+                "subway",
+                "urban",
+            ),
+        ] {
+            assert_eq!(rail_system(&tags, kind, class), expected);
+        }
+    }
 
     #[test]
     fn derives_track_types_and_lifecycle_independently() {
