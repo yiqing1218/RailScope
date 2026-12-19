@@ -45,6 +45,21 @@ fn read_tracks(g:&Connection,path:&[Clip])->Result<HashMap<String,Track>> {
 }
 
 pub(crate) fn candidate_railway_names(g:&Connection,path:&[Clip])->Vec<String>{
+    // Prefer the explicitly named physical running ways over old/superposed
+    // line relations. Yard track labels and route/train relations aren't lines.
+    let mut names=Vec::new();
+    if let Ok(mut q)=g.prepare_cached("SELECT e.name,t.meters FROM entity e JOIN source_object s ON e.source_ref=s.ref
+       JOIN edge t ON t.id=e.id WHERE e.id=?1 AND e.kind='rail' AND e.status='operating'
+       AND json_extract(s.tags,'$.usage') IN ('main','branch')
+       AND json_extract(s.tags,'$.name')=e.name") {
+        for (i,clip) in path.iter().enumerate() {
+            if let Ok(Some((name,meters)))=q.query_row([&clip.0],|r|Ok((r.get::<_,String>(0)?,r.get::<_,f64>(1)?))).optional()
+                && (i>0&&i+1<path.len() || meters*(clip.3-clip.2).abs()>=2.)
+                && meaningful_name(&name) && ["线","铁路","客专","高铁","城际"].iter().any(|word|name.contains(word))
+                && names.last()!=Some(&name) {names.push(name);}
+        }
+    }
+    if !names.is_empty(){return names}
     let Ok(assets)=read_tracks(g,path)else{return Vec::new()};
     let mut out=Vec::new();
     for (_,_,lines,legal) in spans(path,&assets){
@@ -1019,6 +1034,20 @@ mod tests{
     assert_eq!(collapse_pass_through(multiple,&mut Network::new(&db)).len(),3);
     let mut alternative=v; alternative[2]["line_id"]=json!("B");
     assert_eq!(collapse_pass_through(alternative,&mut Network::new(&db)).len(),3);
+ }
+ #[test]
+ fn contact_conflicts_require_exact_instance_variant_end_and_direction(){
+    let db=Connection::open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE continuous_contact(day TEXT,run TEXT,variant TEXT,side TEXT,edge TEXT,forward INTEGER,fraction REAL,evidence TEXT);
+        INSERT INTO continuous_contact VALUES('day','run','alt','departure','a',1,0.25,'verified mismatch');").unwrap();
+    let mut item=json!({"key":"alt","end_tracks":[["a",true,0.25,1.],["b",true,0.,0.75]]});
+    read_candidate_contacts(&db,"day","run",&mut item);
+    assert_eq!(item["contact_conflicts"],json!(["verified mismatch",null]));
+    read_candidate_contacts(&db,"different","run",&mut item);
+    assert_eq!(item["contact_conflicts"],json!([null,null]));
+    item["end_tracks"][0][1]=json!(false);
+    read_candidate_contacts(&db,"day","run",&mut item);
+    assert_eq!(item["contact_conflicts"],json!([null,null]));
  }
  #[test]
  fn continuous_references_do_not_become_route_clips_or_mask_blocked_edges(){
