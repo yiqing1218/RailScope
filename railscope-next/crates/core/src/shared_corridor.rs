@@ -511,6 +511,7 @@ fn annotate_station_stages(g:&Connection,rows:&mut [Value]){
         let original=candidate_railway_names(g,&tail_clips);
         labels.push(original.last().filter(|n|n.as_str()!=main).map_or_else(||main.to_owned(),|alias|format!("{main}（{alias}）")));
         clips.extend(tail_clips);
+        if !clips.windows(2).all(|p|probes.contact(&p[0],&p[1]).is_ok()){continue}
         let from=from.clone();let call=call.clone();
         rows[i]["station_stage"]=json!({"from":from,"to":call,"lines":labels,"clips":clips,"folds":[i+1]});
         rows[i+1]["folded_under"]=json!(i);
