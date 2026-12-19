@@ -386,6 +386,7 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
         // An unavailable or stale motion sequence may not change the formal
         // corridor. It only lacks a precise timetable contact in this drawer.
         let _=annotate_reference_calls(b,day,run,&cid,&parts,&path,&mut rows);
+        annotate_station_stages(g,&mut rows);
         let proof=rows.first().map(|r|r["presentation_proof"].clone());
         return Ok(json!({"day":day,"run":run,"code":name,"group":group_id,
             "corridor":cid,"reference_source":source,"refs":refs,"rows":rows,"presentation_proof":proof,"first":a,"last":z}));
@@ -473,6 +474,48 @@ fn annotate_reference_calls(b:&Connection,day:&str,run:&str,corridor:&str,parts:
         if !matched.is_empty(){r["reference_calls"]=json!(matched);}
     }
     Ok(())
+}
+
+// Fold a real but unnamed in-between line boundary only behind a proven
+// station stage. Editing rows and signed clips remain available as before.
+fn annotate_station_stages(g:&Connection,rows:&mut [Value]){
+    let mut probes=Network::new(g);
+    for i in 0..rows.len().saturating_sub(2){
+        let (a,b,c)=(&rows[i],&rows[i+1],&rows[i+2]);
+        if a["station_stage"].is_object()||a["folded_under"].is_number()||b["folded_under"].is_number()||
+            b["from"]["name_basis"]!="route_context"||c["from"]["name_basis"]!="route_context"||
+            b["junction"].is_object()||c["junction"].is_object()||
+            !actual_join(&mut probes,a,b)||!actual_join(&mut probes,b,c){continue}
+        let (Some(aa),Some(bb),Some(cc))=(first_clip(a),last_clip(b),first_clip(c))else{continue};
+        let Some(from)=a["reference_calls"].as_array().and_then(|calls|calls.iter().find(|x|
+            x["role"]=="departure"&&x["edge"]==aa.0&&x["forward"]==aa.1&&x["fraction"]==aa.2))else{continue};
+        let Some(call)=b["reference_calls"].as_array().and_then(|calls|calls.iter().find(|d|
+            d["role"]=="departure"&&d["edge"]==bb.0&&d["forward"]==bb.1&&calls.iter().any(|x|
+                x["ordinal"]==d["ordinal"]&&x["role"]=="arrival"&&x["edge"]==d["edge"]&&
+                x["forward"]==d["forward"]&&x["fraction"]==d["fraction"])))else{continue};
+        if from["ordinal"].as_u64().and_then(|n|n.checked_add(1))!=call["ordinal"].as_u64(){continue}
+        let Some(f)=call["fraction"].as_f64()else{continue};
+        let tail=(bb.0.clone(),bb.1,f,bb.3);
+        let end_pos=(bb.3-f).abs();
+        // Only a tiny, already admitted remainder on the SAME directed rail
+        // may carry this caption forward. Never select a nearby rail or node.
+        let Ok(meters)=g.query_row("SELECT meters FROM edge WHERE id=?",[&bb.0],|r|r.get::<_,f64>(0))else{continue};
+        if end_pos*meters>2.||end_pos>1e-12&&probes.contact(&tail,&cc).is_err(){continue}
+        let first_names=a["physical_line_labels"].as_array().map(|items|
+            items.iter().filter_map(Value::as_str).collect::<Vec<_>>()).unwrap_or_default();
+        let mut labels=if let Some(n)=a["line_name"].as_str(){vec![n.to_owned()]}
+            else{first_names.into_iter().map(str::to_string).collect()};
+        let Some(main)=b["line_name"].as_str()else{continue};
+        if labels.is_empty()||labels.iter().any(|n|n==main){continue}
+        let mut clips=read_clips(a);let tail_clips=read_clips(b);
+        let original=candidate_railway_names(g,&tail_clips);
+        labels.push(original.last().filter(|n|n.as_str()!=main).map_or_else(||main.to_owned(),|alias|format!("{main}（{alias}）")));
+        clips.extend(tail_clips);
+        let from=from.clone();let call=call.clone();
+        rows[i]["station_stage"]=json!({"from":from,"to":call,"lines":labels,"clips":clips,"folds":[i+1]});
+        rows[i+1]["folded_under"]=json!(i);
+        rows[i+2]["station_stage_anchor"]=call;
+    }
 }
 
 // Optional immutable scoped proof. A missing match or conflicting evidence

@@ -42,6 +42,7 @@ try {
  const ui=async expression=>call('(()=>{'+expression+'})()');
  const click=(expr)=>ui('const b='+expr+';if(!b)return false;b.click();return true;');
  const summary=[];
+ const needStages=process.env.RS_EXPECT_STATION_STAGES==='1';
  for(const [day,run] of cases){
   const v=await read({action:'shared',day,run});
   const rows=v.group?v.rows:v.projection;
@@ -59,6 +60,14 @@ try {
    assert.equal(v.first,'宜宾');assert.ok(v.group);assert.ok(rows[0].physical_line_labels.includes('渝昆高速线'));
    assert.ok(rows.some(r=>r.line_name==='川南城际铁路'));
    assert.ok(rows.flatMap(r=>r.reference_calls??[]).some(c=>c.name==='自贡'));
+   if(needStages){
+    assert.equal(rows[0].station_stage?.from.name,'宜宾');
+    assert.equal(rows[0].station_stage?.to.name,'自贡');
+    assert.deepEqual(rows[0].station_stage.lines,['渝昆高速线','川南城际铁路（成自宜高速线）']);
+    assert.equal(rows[1].folded_under,0);
+    assert.equal(rows[2].station_stage_anchor?.name,'自贡');
+    assert.equal(rows[0].station_stage.clips.length,178);
+   }
   }
   if(v.code==='C6142'){
    assert.equal(v.first,'宜宾');assert.equal(v.group,null);
@@ -74,7 +83,12 @@ try {
   await poll(()=>ui('const e=document.querySelector("[aria-label=搜索全国车次]");if(!e)return false;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,'+JSON.stringify(v.code)+');e.dispatchEvent(new Event("input",{bubbles:true}));return true;'));
   await poll(()=>click('[...document.querySelectorAll(".national-run-row")].find(x=>x.textContent.includes('+JSON.stringify(v.code)+')&&x.textContent.includes('+JSON.stringify(v.first)+')&&x.textContent.includes('+JSON.stringify(v.last)+'))'));
   await poll(()=>click('[...document.querySelectorAll(".national-work-tabs button")].find(x=>x.textContent==="通道")'));
-  await poll(()=>ui('return document.querySelectorAll(".shared-record").length==='+String(rows.length+1)));
+  await poll(()=>ui('return document.querySelectorAll(".shared-record").length==='+String(rows.length+1-rows.filter(r=>Number.isInteger(r.folded_under)).length)));
+  if(needStages&&v.code==='C6124'){
+   assert.ok(await ui('return ![...document.querySelectorAll(".shared-record input")].some(x=>x.value.includes("区间"))'));
+   assert.ok(await ui('return [...document.querySelectorAll(".shared-record input")].some(x=>x.value==="自贡")'));
+   assert.ok(await ui('return [...document.querySelectorAll(".shared-record input")].some(x=>x.placeholder.includes("渝昆高速线")&&x.placeholder.includes("成自宜高速线"))'));
+  }
   await click('document.querySelector(".shared-record .shared-junction-button")');
   await poll(()=>ui('return !!document.querySelector(".shared-junction-detail ol li")'));
   const verifyFirst=await ui('return document.querySelector(".shared-junction-detail ol li").innerText');
@@ -82,6 +96,11 @@ try {
   const shot=await call("",'Page.captureScreenshot',{format:'png'});
   await writeFile(join(out,v.code+'-departure-detail.png'),Buffer.from(shot.data,'base64'));
   if(v.code==='C6124'){
+   if(needStages){
+    await click('[...document.querySelectorAll(".shared-record button")].find(b=>b.textContent.includes("展开原分行"))');
+    await poll(()=>ui('return document.querySelectorAll(".shared-record").length==='+String(rows.length+1)));
+    await click('[...document.querySelectorAll(".shared-record button")].find(b=>b.textContent.includes("收起原分行"))');
+   }
    await click('[...document.querySelectorAll(".shared-record")].at(-1).querySelector(".shared-junction-button")');
    const last=rows.at(-1).clips.at(-1)[0];
    await poll(()=>ui('return !![...document.querySelectorAll(".shared-junction-detail ol li")].at(-1)?.innerText.includes('+JSON.stringify(last)+')'));

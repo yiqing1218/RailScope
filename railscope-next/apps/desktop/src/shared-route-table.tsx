@@ -19,7 +19,9 @@ type Junction={status:string;incoming:{id:string;name:string};outgoing:{id:strin
   internal_rows?:{from:End;to:End;diagnostics?:{index:number;from:string;to:string;reason:string}[]}[]}
 type ContinuousReference={key:string;seconds:number;signed_clips?:Clip[];railway_names?:string[];contact_conflicts?:[string|null,string|null];geometry:MultiLineString;anchors:[[number,number],[number,number]]}
 type ReferenceCall={name:string;station_id:string;place_id?:string;ordinal:number;role:'departure'|'arrival';edge:string;forward:boolean;fraction:number}
-type Segment={clips?:Clip[];physical_line_labels?:string[];reference_calls?:ReferenceCall[];reference_preview?:ContinuousReference[];from:End|null;to:End|null;junction?:Junction;internal_points?:Passage[];display_continuation?:boolean;short_connector?:boolean;line_id?:string|null;line_name?:string|null;status:string;reason?:string;evidence?:string
+type StationStage={from:ReferenceCall;to:ReferenceCall;lines:string[];clips:Clip[];folds:number[]}
+type Segment={clips?:Clip[];physical_line_labels?:string[];reference_calls?:ReferenceCall[];station_stage?:StationStage;
+  station_stage_anchor?:ReferenceCall;folded_under?:number;reference_preview?:ContinuousReference[];from:End|null;to:End|null;junction?:Junction;internal_points?:Passage[];display_continuation?:boolean;short_connector?:boolean;line_id?:string|null;line_name?:string|null;status:string;reason?:string;evidence?:string
   local_index?:number;trace?:[string,boolean][]|null;diagnostics?:{index:number;from:string;to:string;reason:string}[]}
 type Readback={group?:string|null;reference_source?:string;refs:{code:string;run:string}[];rows:Segment[];
   projection?:Segment[];first:string;last:string}
@@ -69,6 +71,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showReference,
   const [active,setActive]=useState<number>(),[repair,setRepair]=useState<RepairFocus>()
   const [detailsKey,setDetailsKey]=useState<number>()
   const [variant,setVariant]=useState(0)
+  const [expandedStages,setExpandedStages]=useState<Set<number>>(()=>new Set())
   const [result,setResult]=useState<CorridorPreview>(),[pending,setPending]=useState(false)
   const [changed,setChanged]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
   const [localCheck,setLocalCheck]=useState<LocalCheck>()
@@ -85,7 +88,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showReference,
   useEffect(()=>{
     let live=true
     setRows([]);setData(undefined);setChanged(false);setPending(false);setResult(undefined)
-    setActive(undefined);setRepair(undefined);setDetailsKey(undefined);setLocalCheck(undefined);setBranch(undefined);setMapChoices(undefined);setNotice('');setError('');setRevision(0);base.current=[];signature.current=''
+    setExpandedStages(new Set());setActive(undefined);setRepair(undefined);setDetailsKey(undefined);setLocalCheck(undefined);setBranch(undefined);setMapChoices(undefined);setNotice('');setError('');setRevision(0);base.current=[];signature.current=''
     void Promise.all([
       invoke<Readback>('national_repair',{snapshot,request:{action:'shared',day:run.day,run:run.id}}),
       repairCall<Saved|null>('draft').catch(()=>null)
@@ -390,6 +393,10 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showReference,
     {data&&!data.group&&<p className="corridor-hint">已核验区段和缺口前后都可编辑。红行只标出缺失区段或未通过的接续；区段通过不等于整趟已入库。</p>}
     {rows.map((r,i)=>{
       const terminal=i===rows.length-1
+      const foldedUnder=r.segment?.folded_under
+      if(!changed&&foldedUnder!=null&&!expandedStages.has(foldedUnder)&&active!==r.key&&detailsKey!==r.key)return null
+      const stage=changed?undefined:r.segment?.station_stage
+      const displayAnchor=changed?undefined:r.segment?.station_stage_anchor
       const startReference=r.key===previewRow?.key?referenceVariant:r.segment?.reference_preview?.[0]
       const previous=rows[i-1]
       const endReference=previous?.key===previewRow?.key?referenceVariant:previous?.segment?.reference_preview?.[0]
@@ -407,14 +414,14 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showReference,
         </div>}
         <div className="shared-grid" data-testid="two-column-row">
           <div className="shared-end-contact">
-          <EndpointCell snapshot={snapshot} end={r.end} locked={i===0||terminal} disabled={!enabled}
+          <EndpointCell snapshot={snapshot} end={r.end&&displayAnchor?{...r.end,name:displayAnchor.name}:r.end} locked={i===0||terminal} disabled={!enabled}
             incoming={rows[i-1]?.line} fromPlace={rows[i-1]?.end?.place_id??rows[i-1]?.end?.id} outgoing={r.line} onPick={e=>endpoint(i,e)} onIntermediate={rows.length<384?c=>insertIntermediate(i,c):undefined}/>
           {departureConflict&&<small className="shared-fault" title={departureConflict}>出向：参考停点不贴已绘站台</small>}
           {arrivalConflict&&<small className="shared-fault" title={arrivalConflict}>来向：参考停点不贴已绘站台</small>}
           </div>
           {terminal?<output aria-label="终点无后续线路">—</output>:
-            <LineCell snapshot={snapshot} value={r.line} from={r.end} to={rows[i+1]?.end} disabled={!enabled}
-              knownTrace={r.status!=='failed'&&!!(r.segment?.trace?.length||r.segment?.reference_preview?.length)} connector={r.segment?.short_connector} referenceLabel={displayRailways(startReference?.railway_names??r.segment?.physical_line_labels)}
+            <LineCell snapshot={snapshot} value={stage?null:r.line} from={r.end} to={rows[i+1]?.end} disabled={!enabled}
+              knownTrace={r.status!=='failed'&&!!(r.segment?.trace?.length||r.segment?.reference_preview?.length)} connector={r.segment?.short_connector} referenceLabel={displayRailways(stage?.lines??startReference?.railway_names??r.segment?.physical_line_labels)}
               onPick={line=>setDraftLine(r.key,line)}/>}
         </div>
         {r.status==='failed'&&<small className="shared-fault">{r.segment?.reason||'走法待核定'}</small>}
@@ -432,12 +439,16 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showReference,
             {variants.map((v,i)=><option key={v.key} value={i}>参考走法 {i+1} · {Math.ceil(v.seconds/60)} 分钟下限</option>)}
           </select>}
         </div>}
+        {stage&&<button type="button" className="secondary compact" aria-expanded={expandedStages.has(r.key)}
+          onClick={()=>setExpandedStages(old=>{const next=new Set(old);if(next.has(r.key))next.delete(r.key);else next.add(r.key);return next})}>
+          {expandedStages.has(r.key)?'收起原分行':'展开原分行 · 可编辑'}
+        </button>}
         {<div className="shared-row-tools">
           <button type="button" className="secondary compact shared-junction-button" aria-expanded={detailsKey===r.key}
             onClick={()=>setDetailsKey(k=>k===r.key?undefined:r.key)}>接轨详情</button>
           {detailsKey===r.key&&<JunctionDetails key={r.key} snapshot={snapshot} row={r}
             previous={rows[i-1]?.line??null}
-            previousRow={rows[i-1]} terminal={terminal} reference={terminal?endReference:startReference}
+            previousRow={rows[i-1]} terminal={terminal} stage={stage} displayAnchor={displayAnchor} reference={terminal?endReference:startReference}
             nextEnd={rows[i+1]?.end}
             onPick={enabled&&!terminal?e=>endpoint(i,e):undefined}
             onDiagnostic={renderRepair?q=>pickDiagnostic(r,q):undefined}/>}
@@ -475,8 +486,8 @@ function readableEvidence(raw:string){
   }catch{return raw}
 }
 type TraceStep={edge:string;from:string;to:string;from_source:string;to_source:string;way:string;forward:boolean;start:number;end:number;rejection?:string}
-function JunctionDetails({snapshot,row,previous,previousRow,nextEnd,terminal,reference,onPick,onDiagnostic}:{
-  snapshot:string;row:Draft;previous:Line|null;previousRow?:Draft;nextEnd?:End|null;terminal:boolean;reference?:ContinuousReference;onPick?:(e:End)=>void;onDiagnostic?:(i:number)=>void
+function JunctionDetails({snapshot,row,previous,previousRow,nextEnd,terminal,stage,displayAnchor,reference,onPick,onDiagnostic}:{
+  snapshot:string;row:Draft;previous:Line|null;previousRow?:Draft;nextEnd?:End|null;terminal:boolean;stage?:StationStage;displayAnchor?:ReferenceCall;reference?:ContinuousReference;onPick?:(e:End)=>void;onDiagnostic?:(i:number)=>void
 }){
   const segment=row.segment, j=segment?.junction
   const stable=row.status==='bound'||row.status==='candidate'
@@ -489,6 +500,7 @@ function JunctionDetails({snapshot,row,previous,previousRow,nextEnd,terminal,ref
   const sourceClips=matches(source)?source?.segment?.clips:undefined
   const alternateClips=matches(source)?reference?.signed_clips:undefined
   const groups=[
+    ...(stage?[{name:'完整走行 · '+stage.from.name+' → '+stage.to.name,clips:stage.clips}]:[]),
     ...(verified&&j.clips.length?[{name:'来线→接续→去线',clips:j.clips}]:[]),
     ...passages.filter(p=>p.clips?.length).map((p,i)=>({name:'同线经过 '+(p.arrival.name===p.departure.name?p.arrival.name:[p.arrival.name,p.departure.name].filter(Boolean).join('—'))+' #'+(i+1),clips:p.clips!})),
     ...(sourceClips?.length?[{name:terminal?'终站来向 · 上一区段完整轨迹':(row.status==='failed'?'原参考轨迹 · 含未通过证据':'本行去向 · 完整轨迹'),clips:sourceClips}]:[]),
@@ -545,7 +557,7 @@ function JunctionDetails({snapshot,row,previous,previousRow,nextEnd,terminal,ref
   },[snapshot,exactSearch])
   const incomingName=verified?j.incoming.name:previous?.name
   const outgoingName=terminal?undefined:verified?j.outgoing.name:row.line?.name
-  const label=j?.anchor_label??row.end?.name??'待选车站或线路所'
+  const label=j?.anchor_label??displayAnchor?.name??row.end?.name??'待选车站或线路所'
   return <div className="shared-junction-detail" role="region" aria-label="接轨详情">
     <div><strong>{terminal?(incomingName??'来向线路未定')+' → '+label+' · 终到':
       (incomingName??'来向线路未定')+' → '+label+' → '+(outgoingName??'去向线路未定')}</strong></div>
@@ -561,13 +573,15 @@ function JunctionDetails({snapshot,row,previous,previousRow,nextEnd,terminal,ref
       .map(e=><small key={e?.yard_detail}>场区参考（不作为站所）：{e?.yard_detail}{e?.yard_evidence?' · '+readableEvidence(e.yard_evidence):''}</small>)}
     {firstClip&&lastClip&&<details className="shared-port-evidence"><summary>查看本轨迹两端的稳定端口</summary>
       {[{p:fromPort,t:firstClip,f:firstClip[2],label:'起端'},{p:toPort,t:lastClip,f:lastClip[3],label:'终端'}].map((v,i)=><div key={i}>
-        <b>{v.label}</b> <code>{v.t[0]}</code> · {v.t[1]?'正向':'反向'} · {(100*v.f).toFixed(3)}%
+        <b>{v.label}</b> <code>{v.t[0]}</code> · {v.t[1]?'图正向':'图反向'} · {(100*v.f).toFixed(3)}%
         {v.p?.track===v.t[0]&&v.p.id&&<small>轨道图节点 <code>{v.p.id}</code>{v.p.clip?'（裁剪点在轨段内部）':''}</small>}
       </div>)}
     </details>}
+    {stage&&<small>{stage.lines.join(' → ')}。中间接续在原分行中保留；定位依据是原参考停点，不是当天调度证明。</small>}
+    {displayAnchor&&<small>{displayAnchor.name}的参考出向由同一有向轨段与下一轨连接，未更改停车点或原编辑端口。</small>}
     {!!calls.length&&<details><summary>时刻表参考停靠 · {new Set(calls.map(c=>c.ordinal)).size} 站</summary>
       {calls.map(c=><div key={c.ordinal+':'+c.role}>
-        <b>{c.name}</b> · {c.role==='arrival'?'进站/来向':'出站/去向'} · {c.forward?'正向':'反向'} · {(100*c.fraction).toFixed(3)}%
+        <b>{c.name}</b> · {c.role==='arrival'?'进站/来向':'出站/去向'} · {c.forward?'图正向':'图反向'} · {(100*c.fraction).toFixed(3)}%
         <small>原参考停点 <code>{c.edge}</code> · 站点 <code>{c.place_id??c.station_id}</code></small>
       </div>)}
       <small>匹配本运营日与保存的有向径路；并非对当天实际乘降或发车进路的证明。</small>
@@ -582,7 +596,7 @@ function JunctionDetails({snapshot,row,previous,previousRow,nextEnd,terminal,ref
     {clips?.length&&!trace&&!traceProblem&&<small role="status">正在读取有向轨段…</small>}
     {traceProblem&&<small role="alert">{traceProblem}</small>}
     {trace&&<ol aria-label="有向轨段明细">{trace.map((x,i)=><li key={i}>
-      <span>{x.forward?'正向':'反向'} · {x.way||'原始轨标未知'} · {Math.round(x.start*1000)/10}% → {Math.round(x.end*1000)/10}%</span>
+      <span>{x.forward?'图正向':'图反向'} · {x.way||'原始轨标未知'} · {Math.round(x.start*1000)/10}% → {Math.round(x.end*1000)/10}%</span>
       <small>来节点 {x.from_source||x.from} → 去节点 {x.to_source||x.to}</small>
       <small>稳定轨段 {x.edge} · 节点 {x.from} → {x.to}</small>
       {x.rejection&&<small className="shared-fault">{x.rejection}</small>}
