@@ -401,6 +401,18 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
       </select></details>}
   </section>
 }
+function readableEvidence(raw:string){
+  try{
+    const x=JSON.parse(raw)
+    if(!x||typeof x!=='object'||Array.isArray(x))return raw
+    const text=[x.label??x.owner_name,x.note].filter((v):v is string=>typeof v==='string'&&!!v.trim())
+    const refs=[x.osm,x.source,...(Array.isArray(x.raw_sources)?x.raw_sources:[])]
+      .filter((v):v is string=>typeof v==='string'&&/^osm:(node|way|relation):\d+$/.test(v))
+    if(!text.length)text.push('已核对原始轨道节点与所属对象')
+    if(refs.length)text.push('来源 '+[...new Set(refs)].slice(0,4).join('、'))
+    return [...new Set(text)].join(' · ')
+  }catch{return raw}
+}
 type TraceStep={edge:string;from:string;to:string;from_source:string;to_source:string;way:string;forward:boolean;start:number;end:number;rejection?:string}
 function JunctionDetails({snapshot,row,previous,next,nextEnd,onPick,onDiagnostic}:{
   snapshot:string;row:Draft;previous:Line|null;next:Line|null;nextEnd?:End|null;onPick?:(e:End)=>void;onDiagnostic?:(i:number)=>void
@@ -464,8 +476,11 @@ function JunctionDetails({snapshot,row,previous,next,nextEnd,onPick,onDiagnostic
     {verified?<small>{j.reason}</small>:row.status==='failed'?<small className="shared-fault">{segment?.reason??'缺少已核验的接续'}</small>:
       passages.length?<small>同一线路连续运行；这些站内股道或道岔不是换线点。</small>:
         <small>尚无已验证的两线接续。请先设定真实端点和前后线路。</small>}
-    {row.end?.junction_context_evidence&&<small>线路位置参考：{row.end.junction_context_evidence}</small>}
-    {row.end?.junction_evidence&&<small>站所归属：{row.end.junction_evidence}</small>}
+    {verified&&[j.entry,j.exit].flatMap(e=>e.junction_context_evidence?[e.junction_context_evidence]:[])
+      .filter((r,i,a)=>a.indexOf(r)===i&&r!==row.end?.junction_context_evidence)
+      .map(e=><small key={e}>线路位置参考：{readableEvidence(e)}</small>)}
+    {row.end?.junction_context_evidence&&<small>线路位置参考：{readableEvidence(row.end.junction_context_evidence)}</small>}
+    {row.end?.junction_evidence&&<small>站所归属：{readableEvidence(row.end.junction_evidence)}</small>}
     {!!groups.length&&<label>精确轨迹 <select aria-label="选择接轨轨迹" value={String(Math.min(index,groups.length-1))} onChange={e=>setIndex(Number(e.target.value))}>
       {groups.map((x,i)=><option key={i} value={i}>{x.name}</option>)}</select></label>}
     {clips?.length&&!trace&&!traceProblem&&<small role="status">正在读取有向轨段…</small>}

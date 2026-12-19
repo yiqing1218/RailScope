@@ -338,8 +338,9 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
         let refs=unique.query_map(params![day,serialized],|r|Ok(json!({"code":r.get::<_,String>(0)?,"run":r.get::<_,String>(1)?})))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let rows=project(g,&path,Some(&a),Some(&z),true,junction_names.as_ref())?;
+        let proof=rows.first().map(|r|r["presentation_proof"].clone());
         return Ok(json!({"day":day,"run":run,"code":name,"group":group_id,
-            "corridor":cid,"reference_source":source,"refs":refs,"rows":rows,"first":a,"last":z}));
+            "corridor":cid,"reference_source":source,"refs":refs,"rows":rows,"presentation_proof":proof,"first":a,"last":z}));
     }
     let mut rows=Vec::new();
     let mut projection=Vec::new();
@@ -364,7 +365,9 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
             }
         }
     }
-    Ok(json!({"day":day,"run":run,"code":name,"group":null,"refs":[],"rows":rows,"projection":projection,"first":a,"last":z}))
+    let proof=projection.first().map(|r|r["presentation_proof"].clone());
+    Ok(json!({"day":day,"run":run,"code":name,"group":null,"refs":[],"rows":rows,"projection":projection,
+        "presentation_proof":proof,"first":a,"last":z}))
 }
 
 #[derive(Debug)]
@@ -639,13 +642,31 @@ fn ordered_geometry(rows:&[Value])->Vec<Clip>{
     normalize(&route)
 }
 
+fn blocked_signature(rows:&[Value])->Vec<Value>{
+    rows.iter().filter(|r|r["status"]=="failed").map(|r|
+        json!([r["local_index"], r["from"]["id"],r["from"]["track"],r["from"]["fraction"],
+            r["to"]["id"],r["to"]["track"],r["to"]["fraction"],r["reason"]])).collect()
+}
+
 fn checked_presentation(rows:Vec<Value>,probes:&mut Network<'_>)->Vec<Value>{
-    let original=ordered_geometry(&rows);
+    let before=ordered_geometry(&rows);
+    let blocked=blocked_signature(&rows);
     let display=project_interchanges(collapse_ambiguous(collapse_pass_through(rows.clone(),probes),probes),probes);
-    if ordered_geometry(&display)==original{display}else{
-        tracing::warn!("corridor presentation did not preserve exact signed clip order; original rows retained");
-        rows
+    let after=ordered_geometry(&display);
+    let after_blocked=blocked_signature(&display);
+    let clips_unchanged=before==after;
+    let failures_unchanged=blocked==after_blocked;
+    let fallback=!(clips_unchanged&&failures_unchanged);
+    if fallback{tracing::warn!("corridor presentation failed conservation; original rows retained");}
+    let mut rows=if fallback{rows}else{display};
+    if let Some(first)=rows.first_mut(){
+        let digest=|c:&[Clip]|format!("{:x}",Sha256::digest(serde_json::to_vec(c).unwrap_or_default()));
+        first["presentation_proof"]=json!({"version":"junction_main_detail_v1","fallback":fallback,
+            "clips_unchanged":clips_unchanged,"failures_unchanged":failures_unchanged,
+            "input_clips":before.len(),"output_clips":after.len(),"input_failed":blocked.len(),"output_failed":after_blocked.len(),
+            "input_digest":digest(&before),"output_digest":digest(&after)});
     }
+    rows
 }
 
 fn line_context(row:&Value)->Value {
