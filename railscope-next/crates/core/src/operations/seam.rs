@@ -117,7 +117,9 @@ impl<'a> Network<'a> {
         let start=shapes.first()?.first()?;
         let end=shapes.last()?.last()?;
         let anchors=[start,end];
-        Some(json!({"key":c.key,"seconds":c.seconds,"lines":c.lines,
+        Some(json!({"key":c.key,"seconds":c.seconds,
+            "railway_names":crate::shared_corridor::candidate_railway_names(self.db,&c.clips),
+            "end_tracks":[c.clips.first()?,c.clips.last()?],
             "geometry":{"type":"MultiLineString","coordinates":shapes},"anchors":anchors}))
     }
     fn candidate(&mut self,clips:Vec<Clip>,points:Vec<[f64;2]>,fast:bool)->Candidate {

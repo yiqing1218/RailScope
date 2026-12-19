@@ -395,15 +395,15 @@ export class MapController {
         'text-rotation-alignment':'map','text-allow-overlap':false},paint:{'text-color':'#14283b','text-halo-color':'#fff','text-halo-width':1}})
     this.map.addLayer({id:'seam-conflict',source:'seam-preview',type:'line',filter:['==',['get','role'],'conflict'],
       paint:{'line-color':'#e43a48','line-width':6,'line-dasharray':[1.1,.85]}})
-    this.map.addLayer({id:'seam-contact',source:'seam-preview',type:'circle',filter:['all',['==',['geometry-type'],'Point'],['!=',['get','role'],'direction'],['!=',['get','role'],'unverified-berth']],
+    this.map.addLayer({id:'seam-contact',source:'seam-preview',type:'circle',filter:['all',['==',['geometry-type'],'Point'],['!=',['get','role'],'direction'],['!=',['get','role'],'unverified-berth'],['!=',['get','role'],'conflicting-berth']],
       paint:{'circle-radius':7,'circle-color':['match',['get','role'],'arrival','#2365c0','departure','#be6418','#7c3ca9'],
         'circle-stroke-color':'#fff','circle-stroke-width':2}})
     this.map.addLayer({id:'seam-continuous-reference',source:'seam-preview',type:'line',
       filter:['==',['get','role'],'continuous-reference'],layout:{'line-cap':'round','line-join':'round'},
       paint:{'line-color':'#7652a5','line-width':4.75,'line-opacity':.9}})
     this.map.addLayer({id:'seam-unverified-berth',source:'seam-preview',type:'circle',
-      filter:['==',['get','role'],'unverified-berth'],
-      paint:{'circle-radius':8,'circle-color':'#fff','circle-stroke-color':'#8759b4','circle-stroke-width':2}})
+      filter:['in',['get','role'],['literal',['unverified-berth','conflicting-berth']]],
+      paint:{'circle-radius':8,'circle-color':'#fff','circle-stroke-color':['match',['get','role'],'conflicting-berth','#b3273c','#8759b4'],'circle-stroke-width':2}})
     this.map.addLayer({id:'operation-focus',source:'operation-focus',type:'line',
       layout:{'line-cap':'round','line-join':'round'},
       paint:{'line-color':['to-color',['get','tint'],'#218697'],'line-width':4.5,'line-opacity':.94}},'train-route')

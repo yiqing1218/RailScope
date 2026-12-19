@@ -43,6 +43,7 @@ try {
  assert.equal(row.reason,'连续参考走法／端点待核');
  assert.equal(row.clips,undefined);
  const options=row.reference_preview;
+ const mustDiagnose=process.env.RS_EXPECT_C903_CONTACTS==='1';
  assert.equal(options.length,2);
  for(const x of options){
   const ref=local.rows[0].candidate_options.find(c=>c.key===x.key);
@@ -52,6 +53,11 @@ try {
   assert.deepEqual(x.anchors[0],x.geometry.coordinates[0][0]);
   assert.deepEqual(x.anchors[1],x.geometry.coordinates.at(-1).at(-1));
   assert.ok(x.geometry.coordinates.every(coords=>coords.length>=2));
+  if(mustDiagnose){
+   assert.ok(x.railway_names?.some(n=>n==='沪昆线')&&x.railway_names?.some(n=>n==='沪昆客线'));
+   assert.ok(x.railway_names.every(n=>!/^([CDG][0-9]+)+$/i.test(n)));
+   assert.ok(x.contact_conflicts?.every(v=>typeof v==='string'&&v.length>0));
+  }
  }
  const ui=async expression=>call('(()=>{'+expression+'})()');
  await poll(()=>ui('return !!document.querySelector("[aria-label=国铁运营日]")'));
@@ -62,6 +68,11 @@ try {
  await poll(()=>ui('return document.querySelector(".shared-record[data-state=candidate]")?.textContent.includes("连续参考走法／端点待核");'));
  assert.equal(await ui('return document.querySelectorAll(".shared-record[data-state=failed]").length'),0);
  assert.equal(await ui('return document.querySelector("[aria-label=连续参考走法]").options.length'),2);
+ if(mustDiagnose){
+   assert.equal(await ui('return document.querySelectorAll("[data-departure-contact=conflict]").length'),1);
+   assert.equal(await ui('return document.querySelectorAll("[data-arrival-contact=conflict]").length'),1);
+   assert.ok(await ui('return document.querySelector(".shared-record").innerText.includes("沪昆客线")'));
+ }
  await poll(()=>ui('const b=[...document.querySelectorAll(".shared-row-tools button")].find(x=>x.textContent==="查看整段参考");if(!b)return false;b.click();return true;'));
  await new Promise(r=>setTimeout(r,1800));
  const screen=await call("",'Page.captureScreenshot',{format:'png'});
@@ -72,7 +83,7 @@ try {
  },0),0);
  const distancesKm=options.map(distance);
  assert.ok(distancesKm.every(x=>x>130&&x<150),'a partial shape or synthetic shortcut must not pass');
- const stats={day,run,distancesKm,status:row.status,committed:false,ready:local.ready,passenger_verified:local.passenger_verified,counts:options.map(x=>x.geometry.coordinates.length)};
+ const stats={day,run,distancesKm,railway_names:options.map(x=>x.railway_names),confirmed_candidate_conflicts:options.map(x=>x.contact_conflicts),status:row.status,committed:false,ready:local.ready,passenger_verified:local.passenger_verified,counts:options.map(x=>x.geometry.coordinates.length)};
  await writeFile(join(out,'C903-continuous-native.json'),JSON.stringify(stats,null,2));
  console.log(JSON.stringify(stats));
  const witnessDay='2026-11-30';

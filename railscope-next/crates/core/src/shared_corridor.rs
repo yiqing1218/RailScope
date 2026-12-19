@@ -44,6 +44,17 @@ fn read_tracks(g:&Connection,path:&[Clip])->Result<HashMap<String,Track>> {
     Ok(out)
 }
 
+pub(crate) fn candidate_railway_names(g:&Connection,path:&[Clip])->Vec<String>{
+    let Ok(assets)=read_tracks(g,path)else{return Vec::new()};
+    let mut out=Vec::new();
+    for (_,_,lines,legal) in spans(path,&assets){
+        if !legal||lines.len()!=1 {continue}
+        let name=lines.into_values().next().unwrap();
+        if meaningful_name(&name)&&out.last()!=Some(&name){out.push(name)}
+    }
+    out
+}
+
 fn has_relation_members(g:&Connection)->Result<bool>{
     Ok(g.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='source_relation_member')",
         [],|r|r.get(0))?)
@@ -366,6 +377,13 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
         let stops = timetable_stops(b,run)?;
         let sidecar=load_partial(partial,scope,day,run,&stops).unwrap_or_default();
         projection=partial_projection(g,&v,&stops,&sidecar,name.starts_with(['G','D','C','S']),junction_names.as_ref())?;
+        if let Some(db)=junction_names.as_ref() {
+            for row in &mut projection {
+                if let Some(options)=row["reference_preview"].as_array_mut(){
+                    for v in options {read_candidate_contacts(db,day,run,v);}
+                }
+            }
+        }
         // An unbound run is not a corridor. These are repair windows, not
         // concatenated full edges pretending to be a connected shared route.
         // The repair engine owns the clipped candidates and exact station seams.
@@ -386,6 +404,26 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
     let proof=projection.first().map(|r|r["presentation_proof"].clone());
     Ok(json!({"day":day,"run":run,"code":name,"group":null,"refs":[],"rows":rows,"projection":projection,
         "presentation_proof":proof,"first":a,"last":z}))
+}
+
+// Optional immutable scoped proof. A missing match or conflicting evidence
+// cannot turn a station candidate red. No inferred actual arrival/berth.
+fn read_candidate_contacts(db:&Connection,day:&str,run:&str,v:&mut Value){
+    let (Some(variant),Some(clips))=(v["key"].as_str(),v["end_tracks"].as_array())else{return};
+    let Ok(mut q)=db.prepare_cached("SELECT DISTINCT evidence FROM continuous_contact
+       WHERE day=?1 AND run=?2 AND variant=?3 AND side=?4 AND edge=?5 AND forward=?6 AND fraction=?7 LIMIT 2")
+       else{return};
+    let mut proofs=Vec::new();
+    for (i,side) in ["departure","arrival"].into_iter().enumerate(){
+        let proof=clips.get(i).and_then(|c|{
+            let (edge,forward,at)=(c[0].as_str()?,c[1].as_bool()?,c[if i==0{2}else{3}].as_f64()?);
+            let matches=q.query_map(params![day,run,variant,side,edge,forward,at],|r|r.get::<_,String>(0)).ok()?
+                .collect::<rusqlite::Result<Vec<_>>>().ok()?;
+            (matches.len()==1&& !matches[0].trim().is_empty()&&matches[0].chars().count()<=280).then(||matches[0].clone())
+        });
+        proofs.push(proof);
+    }
+    v["contact_conflicts"]=json!(proofs);
 }
 
 #[derive(Debug)]

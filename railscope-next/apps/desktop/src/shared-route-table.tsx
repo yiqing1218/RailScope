@@ -17,7 +17,7 @@ type Passage={arrival:End;departure:End;reason:string;clips?:Clip[]}
 type Junction={status:string;incoming:{id:string;name:string};outgoing:{id:string;name:string};
   entry:End;exit:End;reason:string;clips:Clip[];anchor_group?:string|null;anchor_label?:string|null;
   internal_rows?:{from:End;to:End;diagnostics?:{index:number;from:string;to:string;reason:string}[]}[]}
-type ContinuousReference={key:string;seconds:number;lines:string[];geometry:MultiLineString;anchors:[[number,number],[number,number]]}
+type ContinuousReference={key:string;seconds:number;railway_names?:string[];contact_conflicts?:[string|null,string|null];geometry:MultiLineString;anchors:[[number,number],[number,number]]}
 type Segment={reference_preview?:ContinuousReference[];from:End|null;to:End|null;junction?:Junction;internal_points?:Passage[];display_continuation?:boolean;short_connector?:boolean;line_id?:string|null;line_name?:string|null;status:string;reason?:string;evidence?:string
   local_index?:number;trace?:[string,boolean][]|null;diagnostics?:{index:number;from:string;to:string;reason:string}[]}
 type Readback={group?:string|null;reference_source?:string;refs:{code:string;run:string}[];rows:Segment[];
@@ -165,7 +165,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showReference,
     return {type:'FeatureCollection',features:[
       {type:'Feature',properties:{role:'continuous-reference'},geometry:{type:'MultiLineString',coordinates:paths}},
       ...value.anchors.map((point,i)=>({type:'Feature' as const,
-        properties:{role:'unverified-berth',endpoint:i},
+        properties:{role:value.contact_conflicts?.[i]?'conflicting-berth':'unverified-berth',endpoint:i},
         geometry:{type:'Point' as const,coordinates:point}})),
     ]}
   }
@@ -381,7 +381,12 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showReference,
     {data&&!data.group&&<p className="corridor-hint">已核验区段和缺口前后都可编辑。红行只标出缺失区段或未通过的接续；区段通过不等于整趟已入库。</p>}
     {rows.map((r,i)=>{
       const terminal=i===rows.length-1
-      return <div className="shared-record" id={'shared-row-'+r.key} key={r.key} data-state={r.status} data-active={active===r.key}
+      const startReference=r.key===previewRow?.key?referenceVariant:r.segment?.reference_preview?.[0]
+      const previous=rows[i-1]
+      const endReference=previous?.key===previewRow?.key?referenceVariant:previous?.segment?.reference_preview?.[0]
+      const departureConflict=startReference?.contact_conflicts?.[0]
+      const arrivalConflict=endReference?.contact_conflicts?.[1]
+      return <div className="shared-record" id={'shared-row-'+r.key} key={r.key} data-state={r.status} data-active={active===r.key} data-departure-contact={departureConflict?"conflict":startReference?"unverified":undefined} data-arrival-contact={arrivalConflict?"conflict":endReference?"unverified":undefined}
         tabIndex={0} role="group" aria-label={'通道第 '+(i+1)+' 行'} aria-current={active===r.key||undefined}
         onClick={()=>selectRow(r.key)} onKeyDown={e=>{
           if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();selectRow(r.key)}
@@ -392,11 +397,15 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showReference,
             onClick={()=>setDraftLine(r.key,line,true)}>{line.name}</button>)}
         </div>}
         <div className="shared-grid" data-testid="two-column-row">
+          <div className="shared-end-contact">
           <EndpointCell snapshot={snapshot} end={r.end} locked={i===0||terminal} disabled={!enabled}
             incoming={rows[i-1]?.line} fromPlace={rows[i-1]?.end?.place_id??rows[i-1]?.end?.id} outgoing={r.line} onPick={e=>endpoint(i,e)} onIntermediate={rows.length<384?c=>insertIntermediate(i,c):undefined}/>
+          {departureConflict&&<small className="shared-fault" title={departureConflict}>出向：参考停点不贴已绘站台</small>}
+          {arrivalConflict&&<small className="shared-fault" title={arrivalConflict}>来向：参考停点不贴已绘站台</small>}
+          </div>
           {terminal?<output aria-label="终点无后续线路">—</output>:
             <LineCell snapshot={snapshot} value={r.line} from={r.end} to={rows[i+1]?.end} disabled={!enabled}
-              knownTrace={r.status!=='failed'&&!!(r.segment?.trace?.length||r.segment?.reference_preview?.length)} connector={r.segment?.short_connector}
+              knownTrace={r.status!=='failed'&&!!(r.segment?.trace?.length||r.segment?.reference_preview?.length)} connector={r.segment?.short_connector} referenceLabel={startReference?.railway_names?.join(' → ')}
               onPick={line=>setDraftLine(r.key,line)}/>}
         </div>
         {r.status==='failed'&&<small className="shared-fault">{r.segment?.reason||'走法待核定'}</small>}
@@ -404,7 +413,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showReference,
         {r.status==='pending'&&<small className="shared-row-label" data-tone="pending">邻接待复核</small>}
         {r.status==='candidate'&&<small className="shared-row-label" data-tone="pending">{r.segment?.reason||'参考待核验'}</small>}
         {previewRow?.key===r.key&&referenceVariant&&r.status==='candidate'&&<div className="shared-row-tools">
-          <small>紫线为有向轨道参考走法；空心标记是参考走法两端，不是已经确认的乘降位置。仅供核对，不参与回放。</small>
+          <small>紫线是连续参考走法；空心标记是参考停点。紫圈待核，红圈表示当前参考停点与已绘站台有冲突；不代表当天真实用道，不参与回放。</small>
           <button type="button" className="secondary compact" onClick={()=>showReference?.(renderReference(referenceVariant),true)}>查看整段参考</button>
           <button type="button" className="secondary compact" onClick={()=>locate(referenceVariant.anchors[0])}>起站参考位置</button>
           <button type="button" className="secondary compact" onClick={()=>locate(referenceVariant.anchors[1])}>终站参考位置</button>
@@ -620,7 +629,7 @@ function CellPicker({label,value,placeholder,disabled,readOnly,options,notice,fi
     </div>}
   </div>
 }
-function LineCell({snapshot,value,from,to,disabled,onPick,knownTrace,connector}:{snapshot:string;value:Line|null;from?:End|null;to?:End|null;disabled:boolean;knownTrace?:boolean;connector?:boolean;onPick:(l:Line)=>void}){
+function LineCell({snapshot,value,from,to,disabled,onPick,knownTrace,connector,referenceLabel}:{snapshot:string;value:Line|null;from?:End|null;to?:End|null;disabled:boolean;knownTrace?:boolean;connector?:boolean;referenceLabel?:string;onPick:(l:Line)=>void}){
   const [open,setOpen]=useState(false), [name,setName]=useState(''),[busy,setBusy]=useState(false)
   const [results,setResults]=useState<Line[]>([]),[note,setNote]=useState('')
   const left=lineCatalogAnchor(from),right=anchor(to,true)
@@ -638,7 +647,7 @@ function LineCell({snapshot,value,from,to,disabled,onPick,knownTrace,connector}:
   const notice=busy?'正在查找候选线路…':note||(!open?'':!options.length
     ?'未找到运营国铁线路。可输入线路名称，或从地图选线。'
     :options.some(x=>x.hint===evidenceLabel.nearby)?'附近线路可以先填；接轨需另行核验。':'')
-  return <CellPicker label="选择驶向下一端点的线路" placeholder={connector?'短联络段 · 线名待核':knownTrace?'已算通道 · 线名待核':'选择或输入线路'} value={value?{key:value.id,label:value.name,pick:()=>{}}:undefined}
+  return <CellPicker label="选择驶向下一端点的线路" placeholder={referenceLabel||(connector?'短联络段 · 线名待核':knownTrace?'已算通道 · 线名待核':'选择或输入线路')} value={value?{key:value.id,label:value.name,pick:()=>{}}:undefined}
     disabled={disabled} open={open} onOpen={setOpen}
     filter={name} onFilter={setName} options={options} notice={notice}/>
 }
