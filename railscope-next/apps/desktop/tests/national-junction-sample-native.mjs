@@ -51,7 +51,11 @@ const cdp=(method,params={})=>new Promise((ok,bad)=>{
 })
 async function evaluate(expression){
   const x=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true})
-  if(x.exceptionDetails)throw Error(x.exceptionDetails.exception?.description??x.exceptionDetails.text)
+  if(x.exceptionDetails){
+    const exception=x.exceptionDetails.exception
+    const detail=exception?.value
+    throw Error(typeof detail==='string'?detail:detail?JSON.stringify(detail):exception?.description??x.exceptionDetails.text)
+  }
   return x.result.value
 }
 const invoke=(name,args={})=>evaluate('window.__TAURI_INTERNALS__.invoke('+JSON.stringify(name)+','+JSON.stringify(args)+')')
@@ -83,6 +87,7 @@ const validClip=c=>Array.isArray(c)&&c.length===4&&typeof c[0]==='string'&&typeo
 
 async function audit(input){
   const d=await invoke('national_repair',{snapshot,request:{action:'shared',day:input.day,run:input.run}})
+    .catch(e=>{throw Error('读取正式车次/编排通道：'+e.message)})
   assert.equal(d.day,input.day);assert.equal(d.run,input.run)
   if(input.expected==='completed'){
     assert.ok(d.group&&d.corridor,'completed sample lost the existing reference')
@@ -137,6 +142,7 @@ async function audit(input){
   for(let i=0;i<requests.length;i+=4){
     await Promise.all(requests.slice(i,i+4).map(async p=>{
       const signed=await invoke('national_repair',{snapshot,request:{action:'ports',query:{operation:'junction_trace',clips:p.clips}}})
+        .catch(e=>{throw Error('读取第 '+p.row+' 行 '+p.kind+'：'+e.message)})
       assert.equal(signed.length,p.clips.length,p.kind+' count at row '+p.row)
       for(const [j,hit]of signed.entries()){
         const raw=p.clips[j]
