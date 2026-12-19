@@ -2,7 +2,7 @@
 use anyhow::{Context,Result,ensure};
 use geo::{Closest,ClosestPoint,Coord,Euclidean,Distance,Geometry,Intersects,Line,MapCoords,Point};
 use geozero::{ToGeo,wkb::Wkb};
-use rusqlite::{Connection,params};
+use rusqlite::{Connection,OptionalExtension,params};
 use serde::{Deserialize,Serialize};
 use serde_json::{Value,json};
 use sha2::{Digest,Sha256};
@@ -114,8 +114,8 @@ fn floor_has_original_face(g:&Connection,face:&Face)->Result<bool>{
  // original boarding edge. Query only the tiny exact connector envelope.
  let line=Line::new(Coord{x:0.,y:0.},Coord{x:q.x(),y:q.y()});
  let x=rail.x()+q.x()/mx;let y=rail.y()+q.y()/scale;
- let mut obstacles=g.prepare("SELECT p.wgs84_wkb FROM spatial s JOIN geometry p ON p.rowid=s.rowid
-      JOIN entity rail ON rail.id=p.entity_id WHERE rail.kind='rail' AND rail.status='operating'
+ let mut obstacles=g.prepare("SELECT p.wgs84_wkb FROM spatial s CROSS JOIN geometry p ON p.rowid=s.rowid
+      CROSS JOIN entity rail ON rail.id=p.entity_id WHERE rail.kind='rail' AND rail.status='operating'
       AND rail.id<>?5 AND s.min_x<=?1 AND s.max_x>=?2 AND s.min_y<=?3 AND s.max_y>=?4 LIMIT 65")?;
  let other=obstacles.query_map(params![rail.x().max(x)+1e-8,rail.x().min(x)-1e-8,
     rail.y().max(y)+1e-8,rail.y().min(y)-1e-8,face.edge],|r|r.get::<_,Vec<u8>>(0))?
@@ -139,16 +139,16 @@ pub(crate) fn verify(b:&Connection,g:&Connection,scope:&str,day:&str,run:&str,co
  let (real_day,code,rec,active_corridor,start,end):(String,String,String,String,i64,i64)=b.query_row(
  "SELECT day,code,record,corridor,departure,arrival FROM run WHERE id=?",[run],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?)))?;
  ensure!(real_day==day&&rec=="dated_plan"&&active_corridor==corridor&&start<end,"wrong running instance");
- ensure!(b.query_row("SELECT count(*) FROM run WHERE corridor=?",[corridor],|r|r.get::<_,i64>(0))?==1,"corridor may not be reused");
+ ensure!(b.query_row("SELECT count(*) FROM run WHERE day=? AND corridor=?",params![day,corridor],|r|r.get::<_,i64>(0))?==1,"corridor may not be reused");
  if exists(b,"train_motion_reuse")?{
-   ensure!(!b.query_row("SELECT EXISTS(SELECT 1 FROM train_motion_reuse WHERE target_run=?1 OR source_run=?1)",[run],|r|r.get::<_,bool>(0))?,"automatic date reuse is not admitted");
+   ensure!(!b.query_row("SELECT EXISTS(SELECT 1 FROM train_motion_reuse WHERE target_run=?1)",[run],|r|r.get::<_,bool>(0))?,"automatic date reuse is not admitted");
  }
  let stops=timetable(b,run)?;
  ensure!((2..=64).contains(&stops.len())&&c.legs.len()+1==stops.len()&&c.faces.len()==stops.len()
    &&hash(&serde_json::to_string(&stops)?)==c.stops_sha256&&stops[0].4==Some(start)
    &&stops.last().and_then(|s|s.3)==Some(end),"stale timetable");
- let (kind,encoded_edges,encoded_parts):(String,String,String)=b.query_row("SELECT verification,edges,parts FROM corridor WHERE id=?",[corridor],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
- ensure!(kind=="automatic_reference"&&encoded_edges.len()<2000000&&hash(&encoded_edges)==c.corridor_edges_sha256,"stale signed corridor");
+ let (kind,encoded_edges,encoded_parts,profile):(String,String,String,String)=b.query_row("SELECT verification,edges,parts,profile FROM corridor WHERE id=?",[corridor],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
+ ensure!(profile==corridor&&kind=="automatic_reference"&&encoded_edges.len()<2000000&&hash(&encoded_edges)==c.corridor_edges_sha256,"stale signed corridor");
  let parts:Vec<i64>=serde_json::from_str(&encoded_parts)?;
  let complete:Vec<Clip>=serde_json::from_str(&encoded_edges)?;
  ensure!(parts==c.legs.iter().map(|l|l.id).collect::<Vec<_>>()&&parts.iter().collect::<BTreeSet<_>>().len()==parts.len(),"wrong leg set");
@@ -164,9 +164,9 @@ pub(crate) fn verify(b:&Connection,g:&Connection,scope:&str,day:&str,run:&str,co
    let from=a.4.context("missing departure")?;
    let to=z.3.context("missing arrival")?;
    let duration=to.checked_sub(from).context("invalid timetable")?;
-   let (origin,destination,edges,points):(String,String,String,String)=b.query_row(
-    "SELECT origin,destination,edges,points FROM leg WHERE id=?",[l.id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
-   ensure!(origin==a.1&&destination==z.1&&edges.len()<2000000&&points.len()<4000000
+   let (origin,destination,edges,points,profile):(String,String,String,String,String)=b.query_row(
+    "SELECT origin,destination,edges,points,profile FROM leg WHERE id=?",[l.id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?)))?;
+   ensure!(profile==corridor&&origin==a.1&&destination==z.1&&edges.len()<2000000&&points.len()<4000000
      &&hash(&edges)==l.signed_clips_sha256&&hash(&points)==l.clipped_geometry_sha256,"stale leg geometry/cuts");
    let path:Vec<Clip>=serde_json::from_str(&edges)?;
    let allowed:BTreeSet<String>=l.declared_yard.iter().cloned().collect();
@@ -183,7 +183,6 @@ pub(crate) fn verify(b:&Connection,g:&Connection,scope:&str,day:&str,run:&str,co
    };
    append_motion(&mut expected_motion,from,to,0);
    if i+1<c.legs.len(){append_motion(&mut expected_motion,to,z.4.context("missing dwell departure")?,2);}
-   ensure!(!b.query_row("SELECT EXISTS(SELECT 1 FROM motion WHERE leg=?1 AND (run<>?2 OR day<>?3))",params![l.id,run,day],|r|r.get::<_,bool>(0))?,"scoped leg referenced by another instance");
    yard.extend(allowed);
    signed.extend(path);
  }
@@ -201,23 +200,43 @@ pub(crate) fn filter_projected(b:&Connection,g:Option<&Connection>,scope:&str,v:
  if marker_ids.is_empty()&&(!national||!v["day"].is_string()){return Ok(())}
  let query_id=serde_json::to_string(&marker_ids)?;
  let observed=if national{v["day"].as_str().unwrap_or("").to_owned()}else{String::new()};
- let mut q=b.prepare("SELECT r.id,r.day,r.corridor FROM run r
- WHERE (r.id IN (SELECT value FROM json_each(?1)) OR (r.day=?2 AND ?2<>'')) AND r.corridor LIKE ?3")?;
- let mut candidates=q.query_map(params![query_id,observed,format!("{PREFIX}%")],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?)))?
+ let mut q=b.prepare("SELECT r.id,r.day,r.corridor FROM run r JOIN json_each(?1) j ON r.id=j.value WHERE r.corridor LIKE ?3
+ UNION SELECT r.id,r.day,r.corridor FROM run r WHERE r.day=?2 AND ?2<>'' AND r.corridor LIKE ?3")?;
+ let candidates=q.query_map(params![query_id,observed,format!("{PREFIX}%")],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?)))?
   .collect::<rusqlite::Result<Vec<_>>>()?;
- // If a malformed alias is manually attached to a scoped donor, it cannot
- // borrow the donor's exemption (even though national::frame can resolve it).
  let mut denied=BTreeMap::<String,String>::new();
- if exists(b,"train_motion_reuse")?{
-   let mut alias=b.prepare("SELECT x.target_run,r.day FROM train_motion_reuse x
-    JOIN run donor ON donor.id=x.source_run JOIN run r ON r.id=x.target_run
-    WHERE x.target_run IN (SELECT value FROM json_each(?1)) AND donor.corridor LIKE ?2")?;
-   for row in alias.query_map(params![query_id,format!("{PREFIX}%")],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?)))?{
-        let (id,day)=row?;denied.insert(id,day);
-   }
+ let mut allowed=BTreeMap::<String,String>::new();
+ for (id,day,corridor) in candidates{
+    if g.is_some_and(|canonical|verify(b,canonical,scope,&day,&id,&corridor).is_ok()){allowed.insert(id,corridor);}
+    else{denied.insert(id,day);}
  }
- for (id,day,corridor) in candidates.drain(..){
-    if !g.is_some_and(|canonical|verify(b,canonical,scope,&day,&id,&corridor).is_ok()){denied.insert(id,day);}
+ // Check the leg that actually produced each marker. Scoped leg identity
+ // travels through both normal and reused motion queries, but is never exposed.
+ if details{
+   if let Some(id)=object_id.as_ref(){
+    if exists(b,"train_motion_reuse")? && b.query_row("SELECT EXISTS(SELECT 1 FROM train_motion_reuse x
+        JOIN run donor ON donor.id=x.source_run WHERE x.target_run=?1 AND donor.corridor LIKE ?2)",
+        params![id,format!("{PREFIX}%")],|r|r.get::<_,bool>(0))?{
+       denied.insert(id.clone(),v["day"].as_str().unwrap_or("").to_owned());
+    }
+    let with_profile=b.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('leg') WHERE name='profile')",[],|r|r.get::<_,bool>(0))?;
+    if with_profile{
+      let p=b.query_row("SELECT l.profile FROM motion m JOIN leg l ON l.id=m.leg
+          WHERE m.run=?1 AND l.profile LIKE ?2 LIMIT 1",params![id,format!("{PREFIX}%")],|r|r.get::<_,String>(0)).optional()?;
+      if let Some(p)=p{if allowed.get(id)!=Some(&p){denied.insert(id.clone(),v["day"].as_str().unwrap_or("").to_owned());}}
+    }
+   }
+ }else{
+   let markers=if national{v["markers"].as_array_mut()}else{v.as_array_mut()};
+   if let Some(markers)=markers{
+     for m in markers.iter_mut().filter_map(Value::as_object_mut){
+       let stamp=m.remove("__scoped_motion_profile").and_then(|v|v.as_str().map(str::to_owned));
+       let Some(id)=m.get("id").and_then(Value::as_str)else{continue};
+       if let Some(profile)=stamp.filter(|x|x.starts_with(PREFIX)){
+         if allowed.get(id)!=Some(&profile){denied.insert(id.to_owned(),String::new());}
+       }
+     }
+   }
  }
  if let Some(id)=object_id{
    if denied.contains_key(&id){
@@ -320,6 +339,23 @@ fn scoped_permit_exact_real_run_acceptance()->Result<()>{
      db.execute_batch(sql)?;
      check_scope(&negative,&db,&scope,false).with_context(||sql.to_owned())?;
    }
+   let dir=tempfile::tempdir_in(&base)?;
+   let alias_path=dir.path().join(file);
+   std::fs::copy(&source,&alias_path)?;
+   let alias=Connection::open(&alias_path)?;
+   alias.execute("CREATE TEMP TABLE copied AS SELECT * FROM run WHERE id=?",[&id])?;
+   alias.execute("UPDATE copied SET id='unpermitted-test-copy',corridor=NULL",[])?;
+   alias.execute("INSERT INTO run SELECT * FROM copied",[])?;
+   alias.execute("INSERT INTO motion SELECT day,bucket,start,end,'unpermitted-test-copy',leg,stationary FROM motion WHERE run=?",[&id])?;
+   let wrong_detail=research::project_with_canonical(&alias_path,&fallback,&scope,Request::Run{id:"unpermitted-test-copy".to_owned()},Some(&g))?;
+   assert!(wrong_detail["geometry"].is_null()&&wrong_detail["scope_simulation_withheld"]==true);
+   for national in [false,true]{
+     let req=if national{Request::NationalFrame{day:day.clone(),seconds:at}}else{Request::Frame{day:day.clone(),seconds:at}};
+     let marker=research::project_with_canonical(&alias_path,&fallback,&scope,req,Some(&g))?;
+     assert!(!point_missing(&marker,&id,national));
+     assert!(point_missing(&marker,"unpermitted-test-copy",national));
+   }
+   drop(alias);
    drop(live);
    assert!(sec>=0);
    println!("{file}: exact formal shared + route detail + both native-source frame APIs; 13 invalid-state negatives");

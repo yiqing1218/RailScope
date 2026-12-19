@@ -459,10 +459,13 @@ fn frame(db: &Connection, day: &str, seconds: i64) -> Result<Value> {
           WHERE i.representative_run=r.id AND n.evidence_id IS NOT NULL AND s.departure<=c.t
           ORDER BY n.from_seq DESC LIMIT 1),r.code)"
     } else { "r.code" };
+    let scoped_profile=if db.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('leg') WHERE name='profile')",[],|r|r.get::<_,bool>(0))?{
+        "CASE WHEN l.profile LIKE 'scoped-passenger-simulation:%' THEN l.profile ELSE NULL END"
+    }else{"NULL"};
     // Reuse only source motion; identity, date and label belong to the target run.
     let reuse = if has_motion_reuse(db)? {
         format!("UNION ALL
-         SELECT r.id,{code},m.start,m.end,m.stationary,l.points,c.t
+         SELECT r.id,{code},m.start,m.end,m.stationary,l.points,c.t,{scoped_profile}
          FROM clocks c
          CROSS JOIN train_motion_reuse x ON x.target_day=c.day
          CROSS JOIN run r ON r.id=x.target_run AND r.day=x.target_day
@@ -476,7 +479,7 @@ fn frame(db: &Connection, day: &str, seconds: i64) -> Result<Value> {
     let mut stmt = db.prepare(&format!(
         "WITH offsets(n) AS (VALUES(-2),(-1),(0),(1),(2),(3)),
          clocks(day,t) AS (SELECT date(?1,printf('%+d days',n)),?2-n*86400 FROM offsets)
-         SELECT r.id,{code},m.start,m.end,m.stationary,l.points,c.t
+         SELECT r.id,{code},m.start,m.end,m.stationary,l.points,c.t,{scoped_profile}
          FROM clocks c CROSS JOIN motion m CROSS JOIN run r ON r.id=m.run
          CROSS JOIN leg l ON l.id=m.leg
          WHERE c.t>=0 AND m.day=c.day AND m.bucket=c.t/600 AND m.start<=c.t AND m.end>c.t
@@ -492,11 +495,12 @@ fn frame(db: &Connection, day: &str, seconds: i64) -> Result<Value> {
             r.get::<_, i64>(4)?,
             r.get::<_, String>(5)?,
             r.get::<_, i64>(6)?,
+            r.get::<_, Option<String>>(7)?,
         ))
     })?;
     let mut result = vec![];
     for row in rows {
-        let (id, label, start, end, stationary, shape, clock) = row?;
+        let (id, label, start, end, stationary, shape, clock, profile) = row?;
         let shape: Vec<[f64; 3]> = serde_json::from_str(&shape)?;
         let fraction = match stationary {
             1 => 0.,
@@ -504,7 +508,9 @@ fn frame(db: &Connection, day: &str, seconds: i64) -> Result<Value> {
             _ => (clock - start) as f64 / (end - start) as f64,
         };
         if let Some(point) = point_at(&shape, fraction) {
-            result.push(json!({"id":id,"label":label,"point":point}));
+            let mut marker=json!({"id":id,"label":label,"point":point});
+            if let Some(p)=profile{marker["__scoped_motion_profile"]=json!(p);}
+            result.push(marker);
         }
     }
     Ok(json!(result))

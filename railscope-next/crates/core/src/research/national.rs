@@ -100,8 +100,11 @@ pub(super) fn frame(db: &Connection, day: &str, s: i64) -> Result<Value> {
     } else {
         "r.code"
     };
+    let scoped_profile=if db.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('leg') WHERE name='profile')",[],|r|r.get::<_,bool>(0))?{
+        "CASE WHEN l.profile LIKE 'scoped-passenger-simulation:%' THEN l.profile ELSE NULL END"
+    }else{"NULL"};
     let cols = format!(
-        "r.id,{code},r.day,r.category,m.start,m.end,m.stationary,l.points,c.t,r.corridor IS NOT NULL,m.leg"
+        "r.id,{code},r.day,r.category,m.start,m.end,m.stationary,l.points,c.t,r.corridor IS NOT NULL,m.leg,{scoped_profile}"
     );
     let valid = format!("m.bucket=c.t/600 AND m.start<=c.t AND c.t<m.end AND {ACTIVE}");
     let reuse = if has_motion_reuse(db)? {
@@ -132,10 +135,11 @@ pub(super) fn frame(db: &Connection, day: &str, s: i64) -> Result<Value> {
             r.get::<_, i64>(8)?,
             r.get::<_, bool>(9)?,
             r.get::<_, i64>(10)?,
+            r.get::<_, Option<String>>(11)?,
         ))
     })? {
         use std::collections::btree_map::Entry;
-        let (id, label, origin, category, start, end, stationary, shape, t, has_reference, leg) =
+        let (id, label, origin, category, start, end, stationary, shape, t, has_reference, leg, profile) =
             row?;
         let signature = (start, end, stationary, leg);
         match witnesses.entry(id.clone()) {
@@ -157,6 +161,8 @@ pub(super) fn frame(db: &Connection, day: &str, s: i64) -> Result<Value> {
                 let marker=serde_json::from_str::<Vec<[f64;3]>>(&shape).ok().and_then(|s|point_at(&s,f))
                     .filter(|p|p.iter().all(|v|v.is_finite())).map(|point|json!({"id":id,"label":label,"point":point,"day":origin,
                       "origin_operating_date":origin,"category":category,"has_reference":has_reference})).unwrap_or(Value::Null);
+                let mut marker=marker;
+                if let Some(p)=profile.as_ref(){if marker.is_object(){marker["__scoped_motion_profile"]=json!(p);}}
                 place.insert(Some((signature, marker)));
             }
         }
