@@ -85,7 +85,7 @@ if(process.env.RS_REQUIRE_JUNCTION_LABELS==='1'){
   const byPass=data.projection.findIndex(r=>r.internal_points?.length)
   const failed=data.projection.findIndex(r=>r.status==='failed')
   const change=data.projection.findIndex(r=>r.junction?.status==='verified')
-  for(const position of [byPass,change,failed].filter(i=>i>=0)){
+  for(const position of new Set([byPass,change,failed].filter(i=>i>=0))){
     await js(`document.querySelectorAll(".shared-record")[${position}].querySelector(".shared-junction-button").click()`)
     await wait(()=>js('!!document.querySelector(".shared-junction-detail")'),'open junction details')
     assert.equal(await js('document.querySelectorAll(".shared-junction-detail").length'),1)
