@@ -448,7 +448,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showReference,
             onClick={()=>setDetailsKey(k=>k===r.key?undefined:r.key)}>接轨详情</button>
           {detailsKey===r.key&&<JunctionDetails key={r.key} snapshot={snapshot} row={r}
             previous={rows[i-1]?.line??null}
-            previousRow={rows[i-1]} terminal={terminal} stage={stage} displayAnchor={displayAnchor} reference={terminal?endReference:startReference}
+            previousRow={rows[i-1]} origin={i===0} terminal={terminal} stage={stage} displayAnchor={displayAnchor} reference={terminal?endReference:startReference}
             nextEnd={rows[i+1]?.end}
             onPick={enabled&&!terminal?e=>endpoint(i,e):undefined}
             onDiagnostic={renderRepair?q=>pickDiagnostic(r,q):undefined}/>}
@@ -486,8 +486,8 @@ function readableEvidence(raw:string){
   }catch{return raw}
 }
 type TraceStep={edge:string;from:string;to:string;from_source:string;to_source:string;way:string;forward:boolean;start:number;end:number;rejection?:string}
-function JunctionDetails({snapshot,row,previous,previousRow,nextEnd,terminal,stage,displayAnchor,reference,onPick,onDiagnostic}:{
-  snapshot:string;row:Draft;previous:Line|null;previousRow?:Draft;nextEnd?:End|null;terminal:boolean;stage?:StationStage;displayAnchor?:ReferenceCall;reference?:ContinuousReference;onPick?:(e:End)=>void;onDiagnostic?:(i:number)=>void
+function JunctionDetails({snapshot,row,previous,previousRow,nextEnd,origin,terminal,stage,displayAnchor,reference,onPick,onDiagnostic}:{
+  snapshot:string;row:Draft;previous:Line|null;previousRow?:Draft;nextEnd?:End|null;origin:boolean;terminal:boolean;stage?:StationStage;displayAnchor?:ReferenceCall;reference?:ContinuousReference;onPick?:(e:End)=>void;onDiagnostic?:(i:number)=>void
 }){
   const segment=row.segment, j=segment?.junction
   const stable=row.status==='bound'||row.status==='candidate'
@@ -555,12 +555,12 @@ function JunctionDetails({snapshot,row,previous,previousRow,nextEnd,terminal,sta
     },120)
     return ()=>{active=false;clearTimeout(timer)}
   },[snapshot,exactSearch])
-  const incomingName=verified?j.incoming.name:previous?.name
-  const outgoingName=terminal?undefined:verified?j.outgoing.name:row.line?.name
+  const incomingName=verified?j.incoming.name:previous?.name??displayRailways(previousRow?.segment?.physical_line_labels)
+  const outgoingName=terminal?undefined:verified?j.outgoing.name:stage?.lines.join(" → ")??row.line?.name??displayRailways(segment?.physical_line_labels)
   const label=j?.anchor_label??displayAnchor?.name??row.end?.name??'待选车站或线路所'
   return <div className="shared-junction-detail" role="region" aria-label="接轨详情">
     <div><strong>{terminal?(incomingName??'来向线路未定')+' → '+label+' · 终到':
-      (incomingName??'来向线路未定')+' → '+label+' → '+(outgoingName??'去向线路未定')}</strong></div>
+      (origin?'始发':incomingName??'来向线路未定')+' → '+label+' → '+(outgoingName??'去向线路未定')}</strong></div>
     {verified?<small>{j.reason}</small>:row.status==='failed'?<small className="shared-fault">{segment?.reason??'缺少已核验的接续'}</small>:
       groups.length?<small>以下是有向轨段和端口证据。实际乘降股道、联锁许可仍按各自核验结果为准。</small>:
         <small>尚无已验证的两线接续。请先设定真实端点和前后线路。</small>}
