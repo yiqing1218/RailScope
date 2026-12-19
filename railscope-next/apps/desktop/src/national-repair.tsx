@@ -116,7 +116,7 @@ export function NationalRepair({snapshot,day,line,show,focus,chooseRun,openLocal
       <div><strong>共用问题 · 在通道中修改</strong><small>{day||'选择运营日'} · 当前快照</small></div></header>
     {board&&<div className="repair-counts">
       <span><b>{board.groups.length}</b>问题组</span><span><b>{board.affected}</b>受影响实例</span>
-      <span><b>{board.applied}</b>运行覆盖</span><span><b>{board.bound} / {board.total}</b>库内参考径路</span>
+      <span title="所选运营日的手动覆盖记录"><b>{board.applied}</b>当日手动覆盖</span><span title="仅统计所选运营日，和全国去重套数不是同一口径"><b>{board.bound} / {board.total}</b>当日参考径路</span>
     </div>}
     {board?.audit==='stale'&&<p className="repair-note">台账拓扑版本不同，历史证据仅供查阅。</p>}
     {board?.audit==='other_day'&&<p className="repair-note">此运营日没有对应台账，列表按实时计划库显示待诊断记录。</p>}

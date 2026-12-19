@@ -1,5 +1,6 @@
 import {useEffect,useId,useRef,useState,type ReactNode} from 'react'
 import {invoke} from '@tauri-apps/api/core'
+import {traceWindow} from './junction-trace-window'
 import type {Geometry} from 'geojson'
 import type {PlanDetail} from './research-data'
 import type {Summary} from './api'
@@ -425,21 +426,23 @@ function JunctionDetails({snapshot,row,previous,next,nextEnd,onPick,onDiagnostic
     ...(verified&&j.clips.length?[{name:'来线→接续→去线',clips:j.clips}]:[]),
     ...passages.filter(p=>p.clips?.length).map((p,i)=>({name:'同线经过 '+(p.arrival.name===p.departure.name?p.arrival.name:[p.arrival.name,p.departure.name].filter(Boolean).join('—'))+' #'+(i+1),clips:p.clips!}))
   ]
-  const [index,setIndex]=useState(0), [trace,setTrace]=useState<TraceStep[]>()
+  const [index,setIndex]=useState(0),[page,setPage]=useState(0), [trace,setTrace]=useState<TraceStep[]>()
   const [traceProblem,setTraceProblem]=useState(''), [lookup,setLookup]=useState('')
   const [choices,setChoices]=useState<End[]>([])
   const [branch,setBranch]=useState<BranchResult>()
   const clips=groups[Math.min(index,Math.max(0,groups.length-1))]?.clips
-  const clipKey=JSON.stringify(clips??[])
+  const window=traceWindow(clips??[],page)
+  const clipKey=JSON.stringify(window.request)
+  const overlap=window.overlap
   useEffect(()=>{
     let active=true
     setTrace(undefined);setTraceProblem('')
     const requested=JSON.parse(clipKey) as Clip[]
     if(requested.length)void query<TraceStep[]>(snapshot,'junction_trace',{clips:requested}).then(r=>{
-      if(active)setTrace(r)
+      if(active)setTrace(r.slice(overlap))
     }).catch(e=>{if(active)setTraceProblem(describeError(e))})
     return ()=>{active=false}
-  },[snapshot,clipKey])
+  },[snapshot,clipKey,overlap])
   const incoming=previous?.id, outgoing=(row.line??next)?.id
   const site=verified?j.anchor_group:row.end?.place_id
   const from=site?{id:site,group:true}:row.end?.nearby?null:anchor(row.end,true)
@@ -483,8 +486,13 @@ function JunctionDetails({snapshot,row,previous,next,nextEnd,onPick,onDiagnostic
     {row.end?.junction_evidence&&<small>站所归属：{readableEvidence(row.end.junction_evidence)}</small>}
     {[row.end,j?.entry,j?.exit].filter((x,i,all)=>x?.yard_detail&&all.findIndex(a=>a?.yard_detail===x.yard_detail)===i)
       .map(e=><small key={e?.yard_detail}>场区参考（不作为站所）：{e?.yard_detail}{e?.yard_evidence?' · '+readableEvidence(e.yard_evidence):''}</small>)}
-    {!!groups.length&&<label>精确轨迹 <select aria-label="选择接轨轨迹" value={String(Math.min(index,groups.length-1))} onChange={e=>setIndex(Number(e.target.value))}>
+    {!!groups.length&&<label>精确轨迹 <select aria-label="选择接轨轨迹" value={String(Math.min(index,groups.length-1))} onChange={e=>{setIndex(Number(e.target.value));setPage(0)}}>
       {groups.map((x,i)=><option key={i} value={i}>{x.name}</option>)}</select></label>}
+    {window.total>1&&<div className="shared-junction-pages" aria-label="轨段明细分页">
+      <button type="button" className="secondary compact" disabled={window.index===0} onClick={()=>setPage(window.index-1)}>上一页</button>
+      <small>{window.start+1}–{window.end} / {clips?.length} · 第 {window.index+1} / {window.total} 页</small>
+      <button type="button" className="secondary compact" disabled={window.index+1>=window.total} onClick={()=>setPage(window.index+1)}>下一页</button>
+    </div>}
     {clips?.length&&!trace&&!traceProblem&&<small role="status">正在读取有向轨段…</small>}
     {traceProblem&&<small role="alert">{traceProblem}</small>}
     {trace&&<ol aria-label="有向轨段明细">{trace.map((x,i)=><li key={i}>

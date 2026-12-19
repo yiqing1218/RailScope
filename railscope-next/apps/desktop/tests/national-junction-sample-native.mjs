@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto'
 import {mkdir,readFile,writeFile,appendFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {performance} from 'node:perf_hooks'
+import {traceWindows} from '../src/junction-trace-window.ts'
 
 const [snapshot,manifestPath,output]=process.argv.slice(2)
 assert.ok(snapshot&&manifestPath&&output,'usage: node national-junction-sample-native.mjs SNAPSHOT IMMUTABLE-MANIFEST OUT-DIR')
@@ -141,16 +142,21 @@ async function audit(input){
   assert.equal(stats.failed,proof.output_failed)
   for(let i=0;i<requests.length;i+=4){
     await Promise.all(requests.slice(i,i+4).map(async p=>{
-      const signed=await invoke('national_repair',{snapshot,request:{action:'ports',query:{operation:'junction_trace',clips:p.clips}}})
-        .catch(e=>{throw Error('读取第 '+p.row+' 行 '+p.kind+'：'+e.message)})
-      assert.equal(signed.length,p.clips.length,p.kind+' count at row '+p.row)
-      for(const [j,hit]of signed.entries()){
-        const raw=p.clips[j]
-        assert.deepEqual([hit.edge,hit.forward,hit.start,hit.end],raw,p.kind+' changed directed sequence at row '+p.row)
-        assert.ok(hit.from&&hit.to&&hit.way,p.kind+' lost stable node / OSM-source readback at row '+p.row)
-        assert.ok(!hit.rejection,p.kind+' failed native revalidation at row '+p.row+': '+hit.rejection)
+      let count=0
+      for(const window of traceWindows(p.clips)){
+        const signed=await invoke('national_repair',{snapshot,request:{action:'ports',query:{operation:'junction_trace',clips:window.request}}})
+          .catch(e=>{throw Error('读取第 '+p.row+' 行 '+p.kind+' 第 '+(window.index+1)+' 页：'+e.message)})
+        assert.equal(signed.length,window.request.length,p.kind+' count at row '+p.row)
+        for(const [j,hit]of signed.entries()){
+          const raw=window.request[j]
+          assert.deepEqual([hit.edge,hit.forward,hit.start,hit.end],raw,p.kind+' changed directed sequence at row '+p.row)
+          assert.ok(hit.from&&hit.to&&hit.way,p.kind+' lost stable node / OSM-source readback at row '+p.row)
+          assert.ok(!hit.rejection,p.kind+' failed native revalidation at row '+p.row+': '+hit.rejection)
+        }
+        count+=signed.length-window.overlap
       }
-      stats.detailClips+=signed.length
+      assert.equal(count,p.clips.length,p.kind+' did not read every clip once at row '+p.row)
+      stats.detailClips+=count
     }))
   }
   return stats
