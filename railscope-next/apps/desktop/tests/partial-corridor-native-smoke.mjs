@@ -39,6 +39,11 @@ const data=await invoke('national_repair',{snapshot,request:{action:'shared',day
 assert.equal(data.group,null,'unbound train is still unbound')
 assert.ok(data.projection?.some(r=>r.trace?.length&&r.line_id),'real directed rows were not populated')
 if(process.env.RS_REQUIRE_GAP!=='0')assert.ok(data.projection.some(r=>r.status==='failed'),'expected a test run with at least one remaining gap')
+if(process.env.RS_REQUIRE_BRACKET==='1'){
+  const rows=data.projection;
+  assert.ok(rows.some((r,i)=>r.status==='failed'&&rows.slice(0,i).some(s=>s.line_id&&s.trace?.length)
+      &&rows.slice(i+1).some(s=>s.line_id&&s.trace?.length)),'real gap has independently populated rows on both sides')
+}
 const code=data.code
 await wait(()=>js('!!document.querySelector("[aria-label=国铁运营日]")'),'national inspector')
 await js(`(()=>{const n=document.querySelector('[aria-label=国铁运营日]');n.value=${JSON.stringify(day)};n.dispatchEvent(new Event('change',{bubbles:true}));})()`)
@@ -59,8 +64,10 @@ const rowControls=ui.map((r,i)=>({i,status:r.status,edit:r.endpoints.some(n=>!n.
 const optionalIndices=[rowControls.find(r=>r.status==='bound')?.i,rowControls.find(r=>r.status==='failed')?.i,ui.length-2]
 for(const i of new Set(optionalIndices.filter(Number.isInteger))){
   assert.ok(Number.isInteger(i))
-  const open=await js(`(()=>{const row=document.querySelectorAll(".shared-record")[${i}];const n=[...row.querySelectorAll("input")].find(x=>!x.readOnly&&!x.disabled);if(!n)return false;n.click();return n.getAttribute('aria-expanded')==='true'||!!n.closest('.one-cell')})()`)
-  assert.ok(open,'row '+i+' has an operable picker')
+  const selector=`[...document.querySelectorAll(".shared-record")[${i}].querySelectorAll("input")].find(x=>!x.readOnly&&!x.disabled)`
+  await js(`(()=>{const n=${selector};if(!n)return false;n.focus();n.click();return true})()`)
+  await wait(()=>js(`(${selector})?.getAttribute('aria-expanded')==='true'`),'row '+i+' opens an operable picker')
+  await js(`(${selector})?.blur()`)
 }
 const editIndex=optionalIndices[0]
 await js(`document.querySelectorAll(".shared-record")[${editIndex}].click()`)

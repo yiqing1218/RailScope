@@ -305,12 +305,16 @@ fn partial_projection(g:&Connection,v:&Value,stops:&[Stop],sidecar:&PartialRows,
         let source=sidecar.get(&i).and_then(|(p,e)|{
             if !calls.is_some_and(|(a,b)|probes.station_known(a.rail.as_deref())&&probes.station_known(b.rail.as_deref())) {return None}
             let proof=serde_json::from_str::<Value>(e).unwrap_or_default();
-            let yard=if proof["kind"]=="scoped_passenger_route"&&proof["scope"]=="partial_draft_only"
-                && proof["station_face_proofs"].as_array().into_iter().flatten().flat_map(|faces|faces.as_array().into_iter().flatten()).any(|face|{
-                  face.as_str().is_some_and(|id|g.query_row("SELECT EXISTS(SELECT 1 FROM source_object
-                    WHERE ref=? AND (json_extract(tags,'$.railway')='platform'
-                      OR json_extract(tags,'$.public_transport')='platform'))",[id],|r|r.get::<_,bool>(0)).unwrap_or(false))
-                }) {
+            let named_platforms=proof["station_face_proofs"].as_array().into_iter().flatten()
+                .flat_map(|faces|faces.as_array().into_iter().flatten())
+                .chain(proof["origin_face"].as_array().into_iter().flatten())
+                .chain(proof["destination_face"].as_array().into_iter().flatten())
+                .chain([&proof["origin_face"],&proof["destination_face"]]);
+            let has_platform=named_platforms.filter_map(Value::as_str).any(|id|
+                g.query_row("SELECT EXISTS(SELECT 1 FROM source_object WHERE ref=? AND
+                    (json_extract(tags,'$.railway')='platform' OR json_extract(tags,'$.public_transport')='platform'))",
+                  [id],|r|r.get::<_,bool>(0)).unwrap_or(false));
+            let yard=if proof["kind"]=="scoped_passenger_route"&&proof["scope"]=="partial_draft_only"&&has_platform {
                 proof["yard_diagnostic_edges"].as_array().into_iter().flatten()
                   .filter_map(Value::as_str).map(str::to_owned).collect::<BTreeSet<_>>()
             }else{BTreeSet::new()};
