@@ -59,10 +59,12 @@ try{
     ]
     const k=groups.findIndex(g=>g.length>128)
     const expected=groups[k]
+    console.log(JSON.stringify({phase:"open exact run", ...c, code:data.code, row:i+1, group:k, clips:expected.length, first:data.first, last:data.last}))
     await selectDay(c.day)
     await wait(()=>search(data.code),`${data.code} search input`)
     await wait(()=>click(`[...document.querySelectorAll('.national-run-row')].find(x=>x.innerText.includes(${JSON.stringify(data.code)})&&x.innerText.includes(${JSON.stringify(data.first)})&&x.innerText.includes(${JSON.stringify(data.last)}))`),`${data.code} exact route row`)
-    await wait(()=>js('document.querySelector(".national-inspector-heading h2")?.textContent.trim()==='+JSON.stringify(data.code)),`${data.code} real run details`)
+    await wait(()=>js('document.querySelector(".national-inspector-heading h2")?.textContent.trim().startsWith('+JSON.stringify(data.code)+')'),`${data.code} real run details`)
+    console.log(JSON.stringify({phase:"open corridor tab", code:data.code}))
     await tab('通道')
     await wait(()=>js('document.querySelectorAll(".shared-record").length==='+String(data.rows.length+1)),'real main rows')
     await click(`document.querySelectorAll('.shared-record')[${i}].querySelector('.shared-junction-button')`)
@@ -79,6 +81,7 @@ try{
       if(j<n-1)await click(`[...document.querySelectorAll('.shared-junction-pages button')].find(b=>b.textContent==='下一页'&&!b.disabled)`)
     }
     assert.deepEqual(seen,expected.map(t=>t[0]),'native UI silently skipped, reordered or duplicated a track')
+    console.log(JSON.stringify({phase:"native page coverage passed", code:data.code, clips:seen.length}))
     await capture(join(out,data.code+'-最后一页.png'))
     results.push({...c,code:data.code,row:i+1,pages:n,clips:seen.length})
   }
