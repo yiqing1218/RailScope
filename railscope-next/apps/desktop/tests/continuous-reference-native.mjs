@@ -64,7 +64,13 @@ try {
  assert.equal(await ui('return document.querySelector("[aria-label=连续参考走法]").options.length'),2);
  const screen=await call("",'Page.captureScreenshot',{format:'png'});
  await writeFile(join(out,'C903-continuous-preview.png'),Buffer.from(screen.data,'base64'));
- const stats={day,run,status:row.status,committed:false,ready:local.ready,passenger_verified:local.passenger_verified,counts:options.map(x=>x.geometry.coordinates.length)};
+ const distance=x=>x.geometry.coordinates.reduce((sum,path)=>sum+path.slice(1).reduce((n,[lon,lat],i)=>{
+  const [x0,y0]=path[i],r=Math.PI/180, a=Math.sin((lat-y0)*r/2)**2+Math.cos(y0*r)*Math.cos(lat*r)*Math.sin((lon-x0)*r/2)**2;
+  return n+12742*Math.asin(Math.min(1,Math.sqrt(a)));
+ },0),0);
+ const distancesKm=options.map(distance);
+ assert.ok(distancesKm.every(x=>x>130&&x<150),'a partial shape or synthetic shortcut must not pass');
+ const stats={day,run,distancesKm,status:row.status,committed:false,ready:local.ready,passenger_verified:local.passenger_verified,counts:options.map(x=>x.geometry.coordinates.length)};
  await writeFile(join(out,'C903-continuous-native.json'),JSON.stringify(stats,null,2));
  console.log(JSON.stringify(stats));
 }finally{w.close()}
