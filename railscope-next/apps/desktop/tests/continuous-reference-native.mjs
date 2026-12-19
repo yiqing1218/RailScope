@@ -75,4 +75,34 @@ try {
  const stats={day,run,distancesKm,status:row.status,committed:false,ready:local.ready,passenger_verified:local.passenger_verified,counts:options.map(x=>x.geometry.coordinates.length)};
  await writeFile(join(out,'C903-continuous-native.json'),JSON.stringify(stats,null,2));
  console.log(JSON.stringify(stats));
+ const witnessDay='2026-11-30';
+ const d=await read({action:'shared',day:witnessDay,run:'GTFS:20261130:1c0000D54603'});
+ assert.ok(d.group&&d.corridor&&d.presentation_proof.clips_unchanged);
+ const large=d.rows.flatMap(r=>r.internal_points??[]).find(r=>r.clips?.length>128);
+ assert.ok(large);
+ let covered=0;
+ for(let start=0;start<large.clips.length;start+=96){
+   const overlap=start>0?1:0, window=large.clips.slice(start-overlap,start+96);
+   const readback=await read({action:'ports',query:{operation:'junction_trace',clips:window}});
+   assert.deepEqual(readback.map(c=>[c.edge,c.forward,c.start,c.end]),window);
+   assert.ok(readback.every(c=>!c.rejection));
+   covered+=readback.length-overlap;
+ }
+ assert.equal(covered,large.clips.length);
+ const gap=await read({action:'shared',day:witnessDay,run:'GTFS:20261130:77000C614220'});
+ assert.equal(gap.group,null);
+ const gaps=gap.projection.filter(r=>r.status==='failed');
+ assert.equal(gaps.length,3);
+ assert.ok(gaps.every(r=>r.reason&&!r.clips&&!r.reference_preview));
+ assert.ok(gap.projection.every(r=>!r.reference_preview));
+ await ui('const e=document.querySelector("[aria-label=国铁运营日]");e.value="2026-11-30";e.dispatchEvent(new Event("change",{bubbles:true}));');
+ await poll(()=>ui('const e=document.querySelector("[aria-label=搜索全国车次]");if(!e)return false;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,"C6142");e.dispatchEvent(new Event("input",{bubbles:true}));return true;'));
+ await poll(()=>ui('const x=[...document.querySelectorAll(".national-run-row")].find(x=>x.textContent.includes("C6142")&&x.textContent.includes('+JSON.stringify(gap.first)+')&&x.textContent.includes('+JSON.stringify(gap.last)+'));if(!x)return false;x.click();return true;'));
+ await poll(()=>ui('const x=[...document.querySelectorAll(".national-work-tabs button")].find(x=>x.textContent==="通道");if(!x)return false;x.click();return true;'));
+ await poll(()=>ui('return document.querySelectorAll(".shared-record[data-state=failed]").length===3;'));
+ const gapScreen=await call("",'Page.captureScreenshot',{format:'png'});
+ await writeFile(join(out,'C6142-red-gaps.png'),Buffer.from(gapScreen.data,'base64'));
+ const witness={D546:{formal:!!d.group,exactPagedClips:covered},C6142:{formal:!!gap.group,redRows:gaps.length,references:0}};
+ await writeFile(join(out,'regression-witness.json'),JSON.stringify(witness,null,2));
+ console.log(JSON.stringify(witness));
 }finally{w.close()}
