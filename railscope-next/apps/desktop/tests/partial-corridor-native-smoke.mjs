@@ -44,6 +44,11 @@ if(process.env.RS_REQUIRE_BRACKET==='1'){
   assert.ok(rows.some((r,i)=>r.status==='failed'&&rows.slice(0,i).some(s=>s.line_id&&s.trace?.length)
       &&rows.slice(i+1).some(s=>s.line_id&&s.trace?.length)),'real gap has independently populated rows on both sides')
 }
+if(process.env.RS_REQUIRE_COMPLETE_DRAFT==='1'){
+  assert.ok(!data.projection.some(r=>r.status==='failed'),'all independently confirmed draft intervals must display')
+  const covered=new Set(data.projection.filter(r=>r.trace?.length).flatMap(r=>r.diagnostics?.map(q=>q.index)??[]))
+  assert.equal(covered.size,12,'G1329 projected all 12 source interval slots')
+}
 const code=data.code
 await wait(()=>js('!!document.querySelector("[aria-label=国铁运营日]")'),'national inspector')
 await js(`(()=>{const n=document.querySelector('[aria-label=国铁运营日]');n.value=${JSON.stringify(day)};n.dispatchEvent(new Event('change',{bubbles:true}));})()`)
@@ -60,6 +65,8 @@ if(process.env.RS_REQUIRE_GAP!=='0')assert.ok(ui.some(r=>r.status==='failed'))
 assert.ok(ui.some(r=>r.status==='bound'))
 assert.ok(ui.slice(1,-1).every(r=>r.endpoints.every(n=>!n.disabled&&!n.readOnly)),'all interior endpoint/line controls stay editable')
 assert.ok(ui.slice(0,-1).every(r=>r.endpoints.some(n=>!n.disabled&&!n.readOnly)),'first-line option stays editable')
+const initialScreenshot=await msg("Page.captureScreenshot",{format:"png"});
+await writeFile(output.replace(/\.json$/,".png"),Buffer.from(initialScreenshot.data,"base64"));
 const rowControls=ui.map((r,i)=>({i,status:r.status,edit:r.endpoints.some(n=>!n.disabled&&!n.readOnly)}))
 const optionalIndices=[rowControls.find(r=>r.status==='bound')?.i,rowControls.find(r=>r.status==='failed')?.i,ui.length-2]
 for(const i of new Set(optionalIndices.filter(Number.isInteger))){
@@ -82,4 +89,4 @@ assert.equal((await readUi()).length,ui.length+1)
 const bound=await invoke('national_repair',{snapshot,request:{action:'shared',day:'2026-12-03',run:'GTFS:20261203:54000G700194'}})
 assert.ok(bound.group&&bound.rows.some(r=>r.status==='bound')&&!bound.projection,'bound corridor still uses official geometry')
 await writeFile(output,JSON.stringify({day,run,rows:data.projection,ui},null,2))
-const screenshot=await msg("Page.captureScreenshot",{format:"png"}); await writeFile(output.replace(/\.json$/,".png"),Buffer.from(screenshot.data,"base64")); ws.close()
+const screenshot=await msg("Page.captureScreenshot",{format:"png"}); await writeFile(output.replace(/\.json$/,"-draft-roundtrip.png"),Buffer.from(screenshot.data,"base64")); ws.close()
