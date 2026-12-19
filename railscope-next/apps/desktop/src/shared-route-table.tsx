@@ -153,8 +153,17 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showReference,
   const variants=previewRow?.segment?.reference_preview
   const referenceVariant=variants?.[variant]??variants?.[0]
   function renderReference(value:ContinuousReference):FeatureCollection {
+    // GeoJSON tiling can drop isolated sub-pixel line pieces at route overview
+    // zoom. Join only coincident, already-ordered physical slice boundaries, so
+    // the route is one visual stroke where possible, not a shortcut across gaps.
+    const paths:MultiLineString['coordinates']=[]
+    for(const slice of value.geometry.coordinates) {
+      const active=paths.at(-1),last=active?.at(-1),first=slice[0]
+      if(active&&last&&first&&last[0]===first[0]&&last[1]===first[1])for(const p of slice.slice(1))active.push(p)
+      else paths.push([...slice])
+    }
     return {type:'FeatureCollection',features:[
-      {type:'Feature',properties:{role:'continuous-reference'},geometry:value.geometry},
+      {type:'Feature',properties:{role:'continuous-reference'},geometry:{type:'MultiLineString',coordinates:paths}},
       ...value.anchors.map((point,i)=>({type:'Feature' as const,
         properties:{role:'unverified-berth',endpoint:i},
         geometry:{type:'Point' as const,coordinates:point}})),
