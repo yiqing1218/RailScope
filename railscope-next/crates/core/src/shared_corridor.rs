@@ -15,6 +15,7 @@ type Clip=(String,bool,f64,f64);
 #[derive(Clone,Debug,Default)]
 struct Track {
     from:String,to:String,forward:bool,reverse:bool,active:bool,meters:f64,
+    class:String,lifecycle:String,
     lines:BTreeMap<String,String>,
     memberships:BTreeMap<String,String>,
     local_connector:bool,
@@ -48,7 +49,7 @@ fn read_tracks(g:&Connection,path:&[Clip])->Result<HashMap<String,Track>> {
         "SELECT t.id,t.from_node,t.to_node,t.forward,t.reverse,
          e.kind='rail' AND e.status='operating' AND e.class NOT IN ('unknown','yard','spur','freight'),
          l.id,l.name,t.meters,e.class,json_extract(o.tags,'$.name'),json_extract(o.tags,'$.ref'),
-         json_extract(lo.tags,'$.ref')
+         json_extract(lo.tags,'$.ref'),e.status
          FROM json_each(?1) j JOIN edge t ON t.id=j.value JOIN entity e ON e.id=t.id
          LEFT JOIN source_object o ON o.ref=e.source_ref
          LEFT JOIN line_member m ON m.member_id=t.id
@@ -62,7 +63,7 @@ fn read_tracks(g:&Connection,path:&[Clip])->Result<HashMap<String,Track>> {
         let raw:Option<String>=r.get(10)?;
         let track_ref:Option<String>=r.get(11)?;
         let local=matches!(class.as_str(),"yard"|"siding"|"crossover")||raw.as_deref().is_some_and(connector_name);
-        if !out.contains_key(&key){out.insert(key.clone(),Track{from:r.get(1)?,to:r.get(2)?,forward:r.get(3)?,reverse:r.get(4)?,active:r.get(5)?,meters:r.get(8)?,lines:BTreeMap::new(),memberships:BTreeMap::new(),local_connector:local});}
+        if !out.contains_key(&key){out.insert(key.clone(),Track{from:r.get(1)?,to:r.get(2)?,forward:r.get(3)?,reverse:r.get(4)?,active:r.get(5)?,meters:r.get(8)?,class:class.clone(),lifecycle:r.get(13)?,lines:BTreeMap::new(),memberships:BTreeMap::new(),local_connector:local});}
         if let (Some(id),Some(name))=(r.get::<_,Option<String>>(6)?,r.get::<_,Option<String>>(7)?) {
             if !meaningful_name(&name){continue}
             let member_ref:Option<String>=r.get(12)?;
@@ -299,6 +300,29 @@ fn apply_audited_rows(g:&Connection,names:Option<&Connection>,rows:&mut[Value]){
 fn direction(t:Option<&Track>,d:bool)->bool{
     t.is_some_and(|x|x.active&&(if d{x.forward}else{x.reverse}))
 }
+fn track_guard(t:Option<&Track>,forward:bool)->Option<&'static str>{
+    let Some(t)=t else{return Some("missing_edge")};
+    if !t.active {
+        if t.lifecycle!="operating"{return Some("lifecycle")}
+        return Some(match t.class.as_str(){
+            "yard"=>"yard_scope","spur"=>"spur_scope","freight"=>"freight_scope",
+            "unknown"=>"unknown_class",_=>"ineligible_class",
+        });
+    }
+    if !(if forward{t.forward}else{t.reverse}){return Some("direction")}
+    None
+}
+fn guard_message(g:&str)->&'static str{match g {
+    "yard_scope"=>"运行图把该轨段列为站场股道，通用客运范围未授权；需核对该车次的精确股道进路",
+    "spur_scope"=>"运行图把该轨段列为支线股道，通用客运范围未授权",
+    "freight_scope"=>"运行图把该轨段列为货运股道，通用客运范围未授权",
+    "unknown_class"=>"轨段分类未知，须先核对线路用途",
+    "lifecycle"=>"轨段未标为运营状态，须先核对适用日期",
+    "missing_edge"=>"当前地图版本未找到原参考轨段",
+    "ineligible_class"=>"当前地图版本未把该轨段纳入客运轨段范围",
+    "direction"=>"当前地图未允许参考径路使用的运行方向",
+    _=>"当前图无法核验参考轨段",
+}}
 fn oriented(t:&Track,d:bool)->(&str,&str){if d{(&t.from,&t.to)}else{(&t.to,&t.from)}}
 fn continuous(t:&HashMap<String,Track>,a:&Clip,b:&Clip)->bool{
     let (Some(l),Some(r))=(t.get(&a.0),t.get(&b.0))else{return false};
@@ -402,15 +426,25 @@ fn project_scoped(g:&Connection,path:&[Clip],start:Option<&str>,finish:Option<&s
         let mut to=end(g,to,(z==path.len()).then_some(finish).flatten(),b,true)?;
         operational_identity::set_boundary(&mut from,anchors.get(&i));
         operational_identity::set_boundary(&mut to,anchors.get(&z));
-        out.push(json!({"from":from,"to":to,
+        let guard=(!valid).then(||path[i..z].iter()
+            .filter_map(|c|track_guard(assets.get(&c.0),c.1))
+            .collect::<BTreeSet<_>>());
+        let reason=if let Some(guards)=guard.as_ref(){
+            guards.iter().map(|g|guard_message(g)).collect::<Vec<_>>().join("；")
+        }else if choices.is_empty(){"原参考径路未识别唯一线路".to_owned()}
+        else if choices.len()>1{"有多个来源线路重叠".to_owned()}
+        else if !known{"局部参考未证实运营".to_owned()}else{String::new()};
+        let mut row=json!({"from":from,"to":to,
           "line_id":id,"line_name":label,"line_options":choices,
           "operational_identity":operating.get(&i),
           "status":if !valid&&known{"failed"}else if !known||choices.len()!=1{"candidate"}else{"bound"},
-          "reason":if !valid{"当前图包方向、用途或接续未通过"}else if choices.is_empty(){"原参考轨道未归属到唯一线路"}else if choices.len()>1{"有多条来源线路重叠"}else if !known{"局部参考，未验证整趟"}else{""},
+          "reason":if !valid{reason.as_str()}else if choices.is_empty(){"原参考轨道未归属到唯一线路"}else if choices.len()>1{"有多条来源线路重叠"}else if !known{"局部参考，未验证整趟"}else{""},
           "local_connector":path[i..z].iter().all(|c|assets.get(&c.0).is_some_and(|t|t.local_connector)),
           "track_count":z-i, "span_meters":path[i..z].iter().map(|c|assets.get(&c.0)
               .map_or(f64::INFINITY,|t|t.meters*(c.3-c.2).abs())).sum::<f64>(),
-          "clips":known.then_some(&path[i..z]), "trace":known.then(||path[i..z].iter().map(|x|(&x.0,x.1)).collect::<Vec<_>>())}));
+          "clips":known.then_some(&path[i..z]), "trace":known.then(||path[i..z].iter().map(|x|(&x.0,x.1)).collect::<Vec<_>>())});
+        if let Some(guard)=guard {row["track_guard_reasons"]=json!(guard);}
+        out.push(row);
     }
     Ok(out)
 }
@@ -458,11 +492,11 @@ pub(crate) fn effective_override(b:&Connection,g:&Connection,work:&Connection,de
 pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,local:Option<Value>,partial:&Path,junction_path:Option<&Path>)->Result<Value>{
     let junction_names=junction_path.and_then(|p|open_junction_names(p,scope));
     chrono::NaiveDate::parse_from_str(day,"%Y-%m-%d")?;
-    let (name,a,z,corridor):(String,String,String,Option<String>)=b.query_row(
-        "SELECT r.code,coalesce(a.name,r.origin),coalesce(z.name,r.destination),r.corridor FROM run r
+    let (name,a,z,corridor,hold_reason):(String,String,String,Option<String>,Option<String>)=b.query_row(
+        "SELECT r.code,coalesce(a.name,r.origin),coalesce(z.name,r.destination),r.corridor,r.reason FROM run r
          LEFT JOIN station a ON a.id=r.origin LEFT JOIN station z ON z.id=r.destination
          WHERE r.day=? AND r.id=? AND r.record='dated_plan'",
-        params![day,run],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
+        params![day,run],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?)))?;
     if let Some(cid)=corridor{
         let (serialized,source,parts):(String,String,String)=b.query_row("SELECT edges,source,parts FROM corridor WHERE id=?",[&cid],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
         let raw:Vec<Clip>=serde_json::from_str(&serialized).context("参考通道轨段格式错误")?;
@@ -518,9 +552,32 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
         }
     }
     let proof=projection.first().map(|r|r["presentation_proof"].clone());
+    let validation=unbound_validation(hold_reason.as_deref(),&rows,&projection);
     Ok(json!({"day":day,"run":run,"code":name,"group":null,"refs":[],"rows":rows,"projection":projection,
-        "presentation_proof":proof,"first":a,"last":z}))
+        "whole_route_validation":validation,"presentation_proof":proof,"first":a,"last":z}))
 }
+
+fn unbound_validation(reason:Option<&str>,windows:&[Value],projection:&[Value])->Value {
+    let reason=reason.filter(|r|!r.is_empty()).unwrap_or("unbound");
+    let (kind,message)=match reason {
+        "missing_or_conflicting_times"|"source_time_conflict"=>("timetable","时刻缺失或冲突，须按本运营日核对。轨道区段已核验不代表时刻通过。"),
+        "incomplete_topology"=>("topology","尚无已绑定的完整径路。已核验轨段仅表示局部接续，不代表整趟已贯通。"),
+        "unresolved_track_turn"|"reference_crossing_conflict"|"station_track_discontinuity"=>
+            ("track_contact","存在尚未通过的接轨或方向约束。仅以可定位的轨道断点标红。"),
+        _=>("unverified","尚无已绑定的完整径路。区段核验和整趟验收分别计算。"),
+    };
+    // A formal whole-run hold is not necessarily a missing piece of track.
+    // Preserve the original exact diagnostic windows without inventing an
+    // extra row or changing signed geometry, coordinates or replay.
+    let unresolved:Vec<_>=windows.iter().filter(|w| w["status"]=="failed"||w["reported_join"].is_object())
+        .map(|w|json!({"index":w["local_index"],"from":w["from"]["name"],"to":w["to"]["name"],
+           "reason":w["reason"],"reported_join":w["reported_join"]})).collect();
+    json!({"state":"unbound","kind":kind,"source_reason":reason,"message":message,
+          "red_track_rows":projection.iter().filter(|r|r["status"]=="failed").count(),
+          "pending_rows":projection.iter().filter(|r|matches!(r["status"].as_str(),Some("candidate"|"pending"))).count(),
+          "diagnostics":unresolved})
+}
+
 
 // Rail labels are hints from the actual canonical running ways. They do not
 // create line membership IDs or alter selected lines, edits, or replay.
@@ -1302,7 +1359,32 @@ fn repair_windows(v:&Value)->Vec<Value> {
 mod tests{
  use super::*;
  fn t(a:&str,b:&str,line:&str)->Track{
-     Track{from:a.into(),to:b.into(),forward:true,reverse:false,active:true,meters:100.,lines:BTreeMap::from([(line.into(),line.into())]),memberships:BTreeMap::from([(line.into(),line.into())]),local_connector:false}
+     Track{from:a.into(),to:b.into(),forward:true,reverse:false,active:true,meters:100.,class:"conventional".into(),lifecycle:"operating".into(),lines:BTreeMap::from([(line.into(),line.into())]),memberships:BTreeMap::from([(line.into(),line.into())]),local_connector:false}
+ }
+ #[test]
+ fn scoped_yard_failure_is_distinct_from_direction_failure(){
+    let mut x=t("a","b","main");
+    x.class="yard".into();x.active=false;x.reverse=true;
+    assert_eq!(track_guard(Some(&x),true),Some("yard_scope"));
+    assert_eq!(track_guard(Some(&x),false),Some("yard_scope"));
+    assert!(!direction(Some(&x),true));
+    x.active=true;x.reverse=false;
+    assert_eq!(track_guard(Some(&x),false),Some("direction"));
+    assert_eq!(track_guard(Some(&x),true),None);
+ }
+ #[test]
+ fn dated_timing_hold_does_not_disappear_or_create_a_track_break() {
+    let windows=vec![json!({"status":"failed","local_index":0,"reason":"conflicting date-specific times",
+        "from":{"name":"A"},"to":{"name":"B"}})];
+    let geometry=vec![json!({"status":"bound"}),json!({"status":"bound"})];
+    let result=unbound_validation(Some("missing_or_conflicting_times"),&windows,&geometry);
+    assert_eq!(result["kind"],"timetable");
+    assert_eq!(result["red_track_rows"],0);
+    assert_eq!(result["diagnostics"][0]["from"],"A");
+    let unbound=unbound_validation(Some("incomplete_topology"),&[],&geometry);
+    assert_eq!(unbound["state"],"unbound");
+    assert_eq!(unbound["red_track_rows"],0);
+    assert_eq!(unbound["pending_rows"],0);
  }
  #[test]
  fn missing_or_ambiguous_legs_are_actionable_windows_not_a_fake_chain(){

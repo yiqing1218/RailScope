@@ -28,7 +28,9 @@ type Segment={clips?:Clip[];physical_line_labels?:string[];reference_calls?:Refe
   reversal?:{arrival:Clip;departure:Clip;evidence:string};gap_windows?:Segment[];
   reference_preview?:ContinuousReference[];local_preview?:ContinuousReference[];rejected_islands?:ArchiveIsland[];from:End|null;to:End|null;junction?:Junction;internal_points?:Passage[];display_continuation?:boolean;signed_sections_pending?:boolean;signed_sections?:Clip[][];short_connector?:boolean;line_id?:string|null;line_name?:string|null;status:string;reason?:string;evidence?:string
   local_index?:number;trace?:[string,boolean][]|null;diagnostics?:{index:number;from:string;to:string;reason:string}[]}
-type Readback={group?:string|null;reference_source?:string;refs:{code:string;run:string}[];rows:Segment[];
+type WholeValidation={state:'unbound';kind:string;source_reason:string;message:string;red_track_rows:number;pending_rows:number;
+  diagnostics:{index:number;from?:string;to?:string;reason?:string;reported_join?:{station?:string;reason?:string}}[]}
+type Readback={whole_route_validation?:WholeValidation;group?:string|null;reference_source?:string;refs:{code:string;run:string}[];rows:Segment[];
   projection?:Segment[];first:string;last:string}
 type Draft={key:number;end:End|null;line:Line|null;segment?:Segment;status:string}
 type BranchResult={options:{meters:number;tracks:[string,boolean,number,number][];line_runs:Line[][]}[];
@@ -428,7 +430,17 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showSelection,
     </div>}
     {data?<div className="shared-grid shared-heading"><span>端点</span><span>从该端点出发的线路</span></div>:
       !error&&<p className="atlas-empty">正在读取通道…</p>}
-    {data&&!data.group&&<p className="corridor-hint">已核验区段和缺口前后都可编辑。红行只标出缺失区段或未通过的接续；区段通过不等于整趟已入库。</p>}
+    {data&&!data.group&&<section className="corridor-hint" role="status" aria-label="整趟径路验收" data-testid="whole-route-validation"
+        data-kind={data.whole_route_validation?.kind??'unverified'}>
+      <strong>整趟未贯通 · 未绑定正式径路</strong>
+      <p>{data.whole_route_validation?.message??'区段通过不等于整趟已通过。'}</p>
+      {!!data.whole_route_validation?.diagnostics.length&&<details><summary>查看整趟核验问题（{data.whole_route_validation.diagnostics.length}）</summary>
+        <ul>{data.whole_route_validation.diagnostics.map(d=><li key={d.index}>
+          {[d.from,d.to].filter(Boolean).join(' → ')}{d.reason?'：'+d.reason:''}
+          {d.reported_join?.reason&&<span> · {d.reported_join.station}：{d.reported_join.reason}</span>}
+        </li>)}</ul>
+      </details>}
+    </section>}
     {rows.map((r,i)=>{
       const terminal=i===rows.length-1
       const startReference=r.key===previewRow?.key?referenceVariant:r.segment?.reference_preview?.[0]
@@ -892,7 +904,13 @@ function EndpointCell({snapshot,end,locked,incoming,fromPlace,outgoing,disabled,
   if(!typed&&!locked&&g&&pair&&!busy&&!choices.length){
     options.push({key:'all-transfer-points',action:true,label:'查两线其他实际接轨端点',pick:()=>setOutside(true),keepOpen:true})
   }
-  const current=end?{key:end.group?'place:'+end.id:endpointKey(end),label:end.name,pick:()=>{}}:undefined
+  // The scoped owner registry and signed seam run in the backend. An empty
+  // name is missing ownership evidence, not a missing stable physical port.
+  // Keep an explicit locator in the same picker without naming a guessed station.
+  const source=end?.source_ref?.match(/^osm:(node|way|relation):(\d+)$/)
+  const locator=source?'OSM '+source[1]+' '+source[2]:end?.point?.map(x=>x.toFixed(5)).join(', ')
+    ??(end?.track?'轨段 '+end.track.slice(0,8):end?.id?'端口 '+end.id.slice(0,8):'')
+  const current=end?{key:end.group?'place:'+end.id:endpointKey(end),label:end.name||('接轨点待核'+(locator?' · '+locator:'')),pick:()=>{}}:undefined
   return <CellPicker label={locked?'首末站端点（固定）':'选择端点'} placeholder="输入站名、线路所名或下拉" value={current}
     disabled={disabled} readOnly={locked} open={open} onOpen={setOpen} filter={name} onFilter={setName} options={options}
     notice={searching||busy||lineLoading?'正在筛选…':lineMessage||notice||(open&&!options.length?
