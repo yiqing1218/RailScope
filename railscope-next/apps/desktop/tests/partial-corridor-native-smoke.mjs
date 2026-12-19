@@ -58,13 +58,18 @@ await wait(()=>js('document.querySelector(".national-inspector-heading h2")?.tex
 await js('[...document.querySelectorAll(".national-work-tabs button")].find(x=>x.textContent.trim()==="通道").click()')
 await wait(()=>js('document.querySelectorAll(".shared-record").length==='+String(data.projection.length+1)),'ordered partial route rows')
 const readUi=()=>js(`[...document.querySelectorAll('.shared-record')].map(r=>({status:r.dataset.state,
-  endpoints:[...r.querySelectorAll('input')].map(n=>({value:n.value,disabled:n.disabled,readOnly:n.readOnly})),
+  endpoints:[...r.querySelectorAll('input')].map(n=>({value:n.value,placeholder:n.placeholder,disabled:n.disabled,readOnly:n.readOnly})),
   text:r.innerText}))`)
 const ui=await readUi()
 if(process.env.RS_REQUIRE_GAP!=='0')assert.ok(ui.some(r=>r.status==='failed'))
 assert.ok(ui.some(r=>r.status==='bound'))
 assert.ok(ui.slice(1,-1).every(r=>r.endpoints.every(n=>!n.disabled&&!n.readOnly)),'all interior endpoint/line controls stay editable')
 assert.ok(ui.slice(0,-1).every(r=>r.endpoints.some(n=>!n.disabled&&!n.readOnly)),'first-line option stays editable')
+for(const [i,row] of data.projection.entries()){
+  if(row.status!=='failed'&&row.trace?.length&&!row.line_id){
+    assert.equal(ui[i].endpoints.at(-1)?.placeholder,'已算通道 · 线名待核','drawn geometry cannot resemble an empty defect row')
+  }
+}
 const initialScreenshot=await msg("Page.captureScreenshot",{format:"png"});
 await writeFile(output.replace(/\.json$/,".png"),Buffer.from(initialScreenshot.data,"base64"));
 const rowControls=ui.map((r,i)=>({i,status:r.status,edit:r.endpoints.some(n=>!n.disabled&&!n.readOnly)}))

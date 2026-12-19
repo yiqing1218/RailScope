@@ -357,6 +357,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
             incoming={rows[i-1]?.line} fromPlace={rows[i-1]?.end?.place_id??rows[i-1]?.end?.id} outgoing={r.line} onPick={e=>endpoint(i,e)} onIntermediate={rows.length<384?c=>insertIntermediate(i,c):undefined}/>
           {terminal?<output aria-label="终点无后续线路">—</output>:
             <LineCell snapshot={snapshot} value={r.line} from={r.end} to={rows[i+1]?.end} disabled={!enabled}
+              knownTrace={r.status!=='failed'&&!!r.segment?.trace?.length}
               onPick={line=>setDraftLine(r.key,line)}/>}
         </div>
         {r.end?.evidence&&r.end.source_ref&&!r.end.group&&<small className="shared-row-label" data-tone="checked"
@@ -463,7 +464,7 @@ function CellPicker({label,value,placeholder,disabled,readOnly,options,notice,fi
     </div>}
   </div>
 }
-function LineCell({snapshot,value,from,to,disabled,onPick}:{snapshot:string;value:Line|null;from?:End|null;to?:End|null;disabled:boolean;onPick:(l:Line)=>void}){
+function LineCell({snapshot,value,from,to,disabled,onPick,knownTrace}:{snapshot:string;value:Line|null;from?:End|null;to?:End|null;disabled:boolean;knownTrace?:boolean;onPick:(l:Line)=>void}){
   const [open,setOpen]=useState(false), [name,setName]=useState(''),[busy,setBusy]=useState(false)
   const [results,setResults]=useState<Line[]>([]),[note,setNote]=useState('')
   const left=lineCatalogAnchor(from),right=anchor(to,true)
@@ -481,7 +482,7 @@ function LineCell({snapshot,value,from,to,disabled,onPick}:{snapshot:string;valu
   const notice=busy?'正在查找候选线路…':note||(!open?'':!options.length
     ?'未找到运营国铁线路。可输入线路名称，或从地图选线。'
     :options.some(x=>x.hint===evidenceLabel.nearby)?'附近线路可以先填；接轨需另行核验。':'')
-  return <CellPicker label="选择驶向下一端点的线路" placeholder="选择或输入线路" value={value?{key:value.id,label:value.name,pick:()=>{}}:undefined}
+  return <CellPicker label="选择驶向下一端点的线路" placeholder={knownTrace?'已算通道 · 线名待核':'选择或输入线路'} value={value?{key:value.id,label:value.name,pick:()=>{}}:undefined}
     disabled={disabled} open={open} onOpen={setOpen}
     filter={name} onFilter={setName} options={options} notice={notice}/>
 }
