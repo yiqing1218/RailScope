@@ -379,7 +379,10 @@ fn cover_internal_station_gaps(path:&[Clip],tracks:&mut HashMap<String,Track>,
     }
 }
 fn project(g:&Connection,path:&[Clip],start:Option<&str>,finish:Option<&str>,known:bool,names:Option<&Connection>,boundaries:&operational_identity::Boundaries)->Result<Vec<Value>> {
-    let mut rows=project_scoped(g,path,start,finish,known,&BTreeSet::new(),boundaries)?;
+    project_with_permit(g,path,start,finish,known,names,boundaries,&BTreeSet::new())
+}
+fn project_with_permit(g:&Connection,path:&[Clip],start:Option<&str>,finish:Option<&str>,known:bool,names:Option<&Connection>,boundaries:&operational_identity::Boundaries,yard:&BTreeSet<String>)->Result<Vec<Value>> {
+    let mut rows=project_scoped(g,path,start,finish,known,yard,boundaries)?;
     apply_audited_rows(g,names,&mut rows);
     // Neighboring established route names, in path order. Never assign the
     // stable ID or ownership of a nearby station or junction to this point.
@@ -509,7 +512,25 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
         let refs=unique.query_map(params![day,cid],|r|Ok(json!({"code":r.get::<_,String>(0)?,"run":r.get::<_,String>(1)?})))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let boundaries=operational_identity::timetable_boundaries(b,g,day,run,&cid,&parts,&path).unwrap_or_default();
-        let mut rows=project(g,&path,Some(&a),Some(&z),true,junction_names.as_ref(),&boundaries)?;
+        let scoped=cid.starts_with(crate::passenger_simulation::PREFIX);
+        let permission=if scoped{
+            match crate::passenger_simulation::verify(b,g,scope,day,run,&cid){
+                Ok(ok)=>Some(ok),
+                Err(err)=>{
+                    // Refuse official display/replay, but retain the source rows
+                    // and strict current-map diagnostics for independent repair.
+                    let mut evidence=project(g,&path,Some(&a),Some(&z),true,junction_names.as_ref(),&boundaries)?;
+                    annotate_physical_names(g,&mut evidence);
+                    finish_editable_rows(&mut evidence);
+                    return Ok(json!({"day":day,"run":run,"code":name,"group":null,"corridor":null,
+                        "first":a,"last":z,"refs":[],"rows":[],"projection":evidence,
+                        "scope_simulation_withheld":true,"reference_source":format!("模拟参考暂扣：{err}")}));
+                },
+            }
+        }else{None};
+        let mut rows=if let Some(p)=permission.as_ref(){
+            project_with_permit(g,&path,Some(&a),Some(&z),true,junction_names.as_ref(),&boundaries,&p.yard)?
+        }else{project(g,&path,Some(&a),Some(&z),true,junction_names.as_ref(),&boundaries)?};
         annotate_physical_names(g,&mut rows);
         // An unavailable or stale motion sequence may not change the formal
         // corridor. It only lacks a precise timetable contact in this drawer.
@@ -517,7 +538,7 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
         finish_editable_rows(&mut rows);
         let proof=rows.first().map(|r|r["presentation_proof"].clone());
         return Ok(json!({"day":day,"run":run,"code":name,"group":group_id,
-            "corridor":cid,"reference_source":source,"refs":refs,"rows":rows,"presentation_proof":proof,"first":a,"last":z}));
+            "corridor":cid,"reference_source":if scoped{format!("模拟参考（仅此日及精确客运股道许可） · {source}")}else{source},"refs":refs,"rows":rows,"presentation_proof":proof,"first":a,"last":z}));
     }
     let mut rows=Vec::new();
     let mut projection=Vec::new();

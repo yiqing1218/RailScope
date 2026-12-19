@@ -9,6 +9,7 @@ pub mod line_history;
 pub mod metro_atlas;
 pub mod operations;
 pub mod pack;
+mod passenger_simulation;
 pub mod precision;
 pub mod research;
 pub mod repair;
@@ -186,7 +187,7 @@ impl Engine {
             if let Some(active)=self.active() {
                 return self.with_workspace(&active.manifest.snapshot,|db,pack| {
                     let Some(digest)=pack.manifest.files.get("canonical.sqlite") else {return research::read(&path,request)};
-                    research::project(&path,db,&format!("{}:{}",active.manifest.snapshot,digest),request)
+                    research::project_with_canonical(&path,db,&format!("{}:{}",active.manifest.snapshot,digest),request,Some(&pack.connection()?))
                 });
             }
         }

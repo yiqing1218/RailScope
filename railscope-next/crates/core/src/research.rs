@@ -667,6 +667,10 @@ pub fn read(path: &Path, request: Request) -> Result<Value> {
 }
 
 pub(crate) fn read_with_tracks(path: &Path, request: Request, line_tracks: Option<&str>) -> Result<Value> {
+    read_with_policy(path,request,line_tracks,None,"")
+}
+
+fn read_with_policy(path:&Path,request:Request,line_tracks:Option<&str>,canonical:Option<&Connection>,scope:&str)->Result<Value> {
     if !path.is_file() {
         return Ok(match request {
             Request::History { .. } | Request::StationEvidence { .. }
@@ -679,7 +683,12 @@ pub(crate) fn read_with_tracks(path: &Path, request: Request, line_tracks: Optio
         r.get(0)
     })?;
     ensure!(version == "1", "资料编译版本不兼容");
-    match request {
+    let details=matches!(&request,Request::Run{..});
+    let national=matches!(&request,Request::NationalFrame{..});
+    let positions=matches!(&request,Request::Frame{..})||national||details;
+    // Keep baseline geometry and permit decisions in the same SQLite snapshot.
+    if positions{db.execute_batch("BEGIN DEFERRED")?;}
+    let mut value=match request {
         Request::Status => dates(&db),
         Request::Runs {
             day,
@@ -698,7 +707,11 @@ pub(crate) fn read_with_tracks(path: &Path, request: Request, line_tracks: Optio
         Request::Line { id } => line(&db, &id),
         Request::StationEvidence { name, line_ids } => station_evidence(&db, &name, &line_ids),
         Request::StationDay { id, day, offset, .. } => station_day(&db, &id, &day, offset, line_tracks),
+    }?;
+    if positions&&!value.is_null(){
+       crate::passenger_simulation::filter_projected(&db,canonical,scope,&mut value,national,details)?;
     }
+    Ok(value)
 }
 
 #[cfg(test)]
@@ -1134,14 +1147,17 @@ pub fn change(path:&Path,work:&mut Connection, canonical:&Connection,snapshot:&s
     Ok(json!({"count":count}))
 }
 pub fn project(path:&Path,work:&Connection,snapshot:&str,request:Request)->Result<Value>{
+    project_with_canonical(path,work,snapshot,request,None)
+}
+pub(crate) fn project_with_canonical(path:&Path,work:&Connection,snapshot:&str,request:Request,canonical:Option<&Connection>)->Result<Value>{
     let national_frame=matches!(&request,Request::NationalFrame{..});
     let (id,frame)=match &request {
         Request::Run{id}=>(Some(id.clone()),None),
         Request::Frame{day,seconds}|Request::NationalFrame{day,seconds}=>(None,Some((day.clone(),*seconds))),
         _=>return read(path,request),
     };
-    let mut result=read(path,request)?;
-    if result.is_null(){return Ok(result)}
+    let mut result=read_with_policy(path,request,None,canonical,snapshot)?;
+    if result.is_null() || result["scope_simulation_withheld"]==true{return Ok(result)}
     if !work.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='national_corridor_override')",[],|r|r.get::<_,bool>(0))?{return Ok(result)}
     if let Some(id)=id {
         let Some(day)=result["day"].as_str() else{return Ok(result)};
@@ -1171,6 +1187,9 @@ pub fn project(path:&Path,work:&Connection,snapshot:&str,request:Request)->Resul
         let mut restored_unbound=0u64;
         for row in q.query_map(params![snapshot,normalized_day,time,first],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,i64>(3)?)))? {
             let (id,origin,payload,t)=row?;
+            let reserved=source.query_row("SELECT coalesce(corridor,'') FROM run WHERE id=?",[&id],
+              |r|r.get::<_,String>(0)).optional()?.is_some_and(|r|r.starts_with(crate::passenger_simulation::PREFIX));
+            if reserved{continue}
             let (category,has_reference)=if national_frame {
                 let row=source.query_row("SELECT category,corridor IS NOT NULL FROM run WHERE id=?1 AND day=?2 AND record='dated_plan' AND departure<=?3 AND ?3<arrival",params![id,origin,t],|r|Ok((r.get::<_,Option<String>>(0)?,r.get::<_,bool>(1)?))).optional()?;
                 let Some(row)=row else {continue};
