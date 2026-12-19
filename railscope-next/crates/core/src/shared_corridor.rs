@@ -278,7 +278,7 @@ fn project(g:&Connection,path:&[Clip],start:Option<&str>,finish:Option<&str>,kno
         }
     }
     let mut probes=Network::new(g);
-    Ok(project_interchanges(collapse_ambiguous(collapse_pass_through(rows,&mut probes),&mut probes),&mut probes))
+    Ok(checked_presentation(rows,&mut probes))
 }
 
 fn project_scoped(g:&Connection,path:&[Clip],start:Option<&str>,finish:Option<&str>,known:bool,yard:&BTreeSet<String>)->Result<Vec<Value>> {
@@ -508,7 +508,7 @@ fn partial_projection(g:&Connection,v:&Value,stops:&[Stop],sidecar:&PartialRows,
         out.extend(spans);
     }
     apply_audited_rows(g,names,&mut out);
-    Ok(project_interchanges(collapse_ambiguous(collapse_pass_through(out,&mut probes),&mut probes),&mut probes))
+    Ok(checked_presentation(out,&mut probes))
 }
 
 fn read_clips(row:&Value)->Vec<Clip>{
@@ -630,6 +630,24 @@ fn collapse_ambiguous(rows:Vec<Value>,probes:&mut Network<'_>)->Vec<Value>{
     out
 }
 
+fn ordered_geometry(rows:&[Value])->Vec<Clip>{
+    let mut route=Vec::new();
+    for row in rows {
+        route.extend(serde_json::from_value::<Vec<Clip>>(row["junction"]["connector_clips"].clone()).unwrap_or_default());
+        route.extend(read_clips(row));
+    }
+    normalize(&route)
+}
+
+fn checked_presentation(rows:Vec<Value>,probes:&mut Network<'_>)->Vec<Value>{
+    let original=ordered_geometry(&rows);
+    let display=project_interchanges(collapse_ambiguous(collapse_pass_through(rows.clone(),probes),probes),probes);
+    if ordered_geometry(&display)==original{display}else{
+        tracing::warn!("corridor presentation did not preserve exact signed clip order; original rows retained");
+        rows
+    }
+}
+
 fn line_context(row:&Value)->Value {
     json!({"id":row["line_id"],"name":row["line_name"]})
 }
@@ -650,7 +668,7 @@ fn display_junction(mut ports:Vec<&Value>)->Option<(String,Option<String>)>{
         return Some((canonical[0]["name"].as_str()?.to_owned(),ids.first().map(|x|x.to_string())))
     }
     let hints=ports.iter().filter(|p|p["name_basis"]=="audited_context").filter_map(|p|p["name"].as_str())
-      .map(|x|x.split('（').next().unwrap_or(x)).collect::<BTreeSet<_>>();
+      .map(|x|x.split(['（','·']).next().unwrap_or(x)).collect::<BTreeSet<_>>();
     if hints.len()==1 {return Some((hints.first()?.to_string(),None))}
     None
 }
@@ -715,9 +733,9 @@ fn project_interchanges(rows:Vec<Value>,probes:&mut Network<'_>)->Vec<Value>{
         right["from"]["entry"]=original_entry["id"].clone();
         right["from"]["connector"]=json!(connector.iter().map(|c|(&c.0,c.1)).collect::<Vec<_>>());
         right["from"]["fractional_junction"]=json!(!complete);
-        let route=last_clip(left).into_iter().chain(connector).chain(first_clip(&right)).collect::<Vec<_>>();
+        let route=last_clip(left).into_iter().chain(connector.iter().cloned()).chain(first_clip(&right)).collect::<Vec<_>>();
         right["junction"]=json!({"status":"verified","incoming":line_context(left),"outgoing":line_context(&right),
-            "entry":original_entry,"exit":original_exit,"clips":normalize(&route),
+            "entry":original_entry,"exit":original_exit,"clips":normalize(&route),"connector_clips":connector,
             "anchor_group":display.as_ref().and_then(|(_,id)|id.as_deref()),"anchor_label":right["from"]["name"],"reason":"已通过当前图包有向实体接续；不代表实车进路授权",
             "internal_rows":mid.iter().map(|r|json!({"from":r["from"],"to":r["to"],"diagnostics":r["diagnostics"],"evidence":r["evidence"]})).collect::<Vec<_>>()});
         if let Some(diagnostics)=right["diagnostics"].as_array_mut(){
@@ -907,6 +925,14 @@ mod tests{
     assert_eq!(collapse_pass_through(multiple,&mut Network::new(&db)).len(),3);
     let mut alternative=v; alternative[2]["line_id"]=json!("B");
     assert_eq!(collapse_pass_through(alternative,&mut Network::new(&db)).len(),3);
+ }
+ #[test]
+ fn ordered_geometry_keeps_true_reverse_with_repeated_edge(){
+    let a=json!({"clips":[["edge",true,0.,1.]]});
+    let b=json!({"junction":{"connector_clips":[["edge",false,1.,0.]]},"clips":[["edge",true,0.,1.]]});
+    let clips=ordered_geometry(&[a,b]);
+    assert_eq!(clips.len(),3);
+    assert_eq!(clips.iter().map(|p|p.1).collect::<Vec<_>>(),vec![true,false,true]);
  }
  #[test]
  fn curated_lookup_matches_exact_signed_pair_and_map_scope(){
