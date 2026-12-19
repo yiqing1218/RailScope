@@ -75,16 +75,21 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,locate,accepte
       if(!live)return
       const original=initial(d,run)
       base.current=original
-      let hash=2166136261
-      for(const c of JSON.stringify([d.group??null,original.map(r=>[r.end?.id,r.end?.track,r.end?.forward,r.end?.fraction,r.line?.id,r.status,r.segment?.local_index])]))
-        hash=Math.imul(hash^c.charCodeAt(0),16777619)>>>0
-      signature.current=hash.toString(16)
+      function signatureOf(values:unknown){
+        let hash=2166136261
+        for(const c of JSON.stringify(values))hash=Math.imul(hash^c.charCodeAt(0),16777619)>>>0
+        return hash.toString(16)
+      }
+      signature.current=signatureOf([d.group??null,original.map(r=>[r.end?.id,r.end?.track,r.end?.forward,r.end?.fraction,r.line?.id,r.status,r.segment?.local_index])])
+      const legacy=d.group&&signatureOf([d.group,original.map(r=>[r.end?.id,r.line?.id,r.status])])
       setData(d);setRows(original);setRevision(s?.revision??0)
-      if(s&&s.proposed.signature!==signature.current&&s.proposed.edits.length){
+      if(s&&s.proposed.signature!==signature.current&&s.proposed.signature!==legacy&&s.proposed.edits.length){
         setNotice('区段证据已更新，上一份草稿未自动套用且仍保留。请先查看当前行再保存新草稿。')
         return
       }
-      if(!s||!s.proposed.order.length||!s.proposed.edits.length)return
+      if(!s||!s.proposed.order.length||!s.proposed.edits.length||
+        new Set(s.proposed.order).size!==s.proposed.order.length||
+        new Set(s.proposed.edits.map(e=>e.key)).size!==s.proposed.edits.length)return
       const byKey=new Map(original.map(r=>[r.key,r]))
       const patches=new Map(s.proposed.edits.map(r=>[r.key,r]))
       const final=original.at(-1)!

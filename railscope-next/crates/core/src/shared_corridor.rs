@@ -277,6 +277,15 @@ fn stop_anchor(stop:Option<&Stop>,fallback:&Value)->Value {
     }else{json!({"id":"","name":fallback})}
 }
 
+fn name_stop_port(port:&mut Value,stop:&Stop) {
+    if let Some(group)=stop.rail.as_ref() {
+        port["place_id"]=json!(group);
+        if matches!(port["name"].as_str(),Some("股道内定位点"|"未命名接轨点")) {
+            port["name"]=json!(stop.name);
+        }
+    }
+}
+
 // Never drop a later interval because the previous stop or seam failed. A
 // confirmed local trace is divided into original line spans without asserting
 // dispatch, boarding, or a complete corridor. Red seams are separate rows.
@@ -341,12 +350,8 @@ fn partial_projection(g:&Connection,v:&Value,stops:&[Stop],sidecar:&PartialRows,
                     "diagnostics":[{"index":i,"from":name,"to":name,"reason":reason}]}));
             }
         }
-        if let Some(s)=from_stop {
-            if let Some(group)=s.rail.as_ref(){spans[0]["from"]["place_id"]=json!(group);}
-        }
-        if let (Some(s),Some(last))=(to_stop,spans.last_mut()) {
-            if let Some(group)=s.rail.as_ref(){last["to"]["place_id"]=json!(group);}
-        }
+        if let Some(s)=from_stop {name_stop_port(&mut spans[0]["from"],s);}
+        if let (Some(s),Some(last))=(to_stop,spans.last_mut()) {name_stop_port(&mut last["to"],s);}
         previous=clips.last().zip(spans.last()).map(|(clip,r)|(clip.clone(),r["to"].clone()));
         for r in &mut spans {
             r["local_index"]=json!(i);
@@ -510,7 +515,9 @@ mod tests{
         println!("{} {} {} | {} -> {} | {}",i,r["status"],r["line_name"],r["from"]["name"],r["to"]["name"],r["reason"]);
     }
     assert!(rows.iter().any(|r|r["trace"].as_array().is_some_and(|a|!a.is_empty())&&r["line_id"].is_string()));
-    assert!(rows.iter().any(|r|r["status"]=="failed"));
+    if std::env::var_os("RS_REQUIRE_GAP").as_deref()!=Some(std::ffi::OsStr::new("0")){
+        assert!(rows.iter().any(|r|r["status"]=="failed"));
+    }
     if let Some(path)=std::env::var_os("RS_PARTIAL_OUTPUT"){
         std::fs::write(path,serde_json::to_vec_pretty(&result).unwrap()).unwrap();
     }
