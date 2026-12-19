@@ -370,7 +370,7 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
          WHERE r.day=? AND r.id=? AND r.record='dated_plan'",
         params![day,run],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
     if let Some(cid)=corridor{
-        let (serialized,source):(String,String)=b.query_row("SELECT edges,source FROM corridor WHERE id=?",[&cid],|r|Ok((r.get(0)?,r.get(1)?)))?;
+        let (serialized,source,parts):(String,String,String)=b.query_row("SELECT edges,source,parts FROM corridor WHERE id=?",[&cid],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
         let raw:Vec<Clip>=serde_json::from_str(&serialized).context("参考通道轨段格式错误")?;
         ensure!(raw.len()<=60000,"参考通道轨段超出安全上限");
         let path=normalize(&raw);
@@ -381,7 +381,11 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
           WHERE r.day=?1 AND r.record='dated_plan' AND c.edges=?2 ORDER BY r.code,r.id LIMIT 501")?;
         let refs=unique.query_map(params![day,serialized],|r|Ok(json!({"code":r.get::<_,String>(0)?,"run":r.get::<_,String>(1)?})))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        let rows=project(g,&path,Some(&a),Some(&z),true,junction_names.as_ref())?;
+        let mut rows=project(g,&path,Some(&a),Some(&z),true,junction_names.as_ref())?;
+        annotate_physical_names(g,&mut rows);
+        // An unavailable or stale motion sequence may not change the formal
+        // corridor. It only lacks a precise timetable contact in this drawer.
+        let _=annotate_reference_calls(b,day,run,&cid,&parts,&path,&mut rows);
         let proof=rows.first().map(|r|r["presentation_proof"].clone());
         return Ok(json!({"day":day,"run":run,"code":name,"group":group_id,
             "corridor":cid,"reference_source":source,"refs":refs,"rows":rows,"presentation_proof":proof,"first":a,"last":z}));
@@ -392,6 +396,7 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
         let stops = timetable_stops(b,run)?;
         let sidecar=load_partial(partial,scope,day,run,&stops).unwrap_or_default();
         projection=partial_projection(g,&v,&stops,&sidecar,name.starts_with(['G','D','C','S']),junction_names.as_ref())?;
+        annotate_physical_names(g,&mut projection);
         if let Some(db)=junction_names.as_ref() {
             for row in &mut projection {
                 if let Some(options)=row["reference_preview"].as_array_mut(){
@@ -419,6 +424,55 @@ pub(crate) fn execute(b:&Connection,g:&Connection,day:&str,run:&str,scope:&str,l
     let proof=projection.first().map(|r|r["presentation_proof"].clone());
     Ok(json!({"day":day,"run":run,"code":name,"group":null,"refs":[],"rows":rows,"projection":projection,
         "presentation_proof":proof,"first":a,"last":z}))
+}
+
+// Rail labels are hints from the actual canonical running ways. They do not
+// create line membership IDs or alter selected lines, edits, or replay.
+fn annotate_physical_names(g:&Connection,rows:&mut [Value]){
+    for r in rows.iter_mut().filter(|r|r["line_id"].is_null()&&r["status"]!="failed"){
+        let clips=read_clips(r);
+        if clips.is_empty(){continue}
+        let names=candidate_railway_names(g,&clips);
+        if !names.is_empty(){r["physical_line_labels"]=json!(names);}
+    }
+}
+fn annotate_reference_calls(b:&Connection,day:&str,run:&str,corridor:&str,parts:&str,path:&[Clip],rows:&mut [Value])->Result<()>{
+    let stops=timetable_stops(b,run)?;
+    if stops.len()<2{return Ok(())}
+    let calls=stops.iter().map(|s|(s.id.clone(),s.arrival,s.departure)).collect::<Vec<_>>();
+    let ids=crate::research::reference_leg_ids(b,run,day,corridor,parts,&calls)?;
+    if ids.len()+1!=stops.len(){return Ok(())}
+    let mut stmt=b.prepare_cached("SELECT origin,destination,edges FROM leg WHERE id=?")?;
+    let mut raw=Vec::new();
+    let mut contacts=Vec::new();
+    for (i,id) in ids.iter().enumerate(){
+        let (origin,target,edges):(String,String,String)=stmt.query_row([id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
+        if origin!=stops[i].id||target!=stops[i+1].id{return Ok(())}
+        let clips:Vec<Clip>=serde_json::from_str(&edges)?;
+        let (Some(first),Some(last))=(clips.first(),clips.last())else{return Ok(())};
+        contacts.push((i,"departure",first.0.clone(),first.1,first.2));
+        contacts.push((i+1,"arrival",last.0.clone(),last.1,last.3));
+        raw.extend(clips);
+        if raw.len()>60_000{return Ok(())}
+    }
+    if normalize(&raw)!=path{return Ok(())}
+    for r in rows {
+        let mut track=serde_json::from_value::<Vec<Clip>>(r["junction"]["connector_clips"].clone()).unwrap_or_default();
+        track.extend(read_clips(r));
+        let mut matched=Vec::new();
+        for (i,role,edge,direction,at) in &contacts{
+            let in_clip=|c:&Clip|&c.0==edge&&c.1==*direction&&
+                if c.1 {if *role=="arrival"{c.2<*at&&*at<=c.3}else{c.2<=*at&&*at<c.3}}
+                else {if *role=="arrival"{c.2>*at&&*at>=c.3}else{c.2>=*at&&*at>c.3}};
+            if track.iter().filter(|c|in_clip(c)).count()!=1{continue}
+            let stop=&stops[*i];
+            if !meaningful_name(&stop.name){continue}
+            matched.push(json!({"name":stop.name,"station_id":stop.id,"place_id":stop.rail,"ordinal":i,
+              "role":role,"edge":edge,"forward":direction,"fraction":at}));
+        }
+        if !matched.is_empty(){r["reference_calls"]=json!(matched);}
+    }
+    Ok(())
 }
 
 // Optional immutable scoped proof. A missing match or conflicting evidence
