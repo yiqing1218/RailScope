@@ -34,6 +34,7 @@ type BranchResult={options:{meters:number;tracks:[string,boolean,number,number][
 type LocalCheck={row:number;messages:string[]}
 type SavedRow=Pick<Draft,"key"|"end"|"line"|"status">
 type Saved={revision:number;proposed:{signature:string;order:number[];edits:SavedRow[]}}
+type ApplyCheck={id:string;day:string;ok:boolean;revision:number;error?:string}
 const DRAFT="shared-two-column-v1"
 type Intermediate={first:End;second:End;line:Line;meters:number}
 type Response<T>={options:T[];limited:boolean;direct_count?:number;crossover_count?:number;
@@ -41,7 +42,7 @@ type Response<T>={options:T[];limited:boolean;direct_count?:number;crossover_cou
 export type RepairFocus={index?:number;join?:boolean;tracks?:string[]}
 type Props={snapshot:string;day:string;run:PlanDetail;selected?:Summary;highlight?:number;
   show:(g:Geometry|null)=>void;showSelection?:(g:Geometry|null)=>void;showReference?:(g:FeatureCollection|null,fit?:boolean)=>void;locate:(p:[number,number])=>void;
-  mapLinePick?:MapLinePick;accepted:(c:Corridor)=>void;chooseRun:(id:string)=>void;renderRepair?:(focus:RepairFocus)=>ReactNode}
+  mapLinePick?:MapLinePick;accepted:(c:Corridor)=>void;applied?:()=>void;chooseRun:(id:string)=>void;renderRepair?:(focus:RepairFocus)=>ReactNode}
 const query=<T,>(snapshot:string,operation:string,args:Record<string,unknown>)=>
   invoke<T>('national_repair',{snapshot,request:{action:'ports',query:{operation,...args}}})
 const anchor=(e:End|null|undefined,arrival=false)=>e?.id?{id:(e.group||e.clip)&&e.place_id?e.place_id:arrival?e.entry??e.id:e.id,group:!!(e.group||(e.clip&&e.place_id))}:null
@@ -69,7 +70,7 @@ function initial(d:Readback,run:PlanDetail):Draft[]{
   rows.push({key:rows.length,end:fixed(d.last,z,control.at(-1)?.to),line:null,status:'terminal'})
   return rows
 }
-export function SharedRouteTable({snapshot,day,run,highlight,show,showSelection,showReference,locate,accepted,chooseRun,renderRepair,mapLinePick}:Props){
+export function SharedRouteTable({snapshot,day,run,highlight,show,showSelection,showReference,locate,accepted,applied,chooseRun,renderRepair,mapLinePick}:Props){
   const [data,setData]=useState<Readback>(), [rows,setRows]=useState<Draft[]>([])
   const [active,setActive]=useState<number>(),[repair,setRepair]=useState<RepairFocus>()
   const [detailsKey,setDetailsKey]=useState<number>()
@@ -82,6 +83,8 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showSelection,
   const handledMapPick=useRef<number|undefined>(undefined)
   const nextKey=useRef(10000)
   const [revision,setRevision]=useState(0)
+  const [applySource,setApplySource]=useState('')
+  const [savedCorridor,setSavedCorridor]=useState<Corridor>()
   const [undoRows,setUndoRows]=useState<Draft[][]>([])
   const base=useRef<Draft[]>([])
   const signature=useRef('')
@@ -91,7 +94,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showSelection,
   useEffect(()=>{
     let live=true
     setRows([]);setData(undefined);setChanged(false);setPending(false);setResult(undefined);setUndoRows([])
-    setActive(undefined);setRepair(undefined);setDetailsKey(undefined);setLocalCheck(undefined);setBranch(undefined);setMapChoices(undefined);setNotice('');setError('');setRevision(0);base.current=[];signature.current=''
+    setActive(undefined);setRepair(undefined);setDetailsKey(undefined);setLocalCheck(undefined);setBranch(undefined);setMapChoices(undefined);setNotice('');setError('');setRevision(0);setSavedCorridor(undefined);setApplySource('');base.current=[];signature.current=''
     void Promise.all([
       invoke<Readback>('national_repair',{snapshot,request:{action:'shared',day:run.day,run:run.id}}),
       repairCall<Saved|null>('draft').catch(()=>null)
@@ -139,11 +142,11 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showSelection,
   function change(v:Draft[]){
     if(!enabled)return
     setUndoRows(history=>[...history.slice(-29),rows])
-    setRows(v);setChanged(true);setResult(undefined);setLocalCheck(undefined);setBranch(undefined);setNotice('');setError('');show(null)
+    setRows(v);setChanged(true);setResult(undefined);setSavedCorridor(undefined);setLocalCheck(undefined);setBranch(undefined);setNotice('');setError('');show(null)
   }
   function undoEdit(){
     const previous=undoRows.at(-1);if(!enabled||!previous)return
-    setRows(previous);setUndoRows(h=>h.slice(0,-1));setChanged(true);setResult(undefined);setLocalCheck(undefined);setBranch(undefined)
+    setRows(previous);setUndoRows(h=>h.slice(0,-1));setChanged(true);setResult(undefined);setSavedCorridor(undefined);setLocalCheck(undefined);setBranch(undefined)
     setNotice('上一次行编辑已撤销，保存草稿后可重新打开。');setError('');show(null)
   }
   function endpoint(i:number,e:End){
@@ -379,8 +382,22 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showSelection,
   async function save(){
     if(!result||pending)return
     setPending(true)
-    try{const c=await opsApi.saveCorridor(snapshot,result.corridor);accepted(c);setNotice('共享参考另存成功，未自动应用本车或其他车次。')}
+    try{const c=await opsApi.saveCorridor(snapshot,result.corridor);setSavedCorridor(c);accepted(c);setNotice('共享参考已保存。可在此处验证并应用到当前车次。')}
     catch(e){setError(describeError(e))}finally{setPending(false)}
+  }
+  async function applyCurrent(){
+    if(!savedCorridor||!applySource.trim()||pending)return
+    setPending(true);setError('');setNotice('')
+    const targets=[{id:run.id,day:run.day}]
+    try{
+      const checked=await invoke<{reports:ApplyCheck[]}>('national_corridor_override',{snapshot,
+        request:{action:'check',corridor_id:savedCorridor.id,version:savedCorridor.version,targets}})
+      const report=checked.reports[0]
+      if(checked.reports.length!==1||!report?.ok)throw new Error(report?.error??'当前车次整趟径路未通过验证')
+      await invoke('national_corridor_override',{snapshot,request:{action:'commit',corridor_id:savedCorridor.id,
+        version:savedCorridor.version,targets,expected:{[run.id]:report.revision},source:applySource.trim()}})
+      setSavedCorridor(undefined);setNotice('已应用到当前运营日的这趟车。');applied?.()
+    }catch(e){setError(describeError(e))}finally{setPending(false)}
   }
   function pickDiagnostic(r:Draft,index:number){
     setActive(r.key);setRepair({index,tracks:r.segment?.trace?.map(x=>x[0])})
@@ -498,10 +515,14 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showSelection,
     {data&&<div className="shared-actions">
       <button type="button" className="secondary compact" disabled={!undoRows.length||!enabled} onClick={undoEdit}>撤销上一步</button>
       <button type="button" className="secondary compact" disabled={!changed||pending} onClick={()=>{
-        setRows(initial(data,run));setChanged(false);setUndoRows([]);setResult(undefined);setLocalCheck(undefined);setActive(undefined);setNotice('');setError('');show(null)}}>恢复原通道</button>
+        setRows(initial(data,run));setChanged(false);setUndoRows([]);setResult(undefined);setSavedCorridor(undefined);setLocalCheck(undefined);setActive(undefined);setNotice('');setError('');show(null)}}>恢复原通道</button>
       <button type="button" className="secondary compact" disabled={!enabled||!changed&&revision===0} onClick={()=>void saveDraft()}>保存编排草稿</button>
       <button type="button" className="secondary compact" disabled={!previewable} onClick={()=>void preview()}>校验并预览</button>
-      <button type="button" className="primary compact" disabled={!result||pending} onClick={()=>void save()}>另存共享通道</button>
+      <button type="button" className="primary compact" disabled={!result||pending||!!savedCorridor} onClick={()=>void save()}>另存共享通道</button>
+    </div>}
+    {savedCorridor&&<div className="shared-actions">
+      <label>当前车次的修复证据<input value={applySource} onChange={e=>setApplySource(e.target.value)} placeholder="填写可追溯的核对来源"/></label>
+      <button type="button" className="primary compact" disabled={pending||!applySource.trim()} onClick={()=>void applyCurrent()}>验证并应用到本车</button>
     </div>}
     {rows.some(r=>r.end?.nearby)&&<small>已选附近股道作草稿端口；未确认它是本车的停靠股道。</small>}
     {changed&&!previewable&&<small>先补齐各行线路和实际接轨端点。首末站身份固定，邻近参考端口不能替代停靠核验。</small>}

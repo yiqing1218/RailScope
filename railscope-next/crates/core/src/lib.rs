@@ -212,7 +212,14 @@ impl Engine {
             repair::Request::Ports{query}=>{
                 let pack=self.for_snapshot(snapshot)?;
                 let digest=pack.manifest.files.get("canonical.sqlite").context("缺少拓扑版本")?;
-                return operations::port_editor::execute(&pack.connection()?,&format!("{snapshot}:{digest}"),query);
+                let scope=format!("{snapshot}:{digest}");
+                let canonical=pack.connection()?;
+                let mut result=operations::port_editor::execute(&canonical,&scope,query)?;
+                let research=self.research_path();
+                let names=std::env::var_os("RAILSCOPE_NEXT_JUNCTION_NAMES")
+                    .map(std::path::PathBuf::from).unwrap_or_else(||research.with_file_name("junction-names-v1.sqlite"));
+                shared_corridor::label_port_choices(&canonical,&scope,&names,&mut result);
+                return Ok(result);
             },
             request=>request,
         };

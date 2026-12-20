@@ -83,8 +83,10 @@ fn read_tracks(g:&Connection,path:&[Clip])->Result<HashMap<String,Track>> {
     for (id,track) in &mut out {
         track.memberships=track.lines.clone();
         if let Some((_,choices))=preferred.remove(id).filter(|(_,v)|v.len()==1){track.lines=choices;}
-        if track.local_connector||!track.lines.is_empty()&&track.lines.values().all(|name|connector_name(name)) {
-            track.local_connector=true;
+        // A short connecting railway may be a real, named line in the source
+        // relation. Keep that identity in the main table; only unnamed local
+        // leads remain presentation-only connectors.
+        if track.local_connector && !track.lines.values().any(|name|connector_name(name)) {
             track.lines.clear();
         }
     }
@@ -285,6 +287,43 @@ fn audited_match(db:&Connection,node:&str,l:&Clip,r:&Clip)->Option<(String,Strin
     let mut stmt=db.prepare_cached("SELECT place_id,relation,evidence FROM junction_name
        WHERE node=?1 AND in_edge=?2 AND in_forward=?3 AND out_edge=?4 AND out_forward=?5").ok()?;
     stmt.query_row(params![node,l.0,l.1,r.0,r.1],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).ok()
+}
+
+/// Attach a named station or line office to an editor endpoint only when
+/// every available directed turn at that node has the same audited owner.
+pub(crate) fn label_port_choices(g:&Connection,scope:&str,path:&Path,result:&mut Value){
+    let Some(names)=open_junction_names(path,scope) else{return};
+    let Some(options)=result["options"].as_array_mut() else{return};
+    for option in options {
+        let Some(node)=option["id"].as_str() else{continue};
+        let Some(pairs)=option["pairs"].as_array().filter(|p|!p.is_empty()) else{continue};
+        let mut owner:Option<(String,String,String)>=None;
+        let mut consistent=true;
+        for pair in pairs {
+            let Some((left,right))=pair.as_array().filter(|p|p.len()==2)
+                .and_then(|p|Some((p[0].as_array()?,p[1].as_array()?))) else{consistent=false;break};
+            let Some((le,lf,re,rf))=left.first().and_then(Value::as_str)
+                .zip(left.get(1).and_then(Value::as_bool))
+                .zip(right.first().and_then(Value::as_str).zip(right.get(1).and_then(Value::as_bool)))
+                .map(|((a,b),(c,d))|(a,b,c,d)) else{consistent=false;break};
+            let l=(le.to_owned(),lf,0.,1.);let r=(re.to_owned(),rf,0.,1.);
+            let Some((id,relation,evidence))=audited_match(&names,node,&l,&r) else{consistent=false;break};
+            if !matches!(relation.as_str(),"exact_turnout_of"|"inside_named_station_yard")||evidence.trim().is_empty(){consistent=false;break}
+            if owner.as_ref().is_some_and(|(prior,_,_)|prior!=&id){consistent=false;break}
+            owner=Some((id,relation,evidence));
+        }
+        if !consistent{continue}
+        let Some((id,_,evidence))=owner else{continue};
+        let place=g.query_row("SELECT name,kind,class FROM entity WHERE id=? AND status NOT IN ('planned','construction','disused','abandoned')",
+            [&id],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?))).optional();
+        let Ok(Some((name,kind,class)))=place else{continue};
+        if !meaningful_name(&name)||!(kind=="station"&&class=="rail_station"
+            ||kind=="facility"&&name.contains("线路所")&&matches!(class.as_str(),"junction"|"crossover"|"spur_junction"|"signal_box")){continue}
+        if option["place_id"].as_str().is_some_and(|mapped|mapped!=id){continue}
+        option["name"]=json!(name);option["place_id"]=json!(id);
+        option["name_basis"]=json!("audited_signed_pair");option["junction_evidence"]=json!(evidence);
+        option["location_pending"]=json!(false);
+    }
 }
 
 fn apply_audited_rows(g:&Connection,names:Option<&Connection>,rows:&mut[Value]){
@@ -1363,6 +1402,46 @@ mod tests{
     assert!(audited_match(&source,"other",&l,&r).is_none());
     assert!(audited_match(&source,"n",&r,&l).is_none());
     assert!(audited_match(&source,"n",&l,&("r".into(),true,0.,1.)).is_none());
+ }
+ #[test]
+ fn editor_endpoint_uses_only_consistent_signed_owners(){
+    let dir=tempfile::tempdir().unwrap();
+    let file=dir.path().join("junction.sqlite");
+    let names=Connection::open(&file).unwrap();
+    names.execute_batch("CREATE TABLE junction_meta(scope TEXT PRIMARY KEY); INSERT INTO junction_meta VALUES('active');
+      CREATE TABLE junction_name(node TEXT,in_edge TEXT,in_forward INTEGER,out_edge TEXT,out_forward INTEGER,
+        place_id TEXT,relation TEXT,evidence TEXT);
+      INSERT INTO junction_name VALUES('n','a',1,'b',0,'station','exact_turnout_of','signed source');").unwrap();
+    let g=Connection::open_in_memory().unwrap();
+    g.execute_batch("CREATE TABLE entity(id TEXT,name TEXT,kind TEXT,class TEXT,status TEXT);
+      INSERT INTO entity VALUES('station','甲线路所','facility','junction','operating');").unwrap();
+    let mut result=json!({"options":[{"id":"n","pairs":[[["a",true],["b",false]]],"location_pending":true}]});
+    label_port_choices(&g,"wrong",&file,&mut result);
+    assert!(result["options"][0]["name"].is_null());
+    label_port_choices(&g,"active",&file,&mut result);
+    assert_eq!(result["options"][0]["name"],"甲线路所");
+    assert_eq!(result["options"][0]["place_id"],"station");
+    let mut mixed=json!({"options":[{"id":"n","pairs":[[["a",true],["b",false]],[["a",false],["b",true]]]}]});
+    label_port_choices(&g,"active",&file,&mut mixed);
+    assert!(mixed["options"][0]["name"].is_null());
+ }
+ #[test]
+ fn named_short_connector_remains_a_line_in_the_main_rows(){
+    let g=Connection::open_in_memory().unwrap();
+    g.execute_batch("CREATE TABLE edge(id TEXT,from_node TEXT,to_node TEXT,forward INTEGER,reverse INTEGER,meters REAL);
+      CREATE TABLE entity(id TEXT,kind TEXT,status TEXT,class TEXT,name TEXT,source_ref TEXT);
+      CREATE TABLE source_object(ref TEXT,tags TEXT);
+      CREATE TABLE line_member(line_id TEXT,member_id TEXT);
+      INSERT INTO edge VALUES('edge','a','b',1,0,250.0);
+      INSERT INTO entity VALUES('edge','rail','operating','high_speed','甲乙联络线','way');
+      INSERT INTO entity VALUES('line','line','operating','railway','甲乙联络线','relation');
+      INSERT INTO source_object VALUES('way','{\"name\":\"甲乙联络线\"}');
+      INSERT INTO source_object VALUES('relation','{\"name\":\"甲乙联络线\"}');
+      INSERT INTO line_member VALUES('line','edge');").unwrap();
+    let path=vec![("edge".into(),true,0.,1.)];
+    let tracks=read_tracks(&g,&path).unwrap();
+    assert_eq!(tracks["edge"].lines.get("line"),Some(&"甲乙联络线".to_owned()));
+    assert_eq!(spans(&path,&tracks)[0].2.get("line"),Some(&"甲乙联络线".to_owned()));
  }
  #[test]
  fn stops_do_not_split_track_sequence_but_switch_and_opposing_direction_do(){
