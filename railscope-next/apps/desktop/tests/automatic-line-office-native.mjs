@@ -5,25 +5,33 @@ let ws;
 for(let n=0;n<100&&!ws;n++){
  try{
   const list=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json()
-  if(list.find(x=>x.type==='page'))ws=new WebSocket(list.find(x=>x.type==='page').webSocketDebuggerUrl)
+  const app=list.find(x=>x.type==='page'&&/tauri\.localhost|127\.0\.0\.1:1420/.test(x.url)); if(app)ws=new WebSocket(app.webSocketDebuggerUrl)
  }catch{}
  if(!ws)await new Promise(r=>setTimeout(r,400))
 }
 assert.ok(ws,'desktop native page')
 await new Promise((ok,fail)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',fail,{once:true})})
 let id=0;
-async function req(operation,args){
+async function evalInApp(expression){
  const serial=++id;
- const expression='window.__TAURI_INTERNALS__.invoke("national_repair",'+JSON.stringify({
-    snapshot:'china-osm-202609-v3',request:{action:'ports',query:{operation,...args}}
- })+')';
  return new Promise((ok,fail)=>{
-  const timer=setTimeout(()=>fail(Error(operation+' timeout')),30000)
+  const timer=setTimeout(()=>fail(Error('desktop evaluation timeout')),30000)
   const receive=({data})=>{const r=JSON.parse(data);if(r.id!==serial)return;clearTimeout(timer);ws.removeEventListener('message',receive);
     if(r.error||r.result.exceptionDetails)fail(Error(JSON.stringify(r.error||r.result.exceptionDetails)));else ok(r.result.result.value)}
   ws.addEventListener('message',receive);
   ws.send(JSON.stringify({id:serial,method:'Runtime.evaluate',params:{expression,returnByValue:true,awaitPromise:true}}))
  })
+}
+let ready=false;
+for(let n=0;n<100&&!ready;n++){
+ try{ready=await evalInApp('typeof window.__TAURI_INTERNALS__?.invoke==="function" && document.readyState==="complete"')}catch{}
+ if(!ready)await new Promise(r=>setTimeout(r,300));
+}
+assert.ok(ready,'native page initialization');
+async function req(operation,args){
+ return evalInApp('window.__TAURI_INTERNALS__.invoke("national_repair",'+JSON.stringify({
+    snapshot:'china-osm-202609-v3',request:{action:'ports',query:{operation,...args}}
+ })+')')
 }
 const rows=[
  {name:'盐步',auto:true,place:'6113ce04-9a8a-539f-9e01-013b22ec26de',node:'2f3d80bd-23de-5b61-828f-b614229ad9c9',incoming:'148cd266-d224-504f-aeab-797191f07eb0',outgoing:'5aea5386-32d5-5649-8b89-8edf6593a568'},

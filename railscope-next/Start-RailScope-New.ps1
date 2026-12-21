@@ -1,10 +1,25 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $root = Join-Path $repo 'data/processed/railscope-next'
 $exe = Join-Path $PSScriptRoot 'target/codex-five-tasks-20261220/railscope-next.exe'
 $research = Join-Path $root 'research/research.sqlite'
 $junctions = Join-Path $root 'research/junction-names-ownership-v4-20261220.sqlite'
 $ownership = Join-Path $root 'research/endpoint-ownership-china-osm-202609-v3.sqlite'
+
+$release = Join-Path $PSScriptRoot 'target/channel-office-20261221-v1'
+$releaseExe = Join-Path $release 'railscope-next.exe'
+$releaseOwnership = Join-Path $release 'endpoint-ownership-china-osm-202609-v3.sqlite'
+$ownershipSetting = Join-Path $root 'research'
+if ($env:RAILSCOPE_USE_PREVIOUS_EDITOR -ne '1' -and
+    (Test-Path -LiteralPath $releaseExe -PathType Leaf) -and
+    (Test-Path -LiteralPath $releaseOwnership -PathType Leaf)) {
+    if ((Get-FileHash -LiteralPath $releaseExe -Algorithm SHA256).Hash -ceq '60338CF526F9C3C56E7731C07D9B611F5D4683A6A8C0939ED9A4BAE1BF3DF19D' -and
+        (Get-FileHash -LiteralPath $releaseOwnership -Algorithm SHA256).Hash -ceq 'AFAF6D150FB5F682931FF6E45F0EBCF34B8E4BCE340F5DC0C500155D3512DD0F') {
+        $exe = $releaseExe
+        $ownership = $releaseOwnership
+        $ownershipSetting = $releaseOwnership
+    }
+}
 
 foreach ($path in @($exe, $research, $junctions, $ownership)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
@@ -15,7 +30,7 @@ foreach ($path in @($exe, $research, $junctions, $ownership)) {
 if (-not $env:RAILSCOPE_NEXT_PACKS) { $env:RAILSCOPE_NEXT_PACKS = Join-Path $root 'packs' }
 if (-not $env:RAILSCOPE_NEXT_RESEARCH) { $env:RAILSCOPE_NEXT_RESEARCH = $research }
 if (-not $env:RAILSCOPE_NEXT_JUNCTION_NAMES) { $env:RAILSCOPE_NEXT_JUNCTION_NAMES = $junctions }
-if (-not $env:RAILSCOPE_NEXT_ENDPOINT_OWNERSHIP) { $env:RAILSCOPE_NEXT_ENDPOINT_OWNERSHIP = Join-Path $root 'research' }
+if (-not $env:RAILSCOPE_NEXT_ENDPOINT_OWNERSHIP) { $env:RAILSCOPE_NEXT_ENDPOINT_OWNERSHIP = $ownershipSetting }
 if (-not $env:RAILSCOPE_NEXT_PARTIAL) { $env:RAILSCOPE_NEXT_PARTIAL = Join-Path $root 'research/partial-corridor-v1.sqlite' }
 if (-not $env:RAILSCOPE_REPAIR_START_SNAPSHOT) { $env:RAILSCOPE_REPAIR_START_SNAPSHOT = 'china-osm-202609-v3' }
 
