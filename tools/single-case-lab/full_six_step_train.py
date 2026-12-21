@@ -5,6 +5,7 @@ from single_case_workbench import ROOT,NATIVE,CANONICAL,DB,DATA,conn
 from wide_pilot import SQL
 from similar_route_donor import collect as find_similar_routes
 from station_joint_turn import supports_turn, verified_joint_candidates
+from schedule_line_first import station_lines as booked_lines,station_centroid,classify,blocks,line_predicate,should_expand,signed_route_follows_line
 from wide_joint_frontier import signed_contacts
 from single_case_track_policy import SixStepGraph
 from wide_joint_frontier import Reach
@@ -100,6 +101,7 @@ def main():
  ap.add_argument('--inventory',type=Path);ap.add_argument('--out',type=Path,required=True)
  ap.add_argument('--reverse-call',action='append',default=[],metavar='STOP',help='Test a documented station reversal hypothesis at this booked stop.')
  ap.add_argument('--no-similar-routes',action='store_true',help='Disable automatic archived reference search for comparison.')
+ ap.add_argument('--line-plan-only',action='store_true',help='Inspect timetable-to-line routing plan only; no full train verdict or publication.')
  ap.add_argument('--widen-fallback',action='store_true',help='Retry unresolved target windows on all eligible signed track.')
  ap.add_argument('--native',type=Path,default=NATIVE.with_name("single_case_verify_mainline.exe"))
  ap.add_argument('--verify-timeout',type=int,choices=range(30,601),metavar='SECONDS',default=240)
@@ -108,6 +110,22 @@ def main():
  def stage(k,name,**details):
   log["steps"].append(dict(step=k,name=name,elapsed_s=round(time.monotonic()-t,3),**details))
   save(a.out/'six_steps.json',log)
+ def derive_and_record_timetable(stops):
+  table=[];maps=[];geometry=[]
+  with conn(CANONICAL) as line_db,conn(DB) as tt:
+   for stop in stops:
+    hit=tt.execute('select rail_id from station where id=?',(stop[1],)).fetchone()
+    rail=hit[0] if hit else None
+    keys=booked_lines(line_db,rail);maps.append(keys);geometry.append(station_centroid(line_db,rail))
+    table.append({"station":stop[2],"rail_entity":rail,"lines":sorted(set(keys.values())), "source":"canonical station membership, independent of archived route"})
+  modes=classify(stops,maps,geometry)
+  stage(1,"先用停站时刻与站线归属判线路",stations=table,timetable_modes=modes,
+        evidence="timetable calls and time feasibility + canonical station Line IDs, independent of archived geometry")
+  stage(2,"先定线路候选主表，同线连续合并",rows=blocks(modes),
+        rule="standalone station timetable evidence first; no new row merely because the train calls at a stop")
+  if a.line_plan_only:
+   print(json.dumps({"run":x["run"],"day":x["day"],"diagnostic_only":True,"timetable_modes":modes},ensure_ascii=False),flush=True)
+  return modes
  def verify(path):
   r=subprocess.run([str(a.native),str(CANONICAL),str(DB),str(path)],capture_output=True,text=True,encoding='utf8',timeout=a.verify_timeout,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
   if r.returncode:raise RuntimeError(r.stderr[-3000:])
@@ -120,6 +138,9 @@ def main():
   x=read(baseline_input);old=read(a.baseline/'whole_context.json')
   hist=read(a.inventory);st=hist["stops"]
   assert (x['run'],x['day'])==(hist['run'],hist['day'])==(old['run'],old['day'])
+  log.update(run=x['run'],day=x['day'])
+  timetable_modes=derive_and_record_timetable(st)
+  if a.line_plan_only:return
  else:
   x=read(a.case_file)
   with conn(DB) as tt,conn(DATA/'research'/'research.sqlite') as ref:
@@ -127,6 +148,9 @@ def main():
    from run r join stop s on s.run=r.id join station t on t.id=s.station
    where r.id=? and r.day=? and r.record='dated_plan' order by s.seq""",(x['run'],x['day'])).fetchall()
    assert len(st)>=2,"exact train and day not in frozen timetable"
+   log.update(run=x['run'],day=x['day'])
+   timetable_modes=derive_and_record_timetable(st)
+   if a.line_plan_only:return
    pairs=[(u[1],v[1]) for u,v in zip(st,st[1:])]
    own=ref.execute("""select l.origin,l.destination,l.edges from run r join corridor c on c.id=r.corridor
    join json_each(c.parts) j join leg l on l.id=j.value where r.id=? and r.day=?
@@ -171,20 +195,6 @@ def main():
   def explain(c,k,side):
    e,d,f=c
    return {"cut":[e,d,f],"way":raw(e),"line_hypothesis":line(e),"stop":st[k][2],"provenance":side}
-  station_lines=[]
-  for i,s in enumerate(st):
-   k=tt.execute('select rail_id from station where id=?',(s[1],)).fetchone()
-   ls=set()
-   if i>0 and segments[i-1]:ls.add(segments[i-1][-1])
-   if i<len(segments) and segments[i]:ls.add(segments[i][0])
-   if k and k[0]:
-    ls.update(n for n, in db.execute("""select j.name from line_member m join entity j on j.id=m.line_id
-         where m.member_id=? and j.kind='line' and j.class='railway'""",(k[0],)) if n)
-   station_lines.append({"station":s[2],"rail_entity":k[0] if k else None,"lines":sorted(ls)})
-  stage(1,"线路走向假设",stations=station_lines,interval_lines=segments,
-        evidence="official stop identities, canonical line relations, previously dated track candidates; not constraints")
-  stage(2,"按真实线路变化生成候选通道主表",rows=rows,
-        rule="consecutive same-line rows are merged; unidentified line-change facilities remain unverified")
   # Build station port sets, including the neighboring leg's signed cut on both
   # sides. The direction belongs to the forward train, also on the reverse frontier.
   exact=[{} for _ in st]
@@ -202,8 +212,10 @@ def main():
   for q in auto:
    k=q["index"];reference=q["reference"];cc=q["clips"]
    at,dt=st[k+1][3],st[k][4]
-   metric=graph.metrics(cc,at-dt) if at is not None and dt is not None and at>dt else None
-   record=dict(leg=k,**reference,graph_screen_pass=bool(metric),candidate_only=True)
+   mode=timetable_modes[k]
+   adheres=mode["mode"]!="same_line" or signed_route_follows_line(db,graph,cc,mode["shared_line_ids"])
+   metric=graph.metrics(cc,at-dt) if adheres and at is not None and dt is not None and at>dt else None
+   record=dict(leg=k,**reference,follows_timetable_line=adheres,graph_screen_pass=bool(metric),candidate_only=True)
    reuse_records.append(record)
    if metric:
     # Passed outer cuts are pinned; donor boundaries may seed unverified inner calls.
@@ -224,7 +236,7 @@ def main():
       "upper":[explain(z,i,s) for z,s in exact[i].items()],
       "lower":[explain(z,i+1,s) for z,s in exact[i+1].items()],
       "initial_route_lines":segments[i],"original_boundary":{"departure":a0,"arrival":b0}})
-  stage(3,"以车站有向端口集合设双边界",windows=bounds,failed_station_joins=sorted(seams),similar_route_proofs=[h["proof"] for h in hints],automatic_similar_routes=reuse_records)
+  stage(3,"以车站有向端口集合设双边界",windows=bounds,archived_rows_for_comparison=rows,failed_station_joins=sorted(seams),similar_route_proofs=[h["proof"] for h in hints],automatic_similar_routes=reuse_records)
   options=[];serial=itertools.count()
   early_reject=[]
   certified_seams={j['stop_seq'] for j in old['joins'] if j['same_port_and_supported']}
@@ -271,6 +283,7 @@ def main():
    o=exact[i]
    return sorted(o.items(),key=lambda p: ({"both_dated_sides":0,"stored_arrival":1,"stored_departure":1,"verified_donor_stop_cut":2}.get(p[1],3),p[0]))[:7]
   def attempt(i,tier,limit):
+   if not should_expand(timetable_modes[i]):return
    l,r=preferred_ports(i),preferred_ports(i+1)
    if not l or not r or sec(i)<=0:
     reports.append(dict(leg=i,tier=tier,status="passenger_stop_boundary_not_proven"));return
@@ -299,8 +312,19 @@ def main():
   for i in focus:
    if sec(i)<=0:continue
    left,right=preferred_ports(i),preferred_ports(i+1)
-   alts,m=meeting_paths(graph,left,right,sec(i),1050,allowed=graph.mainline)
-   reports.append(dict(leg=i,tier="mainline_first",**m,found=len(alts)))
+   spec=timetable_modes[i]
+   if spec["mode"]=="clock_review":
+    reports.append(dict(leg=i,tier="clock_review",found=0));continue
+   alts=[]
+   if spec["mode"]=="same_line":
+    anchors={cut[0] for cut,_ in left+right}
+    for route_id in spec["shared_line_ids"][:4]:
+     got,m=meeting_paths(graph,left,right,sec(i),1750,allowed=line_predicate(db,graph,route_id,anchors))
+     reports.append(dict(leg=i,tier="scheduled_same_line_mainline_only",line_id=route_id,**m,found=len(got)))
+     alts.extend(got)
+   else:
+    alts,m=meeting_paths(graph,left,right,sec(i),1050,allowed=graph.mainline)
+    reports.append(dict(leg=i,tier="mainline_probe_for_transition_or_unknown_line",**m,found=len(alts)))
    for clips,metric in alts:
     add(i,clips,5,"mainline_first",metric)
    if i in bad and parts[i]:
@@ -319,6 +343,9 @@ def main():
   for i in focus:
    if i not in locked:attempt(i,"all_operating_passenger_compatible_track",1050)
   for i in sorted(locked):reports.append(dict(leg=i,tier="verified_mainline_pruned_other_options"))
+  for i in focus:
+   if timetable_modes[i]["mode"]=="same_line" and i not in locked:
+    reports.append(dict(leg=i,tier="preserve_line_and_review_fixed_station_access_or_map_gap"))
   # If the inner splice stays unresolved, widen to the previous and next
   # reliable stops. Search both outer legs, retaining every scheduled stop.
   widen=sorted({j for i in focus if not any(t['source']!="seed" for t in options[i])
@@ -331,7 +358,7 @@ def main():
     # Run the fallback even when a primary graph candidate exists but lacked an independent pass.
     attempt(j,"expanded_all_eligible_track_fallback",9000)
   stage(4,"按底层有向轨道从两侧搜索并扩大窗口",searches=reports,
-        inspected_intervals=len({r["leg"] for r in reports}),widened_intervals=widen,station_reversal_trials=reversal_runs,
+        inspected_intervals=len({r["leg"] for r in reports}),widened_intervals=[j for j in widen if should_expand(timetable_modes[j])],station_reversal_trials=reversal_runs,
         notes=["both frontier branches are bounded and recorded; no automatic direction edits",
         "motion across a station keeps all scheduled station stops"])
   metrics=[]
