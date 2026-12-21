@@ -376,8 +376,9 @@ pub(super) fn source_proven_mainline_or_crossover(g:&Connection,a:&str,b:&str,no
  let Some((src,nt))=g.query_row("SELECT n.source_ref,s.tags FROM node n JOIN source_object s ON s.ref=n.source_ref WHERE n.id=?1",[node],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).optional()? else{return Ok(None)};
  let Some(key)=src.strip_prefix("osm:node:") else{return Ok(None)};
  let n:u64=key.parse()?;
- let (mode,pairs,cos) = if let Some(p)=raw["straight"].get(key){("source_same_ref_mainline_continuity",p,-0.9986295347545738)}else if let Some(p)=raw["cross"].get(key){("source_mapped_crossover_end",p,-0.9659258262890683)}else if let Some(p)=raw["siding"].get(key){("source_mapped_siding_end",p,-0.9659258262890683)}else{return Ok(None)};
- let sw=mode!="source_same_ref_mainline_continuity";
+ let (mode,pairs,cos) = if let Some(p)=raw["straight"].get(key){("source_same_ref_mainline_continuity",p,-0.9986295347545738)}else if let Some(p)=raw["cross"].get(key){("source_mapped_crossover_end",p,-0.9659258262890683)}else if let Some(p)=raw["siding"].get(key){("source_mapped_siding_end",p,-0.9659258262890683)}else if let Some(p)=raw["named_link"].get(key){("source_named_link_transfer",p,-0.984807753012208)}else{return Ok(None)};
+ let sw=matches!(mode,"source_mapped_crossover_end"|"source_mapped_siding_end");
+ let link=mode=="source_named_link_transfer";
  let connector_role=if mode=="source_mapped_siding_end"{"siding"}else{"crossover"};
  let tags:serde_json::Value=serde_json::from_str(&nt)?;
  if a==b||is_diamond(g,node)?||matches!(tags["railway"].as_str(),Some("crossing"|"level_crossing"|"railway_crossing"|"diamond_crossing")){return Ok(None)}
@@ -404,7 +405,7 @@ pub(super) fn source_proven_mainline_or_crossover(g:&Connection,a:&str,b:&str,no
   }
   ids.push(id);
  }
- if ids[0]==ids[1]||(!sw&&(refs.len()!=2||refs[0]!=refs[1]))||directions[0][0]*directions[1][0]+directions[0][1]*directions[1][1]>cos{return Ok(None)}
+ if ids[0]==ids[1]||(!sw&&(refs.len()!=2||((refs[0]==refs[1])==link)))||directions[0][0]*directions[1][0]+directions[0][1]*directions[1][1]>cos{return Ok(None)}
  Ok(Some(mode))
 }
 

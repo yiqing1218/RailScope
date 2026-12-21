@@ -228,6 +228,16 @@ def main():
     pp=clean(q["clips"]);assert pp
     for j,z in ((k,sig(pp[0])),(k+1,end(pp[-1]))):
      if graph.track(z[0],z[1]):exact[j].setdefault(z,"similar_verified_corridor_passenger_cut")
+  # A missing geometry row is not a missing railway. Seed only the required
+  # arrival/departure side with signed same-day passenger references.
+  if focus:
+   with conn(DATA/'research'/'research.sqlite') as formal:
+    for i in focus:
+     for j,arrive in ((i,False),(i+1,True)):
+      if exact[j]:continue
+      for cut,code in signed_contacts(formal,st[j][1],x['day'],arrive).items():
+       if graph.track(cut[0],cut[1]):
+        exact[j].setdefault(cut,"same_day_station_arrival:"+code if arrive else "same_day_station_departure:"+code)
   bounds=[]
   for i in focus:
    a0,b0=(chain_cuts(parts[i],False),chain_cuts(parts[i],True)) if parts[i] else (None,None)

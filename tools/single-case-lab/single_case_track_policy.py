@@ -23,7 +23,7 @@ class SixStepGraph(Graph):
   if role.get("railway") in ("railway_crossing","crossing","diamond_crossing","level_crossing") or role.get("crossing")=="diamond":return False
   source=_endpoint_evidence()
   k=self.source_endpoint(n)
-  for kind,threshold in (("straight",-.9986295347545738),("cross",-.9659258262890683),("siding",-.9659258262890683)):
+  for kind,threshold in (("straight",-.9986295347545738),("cross",-.9659258262890683),("siding",-.9659258262890683),("named_link",-.984807753012208)):
    pair=source.get(kind,{}).get(k)
    if not pair:continue
    if {self.edge(z)[5] for z in (a,b)}!={"osm:way:"+str(i) for i in pair}:continue
