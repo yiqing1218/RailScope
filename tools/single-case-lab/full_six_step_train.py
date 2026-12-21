@@ -1,0 +1,422 @@
+"""Six-stage whole-train workflow. One entry point; no production writes."""
+import argparse,collections,functools,itertools,json,os,subprocess,time
+from pathlib import Path
+from single_case_workbench import ROOT,NATIVE,CANONICAL,DB,DATA,conn
+from wide_pilot import SQL
+from similar_route_donor import collect as find_similar_routes
+from station_joint_turn import supports_turn, verified_joint_candidates
+from wide_joint_frontier import signed_contacts
+from single_case_track_policy import SixStepGraph
+from wide_joint_frontier import Reach
+from joint_platform_repair import compact
+
+def read(p):return json.loads(p.read_bytes())
+def save(p,x):
+ q=p.with_suffix('.new');q.write_text(json.dumps(x,ensure_ascii=False,indent=2),encoding='utf8');q.replace(p)
+def sig(c):
+ return (c[0],bool(c[1]),float(c[2]))
+def end(c):
+ return (c[0],bool(c[1]),float(c[3]))
+def clean(c):
+ return compact([x for x in c if abs(x[2]-x[3])>1e-8])
+def chain_cuts(path,ends_at):
+ return end(path[-1]) if ends_at else sig(path[0])
+def meeting_paths(g,left,right,secs,limit,maxpaths=4,allowed=None):
+ # Search from both frontiers using the original direction in the reverse traversal.
+ class Scope:
+  def __getattr__(self,k):return getattr(g,k)
+  def arcs(self,n):
+   return [x for x in g.arcs(n) if allowed is None or allowed(x[0])]
+  def track(self,e,d):
+   return g.track(e,d) if allowed is None or allowed(e) else None
+ a=Reach(Scope(),dict(left),secs,False,limit)
+ b=Reach(Scope(),dict(right),secs,True,limit)
+ lc=collections.defaultdict(list);rc=collections.defaultdict(list)
+ for n,e in a.visited:lc[n].append((a.dist[n,e],e))
+ for n,e in b.visited:rc[n].append((b.dist[n,e],e))
+ meets=[]
+ for n in lc.keys()&rc.keys():
+  for (va,e),(vb,f) in itertools.product(lc[n],rc[n]):
+   if va+vb<=secs and g.transfer(e,f,n):meets.append((va+vb,n,e,f))
+ meets.sort()
+ def unwind(front,key):
+  y=[]
+  while key is not None:
+   key,c=front.parents[key];y.append(c)
+  return y
+ res=[];seen=set()
+ for cost,n,e,f in meets[:20]:
+  c=clean(unwind(a,(n,e))[::-1]+unwind(b,(n,f)))
+  if not c:continue
+  k=tuple((x[0],x[1],x[2],x[3]) for x in c)
+  if k in seen:continue
+  seen.add(k);m=g.metrics(c,secs)
+  if m:res.append((c,m))
+  if len(res)>=maxpaths:break
+ return res,{"forward_states":len(a.visited),"reverse_states":len(b.visited),"limited":[a.limited,b.limited],"compatible_meetings":len(meets)}
+
+def plan(g,graph,parts,stops):
+ @functools.lru_cache(None)
+ def line(e):
+  rows=g.execute("""select j.id,j.name,j.class from line_member l join entity j on j.id=l.line_id
+  where l.member_id=? and j.kind='line' and j.class='railway'""",(e,)).fetchall()
+  z=graph.edge(e);tag=z[9].get('name') if z else None
+  if rows:return sorted(rows,key=lambda x:(x[1]!=tag,x[1]))[0][1]
+  return tag if z and z[8] in ('high_speed','conventional') and tag else None
+ side=DATA/'research'/'endpoint-ownership-china-osm-202609-v3.sqlite'
+ owners=conn(side) if side.exists() else None
+ def facility(n):
+  if not owners or not n:return None
+  r=owners.execute('select distinct place_id from place_endpoint where node_id=? limit 3',(n,)).fetchall()
+  if len(r)!=1:return None
+  q=g.execute('select name from entity where id=?',(r[0][0],)).fetchone()
+  return q[0] if q and q[0] else None
+ rows=[];segments=[]
+ for i,p in enumerate(parts):
+  observed=[]
+  for e,d,f,t in p:
+   name=line(e)
+   if not name:continue
+   if not observed or observed[-1]!=name:observed.append(name)
+   if rows and rows[-1]['line']==name:
+    rows[-1]['last_interval']=i;continue
+   info=graph.edge(e)
+   owner=facility(info[0 if d else 1]) if info else None
+   rows.append({"line":name,"first_interval":i,"last_interval":i,"change_at_facility":owner,
+      "near_schedule_bounds":[stops[i][2],stops[i+1][2]],"status":"hypothesis_not_dispatch"})
+  segments.append(observed)
+ if owners:owners.close()
+ for i,r in enumerate(rows):
+  r["from"]=r["change_at_facility"] if i else stops[0][2]
+  r["to"]=rows[i+1]["change_at_facility"] if i+1<len(rows) else stops[-1][2]
+  if not r["from"] or not r["to"]:r["boundary_note"]="unattributed line-change node is not asserted as a station"
+ return rows,segments,line
+
+def main():
+ ap=argparse.ArgumentParser()
+ ap.add_argument('--hint',type=Path,action='append',default=[])
+ inputs=ap.add_mutually_exclusive_group(required=True)
+ inputs.add_argument('--baseline',type=Path);inputs.add_argument('--case-file',type=Path)
+ ap.add_argument('--inventory',type=Path);ap.add_argument('--out',type=Path,required=True)
+ ap.add_argument('--reverse-call',action='append',default=[],metavar='STOP',help='Test a documented station reversal hypothesis at this booked stop.')
+ ap.add_argument('--no-similar-routes',action='store_true',help='Disable automatic archived reference search for comparison.')
+ ap.add_argument('--widen-fallback',action='store_true',help='Retry unresolved target windows on all eligible signed track.')
+ ap.add_argument('--native',type=Path,default=NATIVE.with_name("single_case_verify_mainline.exe"))
+ ap.add_argument('--verify-timeout',type=int,choices=range(30,601),metavar='SECONDS',default=240)
+
+ a=ap.parse_args();t=time.monotonic();a.out.mkdir();log={"steps":[],"formal_writes":0}
+ def stage(k,name,**details):
+  log["steps"].append(dict(step=k,name=name,elapsed_s=round(time.monotonic()-t,3),**details))
+  save(a.out/'six_steps.json',log)
+ def verify(path):
+  r=subprocess.run([str(a.native),str(CANONICAL),str(DB),str(path)],capture_output=True,text=True,encoding='utf8',timeout=a.verify_timeout,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+  if r.returncode:raise RuntimeError(r.stderr[-3000:])
+  v=json.loads(r.stdout)
+  assert (v["run"],v["day"])==(x["run"],x["day"]) and len(v["legs"])==len(st)-1 and len(v["joins"])==len(st)-2
+  return v
+ if a.baseline:
+  baseline_input=a.baseline/'proposal.json'
+  if not baseline_input.exists():baseline_input=a.baseline/'input_proposal.json'
+  x=read(baseline_input);old=read(a.baseline/'whole_context.json')
+  hist=read(a.inventory);st=hist["stops"]
+  assert (x['run'],x['day'])==(hist['run'],hist['day'])==(old['run'],old['day'])
+ else:
+  x=read(a.case_file)
+  with conn(DB) as tt,conn(DATA/'research'/'research.sqlite') as ref:
+   st=tt.execute("""select s.seq,s.station,t.name,s.arrival,s.departure
+   from run r join stop s on s.run=r.id join station t on t.id=s.station
+   where r.id=? and r.day=? and r.record='dated_plan' order by s.seq""",(x['run'],x['day'])).fetchall()
+   assert len(st)>=2,"exact train and day not in frozen timetable"
+   pairs=[(u[1],v[1]) for u,v in zip(st,st[1:])]
+   own=ref.execute("""select l.origin,l.destination,l.edges from run r join corridor c on c.id=r.corridor
+   join json_each(c.parts) j join leg l on l.id=j.value where r.id=? and r.day=?
+   order by cast(j.key as integer)""",(x['run'],x['day'])).fetchall()
+   if [(u,v) for u,v,_ in own]==pairs:
+    clips=[json.loads(z) if z else [] for _,_,z in own];sources=['own_exact_dated']*len(pairs)
+   else:
+    clips=[];sources=[]
+    for u,v in pairs:
+     hit=ref.execute(SQL,(u,v,x['day'])).fetchone()
+     source='same_date_verified_donor'
+     if not hit:
+      hit=ref.execute('select edges,id from leg where origin=? and destination=? and json_array_length(edges)>0 order by id limit 1',(u,v)).fetchone();source='archived_candidate'
+     sources.append(source if hit else 'missing')
+     clips.append(json.loads(hit[0]) if hit else [])
+  x["legs"]=[{"clips":z} for z in clips]
+  f=a.out/'baseline_replay_proposal.json';save(f,x);old=verify(f)
+  save(a.out/'baseline_replay_verdict.json',old)
+  save(a.out/'inventory.json',dict(day=x["day"],run=x["run"],stops=st,sources=sources))
+ assert len(st)==len(x['legs'])+1 and len(old['legs'])==len(x['legs'])
+ log.update(run=x['run'],day=x['day'])
+ hints=[read(q) for q in a.hint];assert all((q['run'],q['day'])==(x['run'],x['day']) for q in hints)
+ original=[z['clips'] for z in x['legs']];parts=[clean(z) for z in original]
+ bad={r["index"] for r in old["legs"] if not r["strict"]}
+ seams={r["stop_seq"] for r in old["joins"] if not r["same_port_and_supported"]}
+ known_turns={j["stop_seq"] for j in old["joins"] if j.get("movement")=="scheduled_same_berth_reversal"}
+ requested_turns=set()
+ for name in a.reverse_call:
+  found=[i for i in range(1,len(st)-1) if name in (st[i][1],st[i][2])]
+  if len(found)!=1:raise ValueError("reversal stop must identify one intermediate booked call: "+name)
+  requested_turns.add(found[0])
+ focus=sorted(bad|{i for k in seams|requested_turns for i in (k-1,k) if 0<=i<len(parts)})
+ with conn(CANONICAL) as db,conn(DB) as tt:
+  graph=SixStepGraph(db)
+  rows,segments,line=plan(db,graph,parts,st)
+  @functools.lru_cache(None)
+  def raw(e):
+   z=graph.edge(e);return z[5] if z else None
+  @functools.lru_cache(None)
+  def node_desc(n):
+   q=db.execute('select source_ref,longitude,latitude from node where id=?',(n,)).fetchone();return list(q) if q else None
+  def explain(c,k,side):
+   e,d,f=c
+   return {"cut":[e,d,f],"way":raw(e),"line_hypothesis":line(e),"stop":st[k][2],"provenance":side}
+  station_lines=[]
+  for i,s in enumerate(st):
+   k=tt.execute('select rail_id from station where id=?',(s[1],)).fetchone()
+   ls=set()
+   if i>0 and segments[i-1]:ls.add(segments[i-1][-1])
+   if i<len(segments) and segments[i]:ls.add(segments[i][0])
+   if k and k[0]:
+    ls.update(n for n, in db.execute("""select j.name from line_member m join entity j on j.id=m.line_id
+         where m.member_id=? and j.kind='line' and j.class='railway'""",(k[0],)) if n)
+   station_lines.append({"station":s[2],"rail_entity":k[0] if k else None,"lines":sorted(ls)})
+  stage(1,"线路走向假设",stations=station_lines,interval_lines=segments,
+        evidence="official stop identities, canonical line relations, previously dated track candidates; not constraints")
+  stage(2,"按真实线路变化生成候选通道主表",rows=rows,
+        rule="consecutive same-line rows are merged; unidentified line-change facilities remain unverified")
+  # Build station port sets, including the neighboring leg's signed cut on both
+  # sides. The direction belongs to the forward train, also on the reverse frontier.
+  exact=[{} for _ in st]
+  for i,cs in enumerate(parts):
+   if not cs:continue
+   for k,z,src in ((i,chain_cuts(cs,False),"stored_departure"),(i+1,chain_cuts(cs,True),"stored_arrival")):
+    if graph.track(z[0],z[1]):
+     exact[k][z]=src if z not in exact[k] else "both_dated_sides"
+  auto=[]
+  if focus and not a.no_similar_routes:
+   with conn(DATA/'research'/'research.sqlite') as ref:
+    auto=find_similar_routes(ref,x['run'],x['day'],st,focus,clean)
+  reuse_records=[]
+  auto_ports=[]
+  for q in auto:
+   k=q["index"];reference=q["reference"];cc=q["clips"]
+   at,dt=st[k+1][3],st[k][4]
+   metric=graph.metrics(cc,at-dt) if at is not None and dt is not None and at>dt else None
+   record=dict(leg=k,**reference,graph_screen_pass=bool(metric),candidate_only=True)
+   reuse_records.append(record)
+   if metric:
+    # Passed outer cuts are pinned; donor boundaries may seed unverified inner calls.
+    for j,z in ((k,sig(cc[0])),(k+1,end(cc[-1]))):
+     exact[j].setdefault(z,"verified_donor_stop_cut")
+    auto_ports.append((k,cc,metric,reference))
+  for h in hints:
+   for q in h["options"]:
+    k=q["index"];assert 0<=k<len(parts)
+    pp=clean(q["clips"]);assert pp
+    for j,z in ((k,sig(pp[0])),(k+1,end(pp[-1]))):
+     if graph.track(z[0],z[1]):exact[j].setdefault(z,"similar_verified_corridor_passenger_cut")
+  bounds=[]
+  for i in focus:
+   a0,b0=(chain_cuts(parts[i],False),chain_cuts(parts[i],True)) if parts[i] else (None,None)
+   bounds.append({"leg":i,"scope":[st[i][2],st[i+1][2]],
+      "previous_reliable_stop":st[max(0,i-1)][2],"next_reliable_stop":st[min(len(st)-1,i+2)][2],
+      "upper":[explain(z,i,s) for z,s in exact[i].items()],
+      "lower":[explain(z,i+1,s) for z,s in exact[i+1].items()],
+      "initial_route_lines":segments[i],"original_boundary":{"departure":a0,"arrival":b0}})
+  stage(3,"以车站有向端口集合设双边界",windows=bounds,failed_station_joins=sorted(seams),similar_route_proofs=[h["proof"] for h in hints],automatic_similar_routes=reuse_records)
+  options=[];serial=itertools.count()
+  early_reject=[]
+  certified_seams={j['stop_seq'] for j in old['joins'] if j['same_port_and_supported']}
+  def same_cut(a,b):
+   return a[:2]==b[:2] and abs(a[2]-b[2])<1e-9
+  def add(k,clips,penalty,origin,metrics=None,reference=None):
+   if not clips and origin!="seed":return
+   if origin!="seed":
+    # A new local path may not silently move either landing already certified
+    # by the independent whole-train gate. Unverified seams remain searchable.
+    hold=[]
+    if k in certified_seams and not same_cut(sig(clips[0]),sig(parts[k][0])):hold.append(k)
+    if k+1 in certified_seams and not same_cut(end(clips[-1]),end(parts[k][-1])):hold.append(k+1)
+    if hold:
+     early_reject.append(dict(leg=k,source=origin,would_move_certified_stop_port=hold))
+     return
+   label=tuple((x[0],x[1],round(x[2],7),round(x[3],7)) for x in clips)
+   if label in [p["signature"] for p in options[k]] and origin!="seed":return
+   options[k].append(dict(signature=label,clips=clips,score=penalty,source=origin,metrics=metrics,reference=reference))
+  for i,cs in enumerate(parts):
+   options.append([])
+   add(i,cs,0 if i not in bad else 45,"seed",old['legs'][i].get('time_lower_s'))
+  original_options=[v.copy() for v in options]
+  reports=[];changed_blocks=[]
+  for k,cc,metric,ref in auto_ports:
+   main=all(graph.mainline(cl[0]) for cl in cc)
+   same=ref["donor_day"]==x["day"]
+   through=bool(ref["extra_donor_stops_not_added"])
+   # Existing passing legs remain cheapest, followed by verified mainline.
+   # Other signed reference paths are legitimate alternatives.
+   add(k,cc,(6 if main else 9)+(0 if same else 2)+(1 if through else 0),"automatic_verified_similar_route",metric,ref)
+  for h in hints:
+   for q in h["options"]:
+    k=q["index"];cc=clean(q["clips"])
+    scheduled=st[k+1][3]-st[k][4]
+    metric=graph.metrics(cc,scheduled)
+    if metric:add(k,cc,7,"matched_reference_plus_physical_search",metric)
+    reports.append({"leg":k,"tier":"dated_similar_route_hint_checked_against_target_ports",
+      "found":int(bool(metric)),"candidate_metrics":[metric] if metric else []})
+  def sec(i):
+   at,dt=st[i+1][3],st[i][4]
+   return at-dt if at is not None and dt is not None else 0
+  def preferred_ports(i):
+   o=exact[i]
+   return sorted(o.items(),key=lambda p: ({"both_dated_sides":0,"stored_arrival":1,"stored_departure":1,"verified_donor_stop_cut":2}.get(p[1],3),p[0]))[:7]
+  def attempt(i,tier,limit):
+   l,r=preferred_ports(i),preferred_ports(i+1)
+   if not l or not r or sec(i)<=0:
+    reports.append(dict(leg=i,tier=tier,status="passenger_stop_boundary_not_proven"));return
+   r1,m=meeting_paths(graph,l,r,sec(i),limit)
+   reports.append(dict(leg=i,tier=tier,upper=len(l),lower=len(r),runtime_limit_s=sec(i),
+      **m,found=len(r1),candidate_metrics=[z for _,z in r1]))
+   for clips,metric in r1:
+    add(i,clips,8 if i in bad else 12,"two_frontier_search",metric)
+  reversal_runs=[]
+  with conn(DATA/'research'/'research.sqlite') as formal:
+   for k in sorted(requested_turns & seams):
+    arrivals=signed_contacts(formal,st[k][1],x['day'],True)
+    departures=signed_contacts(formal,st[k][1],x['day'],False)
+    if parts[k-1]:arrivals.setdefault(end(parts[k-1][-1]),"target_saved_arrival_cut")
+    if parts[k]:departures.setdefault(sig(parts[k][0]),"target_saved_departure_cut")
+    arr,dep=st[k][3:5];dwell=dep-arr if arr is not None and dep is not None else 0
+    matches,tr=verified_joint_candidates(graph,preferred_ports(k-1),preferred_ports(k+1),arrivals,departures,dwell,sec(k-1),sec(k))
+    reversal_runs.append(dict(stop_seq=k,station=st[k][2],dwell_seconds=dwell,**tr))
+    for l,rr,proof in matches:
+     ref=dict(kind="scheduled_same_berth_reversal_hypothesis",stop_seq=k,station=st[k][2],**proof)
+     add(k-1,clean(l),6,"joint_reversal_arrival",graph.metrics(clean(l),sec(k-1)),ref)
+     add(k,clean(rr),6,"joint_reversal_departure",graph.metrics(clean(rr),sec(k)),ref)
+  # Do not commit a local mainline path whose different station cuts would
+  # prevent joining the rest of the train. Such paths still enter joint choice.
+  main_trial={}
+  for i in focus:
+   if sec(i)<=0:continue
+   left,right=preferred_ports(i),preferred_ports(i+1)
+   alts,m=meeting_paths(graph,left,right,sec(i),1050,allowed=graph.mainline)
+   reports.append(dict(leg=i,tier="mainline_first",**m,found=len(alts)))
+   for clips,metric in alts:
+    add(i,clips,5,"mainline_first",metric)
+   if i in bad and parts[i]:
+    same=[q for q in options[i] if q["source"]=="mainline_first"
+          and sig(q["clips"][0])==sig(parts[i][0]) and end(q["clips"][-1])==end(parts[i][-1])]
+    if same:main_trial[i]=same[0]
+  locked=set()
+  if main_trial:
+   path=a.out/'mainline_first_proposal.json'
+   save(path,dict(day=x['day'],run=x['run'],legs=[{"clips":main_trial.get(i,{"clips":c})["clips"]} for i,c in enumerate(parts)]))
+   verdict=verify(path)
+   for i in main_trial:
+    if verdict["legs"][i]["strict"]:
+     locked.add(i)
+     options[i]=[main_trial[i]]
+  for i in focus:
+   if i not in locked:attempt(i,"all_operating_passenger_compatible_track",1050)
+  for i in sorted(locked):reports.append(dict(leg=i,tier="verified_mainline_pruned_other_options"))
+  # If the inner splice stays unresolved, widen to the previous and next
+  # reliable stops. Search both outer legs, retaining every scheduled stop.
+  widen=sorted({j for i in focus if not any(t['source']!="seed" for t in options[i])
+             for j in (i-1,i+1) if 0<=j<len(parts)} | {j for k in seams for j in (k-2,k+1) if 0<=j<len(parts)})
+  for j in widen:
+   if j not in locked and not any(t['source']!="seed" for t in options[j]):attempt(j,"widen_previous_or_next_stop_keep_intermediate_calls",1850)
+  if a.widen_fallback:
+   for j in sorted(bad-locked):
+    # A cheap primary search is not a prohibition on branches, crossovers or station tracks.
+    # Run the fallback even when a primary graph candidate exists but lacked an independent pass.
+    attempt(j,"expanded_all_eligible_track_fallback",9000)
+  stage(4,"按底层有向轨道从两侧搜索并扩大窗口",searches=reports,
+        inspected_intervals=len({r["leg"] for r in reports}),widened_intervals=widen,station_reversal_trials=reversal_runs,
+        notes=["both frontier branches are bounded and recorded; no automatic direction edits",
+        "motion across a station keeps all scheduled station stops"])
+  metrics=[]
+  for i,arr in enumerate(options):
+   for q in arr:
+    if q["source"]!="seed":
+     m=graph.metrics(q["clips"],sec(i))
+     if not m:q["score"]+=200
+     metrics.append(dict(leg=i,status="graph_time_direction_and_topology_pass" if m else "hold",
+       source=q["source"],reference=q["reference"],length_m=None if not m else m["meters"],budget_s=sec(i),lower_s=None if not m else m["time_lower_s"],
+       departure=raw(q["clips"][0][0]),arrival=raw(q["clips"][-1][0])))
+  stage(5,"候选筛选：停站、真实接续、方向和运行时分",alternatives=metrics,
+        rejected_due_to_certified_port=early_reject,seeded_invalid_before_native=sorted(bad),method="new choices checked separately against physical graph; all choices still subject to independent native")
+  # Choose a globally consistent chain; any unverified seam remains in the
+  # model explicitly, never smoothed into a fictional track connection.
+  def join(x,y,k):
+   if not x or not y:return False
+   ac,bc=x[-1],y[0]
+   if end(ac)==sig(bc):return True
+   if k in requested_turns|known_turns:
+    aa,dd=st[k][3:5]
+    if aa is not None and dd is not None and supports_turn(graph,end(ac),sig(bc),dd-aa):return True
+   return bool(graph.metrics([ac,bc],86400))
+  assert all(options), "whole train has an unresolved interval with no candidate"
+  dp=[(q["score"],[q]) for q in options[0]]
+  for i,variants in enumerate(options[1:],1):
+   nxt=[]
+   for q in variants:
+    score,chain=min(((sc+q["score"]+(0 if join(ch[-1]["clips"],q["clips"],i) else 170),ch) for sc,ch in dp),key=lambda v:v[0])
+    nxt.append((score,[*chain,q]))
+   dp=nxt
+  _,winner=min(dp,key=lambda v:v[0]);pro=dict(day=x['day'],run=x['run'],legs=[{'clips':q["clips"]} for q in winner])
+  save(a.out/'proposal.json',pro)
+  updated_rows,_,_=plan(db,graph,[q['clips'] for q in winner],st)
+  dangling=[i+1 for i in range(len(winner)-1) if not join(winner[i]["clips"],winner[i+1]["clips"],i+1)]
+ # An identical signed proposal need not reopen and replay the whole graph twice.
+ # Only same-invocation read-only baseline replay is eligible for this shortcut.
+ rv=old if a.case_file and pro['legs']==x['legs'] else verify(a.out/'proposal.json')
+ retry=[]
+ # The graph screen is not the verdict. If the fastest non-mainline
+ # candidate fails native, try the other independent variants when they
+ # retain the same independently checked adjacent station cuts.
+ def good_legs(v):return {x["index"] for x in v["legs"] if x["strict"]}
+ def good_joins(v):return {x["stop_seq"] for x in v["joins"] if x["same_port_and_supported"]}
+ for i in sorted(bad-good_legs(rv)):
+  current=winner[i]
+  if not current["clips"]:continue
+  start,finish=sig(current["clips"][0]),end(current["clips"][-1])
+  siblings=[q for q in sorted(options[i],key=lambda z:z["score"]) if q["clips"] and q["signature"]!=current["signature"] and sig(q["clips"][0])==start and end(q["clips"][-1])==finish]
+  for j,q in enumerate(siblings[:3]):
+   trial=dict(pro);trial["legs"]=pro["legs"].copy();trial["legs"][i]={"clips":q["clips"]}
+   path=a.out/f'fallback-{i}-{j}.json';save(path,trial)
+   other=verify(path)
+   ok=i in good_legs(other) and good_legs(rv)<=good_legs(other) and good_joins(rv)<=good_joins(other)
+   retry.append(dict(leg=i,source=q["source"],accepted=ok,reason=other["legs"][i]["reason"]))
+   if ok:
+    rv,pro=other,trial
+    winner[i]=q
+    break
+ if any(t["accepted"] for t in retry):
+  save(a.out/'proposal.json',pro)
+  with conn(CANONICAL) as verify_graph:
+   updated_rows,_,_=plan(verify_graph,SixStepGraph(verify_graph),[q["clips"] for q in winner],st)
+ removed_for_regression=[]
+ if any(q["reference"] for q in winner) and not (good_legs(old)<=good_legs(rv) and good_joins(old)<=good_joins(rv)):
+  removed_for_regression=[dict(leg=i,**q["reference"]) for i,q in enumerate(winner) if q["reference"]]
+  save(a.out/'rejected_donor_chain.json',pro)
+  save(a.out/'rejected_donor_chain_verdict.json',rv)
+  # Never exchange an already verified interval or station seam for a new one.
+  pro=dict(day=x['day'],run=x['run'],legs=[{"clips":z} for z in original])
+  save(a.out/'proposal.json',pro)
+  rv=old if a.case_file else verify(a.out/'proposal.json')
+  winner=[next(q for q in initial if q["source"]=="seed") for initial in original_options]
+  with conn(CANONICAL) as verify_graph:
+   updated_rows,_,_=plan(verify_graph,SixStepGraph(verify_graph),original,st)
+ save(a.out/'whole_context.json',rv)
+ stage(6,"整车联合拼接、原生核验并反查主表",selected=[q['source'] for q in winner],
+   unresolved_local_seams=[j["stop_seq"] for j in rv["joins"] if not j["same_port_and_supported"]],updated_rows=updated_rows,whole_pass=rv["strict_track_and_clock_chain"],
+   legs_pass=sum(q["strict"] for q in rv["legs"]),legs_total=len(rv["legs"]),
+   joins_pass=sum(q["same_port_and_supported"] for q in rv["joins"]),joins_total=len(rv["joins"]),
+   verified_fallback_trials=retry,
+   rejected_donors_for_regression=removed_for_regression,
+   scheduled_reversals=[{"stop_seq":j["stop_seq"],"station":st[j["stop_seq"]][2]} for j in rv["joins"] if j.get("movement")=="scheduled_same_berth_reversal"],
+   selected_references=[dict(leg=i,passed_native=rv["legs"][i]["strict"],**q["reference"]) for i,q in enumerate(winner) if q["reference"]],
+   held_intervals=[{"index":q["index"],"reason":q["reason"]} for q in rv["legs"] if not q["strict"]],
+   regressed_previously_passed_station_seams=sorted(certified_seams-{q["stop_seq"] for q in rv["joins"] if q["same_port_and_supported"]}),formal_writes=0)
+ print(json.dumps({k:v for k,v in log["steps"][-1].items() if k not in ("selected","updated_rows")},ensure_ascii=False),flush=True)
+if __name__=="__main__":main()
