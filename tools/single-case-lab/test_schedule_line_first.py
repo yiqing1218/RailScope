@@ -1,5 +1,5 @@
 import sqlite3,unittest
-from schedule_line_first import classify,blocks,line_predicate,should_expand
+from schedule_line_first import classify,blocks,line_predicate,should_expand,change_call_candidates
 class LineFirstTest(unittest.TestCase):
  def test_station_schedule_distinguishes_runs_from_line_change(self):
   st=[(0,1,'A',0,10),(1,2,'B',110,130),(2,3,'C',300,330),(3,4,'D',500,500)]
@@ -20,3 +20,14 @@ class LineFirstTest(unittest.TestCase):
    def mainline(self,e):return e!='sidetrack'
   x=line_predicate(db,G(),'l',{'stop_berth'})
   self.assertTrue(x('main'));self.assertTrue(x('stop_berth'));self.assertFalse(x('neighbor'));self.assertFalse(x('sidetrack'))
+
+
+class BoundaryChangeTest(unittest.TestCase):
+ def test_change_between_same_line_rows_is_a_station_approach_hint(self):
+  st=[(0,1,'A',0,10),(1,2,'B',110,130),(2,3,'C',300,330)]
+  a={'l':'Left'}; b={'r':'Right'}
+  choices=classify(st,[a,a|b,b],[None]*3)
+  self.assertEqual([c['mode'] for c in choices],['same_line','same_line'])
+  self.assertEqual([c['station'] for c in change_call_candidates(choices)],['B'])
+  same=classify(st,[a,a,a],[None]*3)
+  self.assertEqual(change_call_candidates(same),[])

@@ -97,3 +97,16 @@ def signed_route_follows_line(db,graph,clips,corridors):
     failed=True;break
   if witnessed and not failed:return True
  return False
+
+
+def change_call_candidates(modes):
+    """A change may be on one side of a booked station, not at its centroid."""
+    ans=[]
+    for k,(a,b) in enumerate(zip(modes,modes[1:]),1):
+        if a["mode"]!="same_line" or b["mode"]!="same_line":continue
+        if set(a["shared_line_ids"])&set(b["shared_line_ids"]):continue
+        if set(a["shared_lines"])&set(b["shared_lines"]):continue
+        ans.append(dict(stop_seq=k,station=a["to_station"],
+            inbound_lines=a["shared_lines"],outbound_lines=b["shared_lines"],
+            evidence="disjoint line rows; actual switch may precede or follow the booked call"))
+    return ans

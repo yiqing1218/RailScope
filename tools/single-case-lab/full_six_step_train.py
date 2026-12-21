@@ -4,8 +4,8 @@ from pathlib import Path
 from single_case_workbench import ROOT,NATIVE,CANONICAL,DB,DATA,conn
 from wide_pilot import SQL
 from similar_route_donor import collect as find_similar_routes
-from station_joint_turn import supports_turn, verified_joint_candidates
-from schedule_line_first import station_lines as booked_lines,station_centroid,classify,blocks,line_predicate,should_expand,signed_route_follows_line
+from station_joint_turn import supports_turn, verified_joint_candidates,local_through_candidates
+from schedule_line_first import station_lines as booked_lines,station_centroid,classify,blocks,line_predicate,should_expand,signed_route_follows_line,change_call_candidates
 from wide_joint_frontier import signed_contacts
 from single_case_track_policy import SixStepGraph
 from wide_joint_frontier import Reach
@@ -119,7 +119,7 @@ def main():
     keys=booked_lines(line_db,rail);maps.append(keys);geometry.append(station_centroid(line_db,rail))
     table.append({"station":stop[2],"rail_entity":rail,"lines":sorted(set(keys.values())), "source":"canonical station membership, independent of archived route"})
   modes=classify(stops,maps,geometry)
-  stage(1,"先用停站时刻与站线归属判线路",stations=table,timetable_modes=modes,
+  stage(1,"先用停站时刻与站线归属判线路",stations=table,timetable_modes=modes,change_call_candidates=change_call_candidates(modes),
         evidence="timetable calls and time feasibility + canonical station Line IDs, independent of archived geometry")
   stage(2,"先定线路候选主表，同线连续合并",rows=blocks(modes),
         rule="standalone station timetable evidence first; no new row merely because the train calls at a stop")
@@ -306,6 +306,23 @@ def main():
      ref=dict(kind="scheduled_same_berth_reversal_hypothesis",stop_seq=k,station=st[k][2],**proof)
      add(k-1,clean(l),6,"joint_reversal_arrival",graph.metrics(clean(l),sec(k-1)),ref)
      add(k,clean(rr),6,"joint_reversal_departure",graph.metrics(clean(rr),sec(k)),ref)
+  station_approaches=[]
+  with conn(DATA/'research'/'research.sqlite') as formal:
+   for q in change_call_candidates(timetable_modes):
+    k=q["stop_seq"]
+    if k not in seams or k in requested_turns or not parts[k-1] or not parts[k]:continue
+    aa=signed_contacts(formal,st[k][1],x['day'],True)
+    bb=signed_contacts(formal,st[k][1],x['day'],False)
+    pairs,tr=local_through_candidates(graph,parts[k-1],parts[k],aa,bb,sec(k-1),sec(k))
+    station_approaches.append(dict(**q,**tr))
+    for left,right,proof in pairs:
+     left,right=clean(left),clean(right)
+     if not left or not right:continue
+     lm,rm=graph.metrics(left,sec(k-1)),graph.metrics(right,sec(k))
+     if not lm or not rm:continue
+     ref=dict(kind="line_change_station_approach",station=st[k][2],**proof)
+     add(k-1,left,7,"same_berth_transfer_arrival",lm,ref)
+     add(k,right,7,"same_berth_transfer_departure",rm,ref)
   # Do not commit a local mainline path whose different station cuts would
   # prevent joining the rest of the train. Such paths still enter joint choice.
   main_trial={}
@@ -358,7 +375,7 @@ def main():
     # Run the fallback even when a primary graph candidate exists but lacked an independent pass.
     attempt(j,"expanded_all_eligible_track_fallback",9000)
   stage(4,"按底层有向轨道从两侧搜索并扩大窗口",searches=reports,
-        inspected_intervals=len({r["leg"] for r in reports}),widened_intervals=[j for j in widen if should_expand(timetable_modes[j])],station_reversal_trials=reversal_runs,
+        inspected_intervals=len({r["leg"] for r in reports}),widened_intervals=[j for j in widen if should_expand(timetable_modes[j])],station_reversal_trials=reversal_runs,station_change_approaches=station_approaches,
         notes=["both frontier branches are bounded and recorded; no automatic direction edits",
         "motion across a station keeps all scheduled station stops"])
   metrics=[]
