@@ -21,6 +21,21 @@ if ($env:RAILSCOPE_USE_PREVIOUS_EDITOR -ne '1' -and
     }
 }
 
+$facilityRelease = Join-Path $PSScriptRoot 'target/facility-names-national-v1'
+$facilityExe = Join-Path $facilityRelease 'railscope-next.exe'
+$facilityOwnership = Join-Path $facilityRelease 'endpoint-ownership-china-osm-202609-v3.sqlite'
+if ($env:RAILSCOPE_USE_PREVIOUS_EDITOR -ne '1' -and
+    $env:RAILSCOPE_DISABLE_FACILITY_LABELS -ne '1' -and
+    (Test-Path -LiteralPath $facilityExe -PathType Leaf) -and
+    (Test-Path -LiteralPath $facilityOwnership -PathType Leaf)) {
+    if ((Get-FileHash -LiteralPath $facilityExe -Algorithm SHA256).Hash -ceq '35C402E86F807DF89AF64C651D194D842CEB31B631965D5A2CFEF8EEAA3777F8' -and
+        (Get-FileHash -LiteralPath $facilityOwnership -Algorithm SHA256).Hash -ceq 'C14198F868D31608E7DCA0F64FFCDFE26A7E2788DC66CC4D53934D9F4969A5DA') {
+        $exe = $facilityExe
+        $ownership = $facilityOwnership
+        $ownershipSetting = $facilityOwnership
+    }
+}
+
 foreach ($path in @($exe, $research, $junctions, $ownership)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
         throw "启动所需文件不存在：$path"

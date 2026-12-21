@@ -10,7 +10,8 @@ import {describeError,opsApi,type ControlStep,type Corridor,type CorridorPreview
 import {downloadFile} from './presentation'
 
 type Clip=[string,boolean,number,number]
-type End={id:string;name:string;location_hint?:string;location_pending?:boolean;line_boundary_evidence?:{name:string;basis:string;reference_leg?:number;remaining_meters?:number};yard_detail?:string;yard_evidence?:string;fractional_junction?:boolean;name_basis?:string;junction_evidence?:string;junction_evidence_source?:string;junction_context_evidence?:string;point?:[number,number];nearby?:boolean;clip?:boolean;place_id?:string;group?:boolean;entry?:string;choice_key?:string;connector?:[string,boolean][];track?:string;forward?:boolean;fraction?:number;evidence?:string;owner_evidence?:string;owner_distance_m?:number;source_ref?:string;reference?:string}
+type FacilityRadius={id:string;name:string;type:string;distance_m?:number;radius_m?:number;evidence?:'facility_radius'|'polygon_connected_track'}
+type End={facility_radius_candidates?:FacilityRadius[];facility_label_evidence?:FacilityRadius['evidence'];id:string;name:string;location_hint?:string;location_pending?:boolean;line_boundary_evidence?:{name:string;basis:string;reference_leg?:number;remaining_meters?:number};yard_detail?:string;yard_evidence?:string;fractional_junction?:boolean;name_basis?:string;junction_evidence?:string;junction_evidence_source?:string;junction_context_evidence?:string;point?:[number,number];nearby?:boolean;clip?:boolean;place_id?:string;group?:boolean;entry?:string;choice_key?:string;connector?:[string,boolean][];track?:string;forward?:boolean;fraction?:number;evidence?:string;owner_evidence?:string;owner_distance_m?:number;source_ref?:string;reference?:string}
 type LineEvidence='connected'|'departing'|'arriving'|'station_record'|'nearby'|'catalog'
 type Line={id:string;name:string;evidence?:LineEvidence}
 const evidenceLabel:Record<LineEvidence,string>={connected:'两端可接',departing:'起点可选 · 后续待核验',arriving:'终点可接 · 来向待核验',
@@ -559,6 +560,8 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showSelection,
           <EndpointCell snapshot={snapshot} end={r.end} locked={i===0||terminal} disabled={!enabled}
             incoming={rows[i-1]?.line} fromPlace={rows[i-1]?.end?.place_id??rows[i-1]?.end?.id} outgoing={r.line} onPick={e=>endpoint(i,e)} onIntermediate={rows.length<384?c=>insertIntermediate(i,c):undefined}/>
           {!terminal&&i>0&&r.end?.location_pending&&!r.end.name&&<small className="shared-row-label" data-tone="pending" title={r.end.location_hint}>接轨地点待核</small>}
+          {r.end?.name_basis==='facility_radius'&&<small className="shared-row-label" data-tone="pending" title="根据设施范围显示名称，不改变轨端或通道验证">{r.end.facility_label_evidence==='polygon_connected_track'?'场区归属':'半径归属'}</small>}
+          {(r.end?.facility_radius_candidates?.length??0)>1&&<small className="shared-row-label" data-tone="pending" title={r.end?.facility_radius_candidates?.map(c=>c.name).join('、')}>多个设施范围重叠</small>}
           {departureConflict&&<small className="shared-fault" title={departureConflict}>出向：参考停点不贴已绘站台</small>}
           {arrivalConflict&&<small className="shared-fault" title={arrivalConflict}>来向：参考停点不贴已绘站台</small>}
           </div>
@@ -748,6 +751,11 @@ function JunctionDetails({snapshot,row,previous,previousRow,nextEnd,origin,termi
     </div>}
     {segment?.reversal&&<small>{segment.reversal.evidence} · 到达 {segment.reversal.arrival[1]?'图正向':'图反向'}，出发 {segment.reversal.departure[1]?'图正向':'图反向'}</small>}
     {passages.filter(p=>p.reversal).map((p,i)=><small key={i}>{p.reason} · 到达 {p.arrival.forward?'图正向':'图反向'}，出发 {p.departure.forward?'图正向':'图反向'}</small>)}
+    {!!row.end?.facility_radius_candidates?.length&&<details className="shared-port-evidence">
+      <summary>设施范围 · {row.end.facility_radius_candidates.length} 处</summary>
+      {row.end.facility_radius_candidates.map(c=><div key={c.id}>{c.name} · {c.evidence==='polygon_connected_track'?'地块内有相接国铁股道':'距中心 '+Math.round(c.distance_m??0)+' 米 · 半径 '+Math.round(c.radius_m??0)+' 米'}</div>)}
+      <small>这是空间归属提示，不改变端点、停靠位置或列车走行验证。</small>
+    </details>}
     {row.end?.junction_evidence&&<small>站所归属：{readableEvidence(row.end.junction_evidence)}</small>}
     {[row.end,j?.entry,j?.exit].filter((x,i,all)=>x?.yard_detail&&all.findIndex(a=>a?.yard_detail===x.yard_detail)===i)
       .map(e=><small key={e?.yard_detail}>场区参考（不作为站所）：{e?.yard_detail}{e?.yard_evidence?' · '+readableEvidence(e.yard_evidence):''}</small>)}
@@ -945,11 +953,11 @@ function EndpointCell({snapshot,end,locked,incoming,fromPlace,outgoing,disabled,
       hint:useLine&&linePlaces.some(l=>l.id===e.id)?'沿'+incoming!.name+' · 具体轨端待核验':useLine?'站所名称匹配 · 来向接续待查':undefined,
       pick:()=>{setOutside(false);onPick({...e,group:true,place_id:e.id})},keepOpen:true,resetFilter:true}))
   const options:Option[]=(typed||useLine)?placeChoices:
-    choices.map((e,i)=>({key:endpointKey(e),label:(e.place_id?e.name:'接轨地点待核')+(choices.some((x,j)=>j!==i&&x.name===e.name)?' · 接轨 '+(i+1):''),
-      hint:e.nearby?'实际股道 · 站场归属待核验':e.connector?.length?'实际渡线 · 有向拓扑通过':
+    choices.map((e,i)=>({key:endpointKey(e),label:(e.place_id||e.name_basis==='facility_radius'?e.name:'接轨地点待核')+(choices.some((x,j)=>j!==i&&x.name===e.name)?' · 接轨 '+(i+1):''),
+      hint:e.name_basis==='facility_radius'?'设施范围归属，不改变轨端':e.nearby?'实际股道 · 站场归属待核验':e.connector?.length?'实际渡线 · 有向拓扑通过':
         e.owner_evidence==='same_source_ref'?'同源站所轨端':e.owner_evidence==='stop_area_member'?'站区成员轨端':
         e.owner_evidence==='auto_nearby_line_office'?'线路所自动归属 · '+Math.round(e.owner_distance_m??0)+' 米':
-        pair?'共享轨端 · 有向接续通过':undefined,pick:()=>onPick({...e,name:locked||g?end!.name:e.place_id?e.name:'',location_pending:!locked&&!g&&!e.place_id,place_id:g??e.place_id,group:false})}))
+        pair?'共享轨端 · 有向接续通过':undefined,pick:()=>onPick({...e,name:locked||g?end!.name:e.place_id||e.name_basis==='facility_radius'?e.name:'',location_pending:!locked&&!g&&!e.place_id,place_id:g??e.place_id,group:false})}))
   if(!typed&&!locked&&pair&&onIntermediate)intermediates.forEach(c=>{
     const describe=(p:End)=>[p.name,p.evidence,p.reference].filter(Boolean).join(' · ')
     options.push({key:'via:'+JSON.stringify([c.line.id,c.first.id,c.second.id]),label:'经 '+c.line.name+' · '+Math.round(c.meters)+' 米',
