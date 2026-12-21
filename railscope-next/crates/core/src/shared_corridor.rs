@@ -1292,6 +1292,40 @@ mod tests{
     }
  }
  #[test]
+ #[ignore="requires the read-only national research and canonical databases"]
+ fn live_completed_rows_expose_signed_clips_for_verification(){
+    let root=std::path::PathBuf::from(std::env::var_os("RS_PORT_TEST_DATA").unwrap_or_else(||
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../data/processed/railscope-next").into_os_string()));
+    let b=Connection::open_with_flags(root.join("research/research.sqlite"),rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let g=Connection::open_with_flags(root.join("packs/china-osm-202609-v3/canonical.sqlite"),rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let scope="china-osm-202609-v3:4612b7fcc344fad0ca2c1f6947a33979c7125a78c320640c3ecc27574a7bbfeb";
+    for run in ["GTFS:20261203:6x000G56040A","GTFS:20261203:6x000G560807",
+        "GTFS:20261203:6x000G561208","GTFS:20261203:1c000C10020D",
+        "GTFS:20261203:24000G25530E"]{
+        let rows=execute(&b,&g,"2026-12-03",run,scope,None,
+            &root.join("research/partial-corridor-v1.sqlite"),Some(&root.join("research/junction-names-v1.sqlite"))).unwrap();
+        assert!(rows["group"].is_string(),"{run}");
+        for (i,row) in rows["rows"].as_array().unwrap().iter().enumerate(){
+            let Some(clips)=row["clips"].as_array().filter(|c|!c.is_empty()) else{continue};
+            let clips:Vec<(String,bool,f64,f64)>=clips.iter().map(|c|serde_json::from_value(c.clone()).unwrap()).collect();
+            let result=crate::operations::port_editor::execute(&g,scope,
+                crate::operations::port_editor::Query::VerifySignedClips{clips}).unwrap();
+            eprintln!("{run} row {i}: status={} clips={} ok={} issues={}",row["status"],result["checked"],result["ok"],result["issues"]);
+            assert_eq!(result["ok"],true,"{run} row {i}");
+        }
+    }
+    if std::env::var_os("RAILSCOPE_NEXT_ENDPOINT_OWNERSHIP").is_some(){
+        let exact=crate::operations::port_editor::execute(&g,scope,
+            crate::operations::port_editor::Query::OwnedEndpoints{
+                place_id:"aee8bbf9-f141-503d-97e2-25901de21961".into()}).unwrap();
+        assert_eq!(exact["exact"].as_array().unwrap().len(),6);
+        let directed=crate::operations::port_editor::execute(&g,scope,
+            crate::operations::port_editor::Query::OwnedEndpoints{
+                place_id:"22d70e64-a519-54f1-8302-9d6ca7b9b741".into()}).unwrap();
+        assert_eq!(directed["signed"].as_array().unwrap().len(),32);
+    }
+ }
+ #[test]
  fn default_labels_raw_ids_and_bare_yards_are_not_place_names(){
     for x in ["铁路设施","铁路车站","道岔","  客场   ","货场","综合场","站场","高速场","012345","osm:way:729",
         "91a9419c-1a0c-5e93-8943-fdec00c384a9"]{assert!(!meaningful_name(x),"{x}")}

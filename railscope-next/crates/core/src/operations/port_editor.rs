@@ -38,6 +38,7 @@ pub struct ChannelStep {
 pub enum Query {
     Track { id:String },
     JunctionTrace { clips:Vec<(String,bool,f64,f64)> },
+    VerifySignedClips { clips:Vec<(String,bool,f64,f64)> },
     TraceGeometry { clips:Vec<(String,bool,f64,f64)> },
     SearchNodes { name:String },
     SearchPlaces { name:String },
@@ -49,6 +50,7 @@ pub enum Query {
     LinePlaces { line:String, from:Option<String>, name:Option<String> },
     TransferPoints { incoming:String, outgoing:String, group:Option<Anchor> },
     PlacePorts { id:String, departure:bool, line:Option<String> },
+    OwnedEndpoints { place_id:String },
     Preview { controls:Vec<Control>, previous:Option<Edge>, next:Option<Edge> },
     BranchChoices { from:Anchor,to:Option<Anchor>,line:Option<String>,max_meters:u32,
         from_port:Option<super::branch_search::Port>,to_port:Option<super::branch_search::Port> },
@@ -112,6 +114,28 @@ fn junction_trace(db:&Connection,clips:&[(String,bool,f64,f64)])->Result<Value>{
           "to":to,"from_source":from_source,"to_source":to_source,"rejection":reject,"name":name,"class":class,"lines":lines(db,&c.0)?}));
     }
     Ok(json!(out))
+}
+
+// Check the physical path already stored on a corridor row. Fractional first
+// and last clips are legal; rebuilding a route between their graph nodes is not
+// equivalent to checking the saved path.
+fn verify_signed_clips(db:&Connection,clips:&[(String,bool,f64,f64)])->Result<Value>{
+    ensure!(!clips.is_empty()&&clips.len()<=60_000,"行轨段数量超出核验范围");
+    let mut issues=Vec::new();
+    for start in (0..clips.len()).step_by(127){
+        let begin=start.saturating_sub(1);
+        let trace=junction_trace(db,&clips[begin..(start+127).min(clips.len())])?;
+        for (offset,item) in trace.as_array().unwrap().iter().enumerate(){
+            let index=begin+offset;
+            if index<start{continue}
+            if let Some(reason)=item["rejection"].as_str(){
+                issues.push(json!({"index":index,"reason":reason,"edge":clips[index].0}));
+                if issues.len()>=20{break}
+            }
+        }
+        if issues.len()>=20{break}
+    }
+    Ok(json!({"ok":issues.is_empty(),"checked":clips.len(),"issues":issues}))
 }
 
 fn trace_geometry(db:&Connection,clips:&[(String,bool,f64,f64)])->Result<Value>{
@@ -239,6 +263,42 @@ fn place_ports(db:&Connection,id:&str,departure:bool,line:Option<&str>)->Result<
       "note":"仅按源关联、选定线路和方向筛选；路径连通与时刻仍须预览"}))
 }
 
+fn ownership_connection(scope:&str)->Result<Option<Connection>>{
+    let path=std::env::var_os("RAILSCOPE_NEXT_ENDPOINT_OWNERSHIP")
+        .map(std::path::PathBuf::from).or_else(||std::env::var_os("RAILSCOPE_NEXT_RESEARCH")
+            .map(|p|std::path::PathBuf::from(p).with_file_name("endpoint-ownership-v1.sqlite")));
+    let path=path.map(|p|if p.is_dir(){
+        p.join(format!("endpoint-ownership-{}.sqlite",scope.split(':').next().unwrap_or("")))
+    }else{p});
+    let Some(path)=path.filter(|p|p.is_file()) else{return Ok(None)};
+    let owners=Connection::open_with_flags(path,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let stored:Option<String>=owners.query_row("SELECT value FROM metadata WHERE key='scope'",[],|r|r.get(0)).optional()?;
+    Ok((stored.as_deref()==Some(scope)).then_some(owners))
+}
+
+fn owned_endpoints(db:&Connection,scope:&str,place_id:&str)->Result<Value>{
+    identifier(place_id)?;
+    let mut exact=Vec::new();let mut signed=Vec::new();let mut automated=Vec::new();
+    let owners=ownership_connection(scope)?;
+    let available=owners.is_some();
+    if let Some(owners)=owners{
+            let mut q=owners.prepare("SELECT node_id,evidence FROM place_endpoint WHERE place_id=? ORDER BY node_id")?;
+            exact=q.query_map([place_id],|r|Ok(json!({"id":r.get::<_,String>(0)?,"evidence":r.get::<_,String>(1)?})))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            if owners.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='auto_line_office_endpoint')",[],|r|r.get::<_,bool>(0))? {
+                let mut q=owners.prepare("SELECT node_id,distance_m,evidence FROM auto_line_office_endpoint WHERE place_id=? ORDER BY distance_m,node_id")?;
+                automated=q.query_map([place_id],|r|Ok(json!({"id":r.get::<_,String>(0)?,
+                    "distance_m":r.get::<_,f64>(1)?,"basis":r.get::<_,String>(2)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            }
+            let mut q=owners.prepare("SELECT node_id,in_edge,in_forward,out_edge,out_forward,relation FROM signed_endpoint WHERE place_id=? ORDER BY node_id,in_edge,out_edge")?;
+            signed=q.query_map([place_id],|r|Ok(json!({"id":r.get::<_,String>(0)?,"incoming":[r.get::<_,String>(1)?,r.get::<_,bool>(2)?],
+                "outgoing":[r.get::<_,String>(3)?,r.get::<_,bool>(4)?],"relation":r.get::<_,String>(5)?})))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+    }
+    let label:Option<String>=db.query_row("SELECT name FROM entity WHERE id=?",[place_id],|r|r.get(0)).optional()?;
+    Ok(json!({"place_id":place_id,"name":label,"exact":exact,"signed":signed,"automated":automated,"scope":scope,"available":available}))
+}
+
 // A named endpoint is the union of its mapped members, never its centroid.
 fn anchor_nodes(db:&Connection,a:&Anchor)->Result<BTreeSet<String>>{
     identifier(&a.id)?;
@@ -264,10 +324,14 @@ fn incident_lines(db:&Connection,nodes:&BTreeSet<String>,departure:bool)->Result
         .collect::<rusqlite::Result<_>>()?)
 }
 
+#[cfg(test)]
 fn anchor_ports(db:&Connection,place:&Anchor,incoming:Option<&str>,outgoing:Option<&str>)->Result<Value>{
-    if let (Some(a),Some(b))=(incoming,outgoing){return transfer_points(db,a,b,Some(place))}
+    anchor_ports_scoped(db,place,incoming,outgoing,None)
+}
+fn anchor_ports_scoped(db:&Connection,place:&Anchor,incoming:Option<&str>,outgoing:Option<&str>,owned:Option<&BTreeSet<String>>)->Result<Value>{
+    if let (Some(a),Some(b))=(incoming,outgoing){return transfer_points_scoped(db,a,b,Some(place),owned)}
     for id in [incoming,outgoing].into_iter().flatten(){identifier(id)?}
-    let nodes=anchor_nodes(db,place)?;
+    let nodes=match owned {Some(nodes)=>nodes.clone(),None=>anchor_nodes(db,place)?};
     let mut options=Vec::new();
     for node in &nodes {
         let n=BTreeSet::from([node.clone()]);
@@ -785,9 +849,13 @@ fn intermediate_lines(db:&Connection,net:&mut seam::Network<'_>,incoming:&str,ou
 
 // An explicit node can hold multiple port pairings. List it once and let
 // the user choose; neither coordinates nor two line labels prove a junction.
+#[cfg(test)]
 fn transfer_points(db:&Connection,incoming:&str,outgoing:&str,group:Option<&Anchor>)->Result<Value>{
+    transfer_points_scoped(db,incoming,outgoing,group,None)
+}
+fn transfer_points_scoped(db:&Connection,incoming:&str,outgoing:&str,group:Option<&Anchor>,owned:Option<&BTreeSet<String>>)->Result<Value>{
     identifier(incoming)?;identifier(outgoing)?;
-    let restrict=group.map(|a|anchor_nodes(db,a)).transpose()?;
+    let restrict=match owned {Some(nodes)=>Some(nodes.clone()),None=>group.map(|a|anchor_nodes(db,a)).transpose()?};
     let restrict_json=restrict.as_ref().map(serde_json::to_string).transpose()?;
     let mut q=db.prepare_cached("WITH in_tracks AS MATERIALIZED (
       SELECT t.*,EXISTS(SELECT 1 FROM line_member x WHERE x.line_id=?2 AND x.member_id=t.id) also_out
@@ -1143,22 +1211,88 @@ fn payload(db:&Connection,tracks:&[Edge],diagnostic:bool)->Result<Value>{
         "geometry":{"type":"FeatureCollection","features":features}}))
 }
 
+// Ownership only broadens the pool of named physical nodes. All options
+// still pass the independent directed-track, line and switch checks.
+fn scoped_ports(db:&Connection,scope:&str,place:&Anchor,incoming:Option<&str>,outgoing:Option<&str>)->Result<Value>{
+    if !place.group{return anchor_ports_scoped(db,place,incoming,outgoing,None)}
+    let ownership=owned_endpoints(db,scope,&place.id)?;
+    let mut nodes=anchor_nodes(db,place)?;
+    let exact=ownership["exact"].as_array().unwrap();
+    let automated=ownership["automated"].as_array().unwrap();
+    for row in exact.iter().chain(automated) {
+        if let Some(id)=row["id"].as_str(){nodes.insert(id.into());}
+    }
+    let mut result=anchor_ports_scoped(db,place,incoming,outgoing,Some(&nodes))?;
+    if let Some(options)=result["options"].as_array_mut(){
+        for option in options {
+            if let Some(row)=exact.iter().find(|r|r["id"]==option["id"]){
+                option["owner_evidence"]=row["evidence"].clone();
+            }else if let Some(row)=automated.iter().find(|r|r["id"]==option["id"]){
+                option["owner_evidence"]=json!("auto_nearby_line_office");
+                option["owner_distance_m"]=row["distance_m"].clone();
+                // Never erase a previously proven owner.
+                if option["place_id"].is_null()||option["place_id"]==place.id {
+                    option["place_id"]=json!(place.id);
+                    option["name"]=ownership["name"].clone();
+                    option["location_pending"]=json!(false);
+                }
+            }
+        }
+    }
+    result["ownership"]=ownership;
+    Ok(result)
+}
+
+fn label_automatic_owners(db:&Connection,scope:&str,result:&mut Value)->Result<()>{
+    let Some(options)=result["options"].as_array_mut() else{return Ok(())};
+    if !options.iter().any(|e|e["place_id"].is_null()){return Ok(())}
+    let Some(owners)=ownership_connection(scope)? else{return Ok(())};
+    if !owners.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='auto_line_office_endpoint')",
+        [],|r|r.get::<_,bool>(0))? {return Ok(())}
+    let mut query=owners.prepare("SELECT min(place_id),min(distance_m) FROM auto_line_office_endpoint WHERE node_id=? HAVING count(*)=1")?;
+    for option in options.iter_mut().filter(|e|e["place_id"].is_null()){
+        let Some(node)=option["id"].as_str() else{continue};
+        let matched:Option<(String,f64)>=query.query_row([node],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
+        let Some((owner,meters))=matched else{continue};
+        let label:Option<String>=db.query_row("SELECT name FROM entity WHERE id=?",[&owner],|r|r.get(0)).optional()?;
+        if let Some(label)=label.filter(|s|!s.is_empty()){
+            option["place_id"]=json!(owner);
+            option["name"]=json!(label);
+            option["location_pending"]=json!(false);
+            option["owner_evidence"]=json!("auto_nearby_line_office");
+            option["owner_distance_m"]=json!(meters);
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn execute(db:&Connection,scope:&str,q:Query)->Result<Value>{
     match q {
         Query::Track{id}=>track_info(db,&id),
         Query::JunctionTrace{clips}=>junction_trace(db,&clips),
+        Query::VerifySignedClips{clips}=>verify_signed_clips(db,&clips),
         Query::TraceGeometry{clips}=>trace_geometry(db,&clips),
         Query::SearchNodes{name}=>node_search(db,&name),
         Query::SearchPlaces{name}=>search_places(db,&name),
         Query::ComposeChannel{name,steps}=>compose_channel(db,scope,name,&steps),
-        Query::AnchorPorts{place,incoming,outgoing}=>anchor_ports(db,&place,incoming.as_deref(),outgoing.as_deref()),
+        Query::AnchorPorts{place,incoming,outgoing}=>{
+            scoped_ports(db,scope,&place,incoming.as_deref(),outgoing.as_deref())
+        },
         Query::AnchorLines{from,to,name}=>anchor_lines(db,from.as_ref(),to.as_ref(),name.as_deref()),
         Query::DraftLineChoices{from,to,name,line_id,edge_id}=>draft_line_choices(db,from.as_ref(),to.as_ref(),name.as_deref(),line_id.as_deref(),edge_id.as_deref()),
         Query::LinePlaces{line,from,name}=>line_places(db,&line,from.as_deref(),name.as_deref()),
-        Query::TransferPoints{incoming,outgoing,group}=>transfer_points(db,&incoming,&outgoing,group.as_ref()),
+        Query::TransferPoints{incoming,outgoing,group}=>match group{
+            Some(place)=>scoped_ports(db,scope,&place,Some(&incoming),Some(&outgoing)),
+            None=>{
+                let mut result=transfer_points_scoped(db,&incoming,&outgoing,None,None)?;
+                label_automatic_owners(db,scope,&mut result)?;
+                Ok(result)
+            }
+        },
         Query::BranchChoices{from,to,line,max_meters,from_port,to_port}=>
             branch_choices(db,&from,to.as_ref(),line.as_deref(),max_meters,from_port.as_ref(),to_port.as_ref()),
         Query::PlacePorts{id,departure,line}=>place_ports(db,&id,departure,line.as_deref()),
+        Query::OwnedEndpoints{place_id}=>owned_endpoints(db,scope,&place_id),
         Query::Preview{controls,previous,next}=>{
             valid_controls(db,&controls)?;
             let from=&controls[0].node;
@@ -1239,6 +1373,17 @@ mod tests {
     fn c(i:usize,line:Option<usize>)->Control {Control {node:id(i),line:line.map(id),via:None,label:None,offset:None}}
     fn preview(d:&Connection,controls:Vec<Control>)->Result<Value>{
         execute(d,"snapshot:digest",Query::Preview{controls,previous:None,next:None})
+    }
+
+    #[test]
+    fn saved_fractional_clips_still_reject_wrong_direction() -> Result<()> {
+        let d=fixture()?;
+        let good=verify_signed_clips(&d,&[(id(10),true,0.25,0.75)])?;
+        assert_eq!(good["ok"],true);
+        let wrong=verify_signed_clips(&d,&[(id(10),false,0.75,0.25)])?;
+        assert_eq!(wrong["ok"],false);
+        assert_eq!(wrong["issues"][0]["index"],0);
+        Ok(())
     }
 
     #[test]
