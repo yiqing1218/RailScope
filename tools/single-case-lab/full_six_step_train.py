@@ -1,5 +1,5 @@
 """Six-stage whole-train workflow. One entry point; no production writes."""
-import argparse,collections,functools,itertools,json,os,subprocess,time
+import argparse,collections,functools,hashlib,itertools,json,os,subprocess,time
 from pathlib import Path
 from single_case_workbench import ROOT,NATIVE,CANONICAL,DB,DATA,conn
 from wide_pilot import SQL
@@ -10,6 +10,8 @@ from wide_joint_frontier import signed_contacts
 from single_case_track_policy import SixStepGraph
 from wide_joint_frontier import Reach
 from joint_platform_repair import compact
+from explicit_stop import station_ports as mapped_stop_ports
+from fresh_station_candidates import boundary_candidates
 
 def read(p):return json.loads(p.read_bytes())
 def save(p,x):
@@ -56,7 +58,7 @@ def meeting_paths(g,left,right,secs,limit,maxpaths=4,allowed=None):
   if len(res)>=maxpaths:break
  return res,{"forward_states":len(a.visited),"reverse_states":len(b.visited),"limited":[a.limited,b.limited],"compatible_meetings":len(meets)}
 
-def plan(g,graph,parts,stops):
+def plan(g,graph,parts,stops,ownership_sidecar=True):
  @functools.lru_cache(None)
  def line(e):
   rows=g.execute("""select j.id,j.name,j.class from line_member l join entity j on j.id=l.line_id
@@ -65,7 +67,7 @@ def plan(g,graph,parts,stops):
   if rows:return sorted(rows,key=lambda x:(x[1]!=tag,x[1]))[0][1]
   return tag if z and z[8] in ('high_speed','conventional') and tag else None
  side=DATA/'research'/'endpoint-ownership-china-osm-202609-v3.sqlite'
- owners=conn(side) if side.exists() else None
+ owners=conn(side) if ownership_sidecar and side.exists() else None
  def facility(n):
   if not owners or not n:return None
   r=owners.execute('select distinct place_id from place_endpoint where node_id=? limit 3',(n,)).fetchall()
@@ -95,6 +97,8 @@ def plan(g,graph,parts,stops):
 
 def main():
  ap=argparse.ArgumentParser()
+ ap.add_argument('--mode',choices=('fresh','replay'),default='fresh' if os.environ.get('RS_SINGLE_CASE_OFFICIAL')=='1' else 'replay')
+ ap.add_argument('--pack',type=Path,help='Explicit pack directory; fresh requires the pinned OSM snapshot')
  ap.add_argument('--hint',type=Path,action='append',default=[])
  inputs=ap.add_mutually_exclusive_group(required=True)
  inputs.add_argument('--baseline',type=Path);inputs.add_argument('--case-file',type=Path)
@@ -106,7 +110,41 @@ def main():
  ap.add_argument('--native',type=Path,default=NATIVE.with_name("single_case_verify_mainline.exe"))
  ap.add_argument('--verify-timeout',type=int,choices=range(30,601),metavar='SECONDS',default=240)
 
- a=ap.parse_args();t=time.monotonic();a.out.mkdir();log={"steps":[],"formal_writes":0}
+ global CANONICAL
+ a=ap.parse_args()
+ fresh=a.mode=='fresh'
+ policy_file=ROOT.parent/'RailScope-Six-Step-policy.json'
+ policy=read(policy_file)
+ pack_manifest=None
+ if fresh:
+  if not a.case_file or a.hint or a.reverse_call or a.line_plan_only:
+   ap.error("fresh requires --case-file; hints, historical baseline, replay reversals and plan-only are not fresh")
+  pack=(a.pack or (ROOT.parent.parent/policy['pack_relative'])).resolve()
+  if not (pack/'manifest.json').is_file() or not (pack/'canonical.sqlite').is_file():
+   ap.error(f"pinned fresh OSM pack is not ready: {pack}; no replay fallback")
+  pack_manifest=read(pack/'manifest.json')
+  if any(pack_manifest.get(k)!=policy[k] for k in ('snapshot','source_file','source')):
+   ap.error("fresh graph manifest does not match pinned policy; no replay fallback")
+  expected=pack_manifest.get('files',{}).get('canonical.sqlite')
+  if not expected:
+   ap.error("fresh graph manifest lacks canonical checksum")
+  with (pack/'canonical.sqlite').open('rb') as f:
+   actual=hashlib.file_digest(f,'sha256').hexdigest()
+  if actual!=expected:
+   ap.error("fresh canonical checksum differs from manifest")
+  CANONICAL=pack/'canonical.sqlite'
+  a.no_similar_routes=True
+  a.widen_fallback=True
+ elif a.pack:
+  ap.error("--pack is for fresh mode only; replay uses its original graph")
+ t=time.monotonic();a.out.mkdir()
+ log={"steps":[],"formal_writes":0,"mode":a.mode,"strategy":policy['strategy'],
+      "graph":{"canonical":str(CANONICAL),"snapshot": pack_manifest['snapshot'] if pack_manifest else CANONICAL.parent.name,
+      "source_file": pack_manifest['source_file'] if pack_manifest else None,
+      "sha256":expected if fresh else None},
+      "program_sha256":hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+      "verifier_sha256":hashlib.sha256(a.native.read_bytes()).hexdigest()}
+ save(a.out/'six_steps.json',log)
  def stage(k,name,**details):
   log["steps"].append(dict(step=k,name=name,elapsed_s=round(time.monotonic()-t,3),**details))
   save(a.out/'six_steps.json',log)
@@ -155,7 +193,9 @@ def main():
    own=ref.execute("""select l.origin,l.destination,l.edges from run r join corridor c on c.id=r.corridor
    join json_each(c.parts) j join leg l on l.id=j.value where r.id=? and r.day=?
    order by cast(j.key as integer)""",(x['run'],x['day'])).fetchall()
-   if [(u,v) for u,v,_ in own]==pairs:
+   if fresh:
+    clips=[[] for _ in pairs];sources=['empty_fresh_no_archived_geometry']*len(pairs)
+   elif [(u,v) for u,v,_ in own]==pairs:
     clips=[json.loads(z) if z else [] for _,_,z in own];sources=['own_exact_dated']*len(pairs)
    else:
     clips=[];sources=[]
@@ -185,7 +225,7 @@ def main():
  focus=sorted(bad|{i for k in seams|requested_turns for i in (k-1,k) if 0<=i<len(parts)})
  with conn(CANONICAL) as db,conn(DB) as tt:
   graph=SixStepGraph(db)
-  rows,segments,line=plan(db,graph,parts,st)
+  rows,segments,line=plan(db,graph,parts,st,ownership_sidecar=not fresh)
   @functools.lru_cache(None)
   def raw(e):
    z=graph.edge(e);return z[5] if z else None
@@ -203,6 +243,16 @@ def main():
    for k,z,src in ((i,chain_cuts(cs,False),"stored_departure"),(i+1,chain_cuts(cs,True),"stored_arrival")):
     if graph.track(z[0],z[1]):
      exact[k][z]=src if z not in exact[k] else "both_dated_sides"
+  if fresh:
+   with conn(DB) as timetable:
+    for k,s in enumerate(st):
+     hit=timetable.execute('select rail_id from station where id=?',(s[1],)).fetchone()
+     if not hit or not hit[0]:continue
+     for rel,source,node,arr,dep in mapped_stop_ports(graph,hit[0]):
+      exact[k].setdefault(end(arr),'mapped_train_stop:'+source)
+      exact[k].setdefault(sig(dep),'mapped_train_stop:'+source)
+     for port,evidence in boundary_candidates(graph,hit[0]):
+      exact[k].setdefault(port,evidence)
   auto=[]
   if focus and not a.no_similar_routes:
    with conn(DATA/'research'/'research.sqlite') as ref:
@@ -230,7 +280,7 @@ def main():
      if graph.track(z[0],z[1]):exact[j].setdefault(z,"similar_verified_corridor_passenger_cut")
   # A missing geometry row is not a missing railway. Seed only the required
   # arrival/departure side with signed same-day passenger references.
-  if focus:
+  if focus and not fresh:
    with conn(DATA/'research'/'research.sqlite') as formal:
     for i in focus:
      for j,arrive in ((i,False),(i+1,True)):
@@ -289,12 +339,16 @@ def main():
   def sec(i):
    at,dt=st[i+1][3],st[i][4]
    return at-dt if at is not None and dt is not None else 0
-  def preferred_ports(i):
+  def preferred_ports(i,limit=7):
    o=exact[i]
+   if fresh:
+    return sorted(o.items(),key=lambda p:(not p[1].startswith("mapped_train_stop:"),p[1],p[0]))[:limit]
    return sorted(o.items(),key=lambda p: ({"both_dated_sides":0,"stored_arrival":1,"stored_departure":1,"verified_donor_stop_cut":2}.get(p[1],3),p[0]))[:7]
   def attempt(i,tier,limit):
-   if not should_expand(timetable_modes[i]):return
-   l,r=preferred_ports(i),preferred_ports(i+1)
+   if not should_expand(timetable_modes[i]) and not fresh:return
+   if timetable_modes[i]["mode"]=="clock_review":return
+   port_limit=24 if fresh and limit>=1850 else 7
+   l,r=preferred_ports(i,port_limit),preferred_ports(i+1,port_limit)
    if not l or not r or sec(i)<=0:
     reports.append(dict(leg=i,tier=tier,status="passenger_stop_boundary_not_proven"));return
    r1,m=meeting_paths(graph,l,r,sec(i),limit)
@@ -368,7 +422,7 @@ def main():
      locked.add(i)
      options[i]=[main_trial[i]]
   for i in focus:
-   if i not in locked:attempt(i,"all_operating_passenger_compatible_track",1050)
+   if i not in locked and (not fresh or not any(q["source"]=="mainline_first" for q in options[i])):attempt(i,"all_operating_passenger_compatible_track",1050)
   for i in sorted(locked):reports.append(dict(leg=i,tier="verified_mainline_pruned_other_options"))
   for i in focus:
    if timetable_modes[i]["mode"]=="same_line" and i not in locked:
@@ -385,7 +439,7 @@ def main():
     # Run the fallback even when a primary graph candidate exists but lacked an independent pass.
     attempt(j,"expanded_all_eligible_track_fallback",9000)
   stage(4,"按底层有向轨道从两侧搜索并扩大窗口",searches=reports,
-        inspected_intervals=len({r["leg"] for r in reports}),widened_intervals=[j for j in widen if should_expand(timetable_modes[j])],station_reversal_trials=reversal_runs,station_change_approaches=station_approaches,
+        inspected_intervals=len({r["leg"] for r in reports}),widened_intervals=[j for j in widen if fresh or should_expand(timetable_modes[j])],station_reversal_trials=reversal_runs,station_change_approaches=station_approaches,
         notes=["both frontier branches are bounded and recorded; no automatic direction edits",
         "motion across a station keeps all scheduled station stops"])
   metrics=[]
@@ -419,7 +473,7 @@ def main():
    dp=nxt
   _,winner=min(dp,key=lambda v:v[0]);pro=dict(day=x['day'],run=x['run'],legs=[{'clips':q["clips"]} for q in winner])
   save(a.out/'proposal.json',pro)
-  updated_rows,_,_=plan(db,graph,[q['clips'] for q in winner],st)
+  updated_rows,_,_=plan(db,graph,[q['clips'] for q in winner],st,ownership_sidecar=not fresh)
   dangling=[i+1 for i in range(len(winner)-1) if not join(winner[i]["clips"],winner[i+1]["clips"],i+1)]
  # An identical signed proposal need not reopen and replay the whole graph twice.
  # Only same-invocation read-only baseline replay is eligible for this shortcut.

@@ -1,5 +1,6 @@
 @echo off
 setlocal
+set RS_SINGLE_CASE_OFFICIAL=1
 set PYTHONIOENCODING=utf-8
 set PYTHONDONTWRITEBYTECODE=1
 pushd "%~dp0single-case-lab"

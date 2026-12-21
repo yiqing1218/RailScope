@@ -1,0 +1,7 @@
+{
+  "strategy": "RS-six-step-fresh-20261221-v1",
+  "snapshot": "osm-20261219-native-audit",
+  "source_file": "china-261219.osm.pbf",
+  "source": "OpenStreetMap",
+  "pack_relative": "workspaces/osm-261219-isolated-native-audit/osm-20261219-native-audit"
+}
