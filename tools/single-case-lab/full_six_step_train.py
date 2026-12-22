@@ -365,15 +365,22 @@ def main():
    for clips,metric in r1:
     add(i,clips,8 if i in bad else 12,"two_frontier_search",metric)
   reversal_runs=[]
+  # A failed joint with independently valid approaches and a booked positive
+  # dwell is eligible for a same-berth turn hypothesis, never automatic approval.
+  automatic_turns={k for k in seams if 0<k<len(st)-1 and k-1 not in bad and k not in bad
+      and parts[k-1] and parts[k] and st[k][3] is not None and st[k][4] is not None and st[k][4]>st[k][3]}
   with conn(DATA/'research'/'research.sqlite') as formal:
-   for k in sorted(requested_turns & seams):
+   for k in sorted((requested_turns|automatic_turns) & seams):
     arrivals=signed_contacts(formal,st[k][1],x['day'],True)
     departures=signed_contacts(formal,st[k][1],x['day'],False)
     if parts[k-1]:arrivals.setdefault(end(parts[k-1][-1]),"target_saved_arrival_cut")
     if parts[k]:departures.setdefault(sig(parts[k][0]),"target_saved_departure_cut")
     arr,dep=st[k][3:5];dwell=dep-arr if arr is not None and dep is not None else 0
-    matches,tr=verified_joint_candidates(graph,preferred_ports(k-1),preferred_ports(k+1),arrivals,departures,dwell,sec(k-1),sec(k))
-    reversal_runs.append(dict(stop_seq=k,station=st[k][2],dwell_seconds=dwell,**tr))
+    left=preferred_ports(k-1);right=preferred_ports(k+1)
+    if k-1 in certified_seams:left=[(sig(parts[k-1][0]),"certified_outer_departure")]
+    if k+1 in certified_seams:right=[(end(parts[k][-1]),"certified_outer_arrival")]
+    matches,tr=verified_joint_candidates(graph,left,right,arrivals,departures,dwell,sec(k-1),sec(k))
+    reversal_runs.append(dict(stop_seq=k,station=st[k][2],dwell_seconds=dwell,automatic_hypothesis=k in automatic_turns and k not in requested_turns,**tr))
     for l,rr,proof in matches:
      ref=dict(kind="scheduled_same_berth_reversal_hypothesis",stop_seq=k,station=st[k][2],**proof)
      add(k-1,clean(l),6,"joint_reversal_arrival",graph.metrics(clean(l),sec(k-1)),ref)
@@ -515,7 +522,7 @@ def main():
    if not x or not y:return False
    ac,bc=x[-1],y[0]
    if end(ac)==sig(bc):return True
-   if k in requested_turns|known_turns:
+   if k in requested_turns|automatic_turns|known_turns:
     aa,dd=st[k][3:5]
     if aa is not None and dd is not None and supports_turn(graph,end(ac),sig(bc),dd-aa):return True
    return bool(graph.metrics([ac,bc],86400))
