@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "releaseId": "RS-20261221-COMPACT-24H",
+  "version": "0.8.4",
+  "selector": "railscope-next\\Start-RailScope.ps1",
+  "selectorSha256": "C209A292B90F5DBDEBD2FA7CCEC1F8A3757BB8900AEDE83BC3156508BCE6FDE3",
+  "executable": "workspaces\\strict-passenger-berth-repair\\local-pilot\\national-channel-first-audit-v1\\mainline-signed-combined-v1\\RailScopeNext-mainline-signed-combined-fresh.exe",
+  "executableSha256": "E5F52409C772E6B4BAF8C50E183CDD0BE66E6B3137A5AC37EDDD516BC9485AF5",
+  "snapshot": "china-osm-202609-v3",
+  "nationalSidebar": "compact-24h",
+  "mapEditionName": "2026年12月增量兼容版",
+  "mapDataVersion": "china-osm-20261219-incremental-v1",
+  "mapCompatibilityReceipt": "workspaces\\intermediate-common-id-20261222-v1\\formal-compatible-release.json",
+  "mapCompatibilityReceiptSha256": "C3F4CC65D66C02E5E2BB491ADF1AEA2223EF6538CED1C3A7D19B3A0D0A1112E2",
+  "mapPackRoot": "data\\processed\\railscope-next\\packs-20261219-incremental-compatible"
+}
