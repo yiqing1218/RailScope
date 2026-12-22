@@ -451,7 +451,34 @@ fn reviewed_crossover_end(g:&Connection,a:&str,b:&str,node:&str)->Result<bool>{
  }
  Ok(roles==3)
 }
+// Two distinct physical tracks can share an erroneous old source node. Only the
+// exact pair whose raw source endpoint was separated and remains shared in the
+// newer snapshot is permitted; parallel pair changes remain unverified.
+fn reviewed_split_node_continuity(g:&Connection,a:&str,b:&str,node:&str)->Result<bool>{
+ static RAW:std::sync::OnceLock<serde_json::Value>=std::sync::OnceLock::new();
+ let p=RAW.get_or_init(||serde_json::from_str(include_str!("reviewed_split_node_continuity.json")).expect("split node source evidence"));
+ if p["old_node"]!=node||a==b||is_diamond(g,node)? {return Ok(false)}
+ let es=p["edges"].as_array().unwrap();if !es.iter().any(|x|x==a)||!es.iter().any(|x|x==b){return Ok(false)}
+ let raw=p["old_raw"].as_u64().unwrap();let new=p["new_raw"].as_u64().unwrap();
+ let (n,tags):(String,String)=g.query_row("SELECT n.source_ref,s.tags FROM node n JOIN source_object s ON s.ref=n.source_ref WHERE n.id=?1",[node],|r|Ok((r.get(0)?,r.get(1)?)))?;
+ let t:serde_json::Value=serde_json::from_str(&tags)?;if n!=format!("osm:node:{raw}")||matches!(t["railway"].as_str(),Some("crossing"|"level_crossing"|"railway_crossing"|"diamond_crossing")){return Ok(false)}
+ let mut tangents=vec![];
+ for (i,e) in [a,b].iter().enumerate(){
+   let x=track(g,e)?;let at=match(x.from==node,x.to==node){(true,false)=>true,(false,true)=>false,_=>return Ok(false)};
+   if usable(&x,"rail",if i==0{!at}else{at}).is_err(){return Ok(false)}
+   let Some(tan)=super::seam::tangent(&x,at)else{return Ok(false)};tangents.push(tan);
+   let (src,ns,tg):(String,String,String)=g.query_row("SELECT e.source_ref,w.node_ids,s.tags FROM entity e JOIN source_object s ON s.ref=e.source_ref JOIN source_way w ON 'osm:way:'||w.osm_id=e.source_ref WHERE e.id=?1 AND e.kind='rail' AND e.status='operating'",[*e],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
+   let id=src.strip_prefix("osm:way:").and_then(|x|x.parse::<u64>().ok()).unwrap_or(0);
+   let Some(j)=p["old_ways"].as_array().unwrap().iter().position(|w|w["id"].as_u64()==Some(id))else{return Ok(false)};
+   let old=&p["old_ways"][j];let revised=&p["new_ways"][j];let ns:Vec<u64>=serde_json::from_str(&ns)?;let tags:serde_json::Value=serde_json::from_str(&tg)?;
+   if tags["railway"]!="rail"||tags["usage"]!="main"||!tags["service"].is_null()||tags["name"]!=old["tags"]["name"]||serde_json::to_value(&ns)?!=old["nodes"]||!(ns.first()==Some(&raw)||ns.last()==Some(&raw)){return Ok(false)}
+   let mapped:Vec<u64>=ns.iter().map(|x|if *x==raw{new}else{*x}).collect();if serde_json::to_value(mapped)?!=revised["nodes"]||revised["tags"]["railway"]!="rail"||revised["tags"]["usage"]!="main"||!revised["tags"]["service"].is_null()||revised["tags"]["name"]!=tags["name"]{return Ok(false)}
+ }
+ Ok(tangents[0][0]*tangents[1][0]+tangents[0][1]*tangents[1][1]<=-0.9986295347545738)
+}
+
 pub(super) fn reviewed_source_transfer(g:&Connection,a:&str,b:&str,node:&str)->Result<Option<&'static str>>{
+ if reviewed_split_node_continuity(g,a,b,node)?{return Ok(Some("source_revision_separated_same_track_endpoint"))}
  if reviewed_crossover_end(g,a,b,node)?{return Ok(Some("source_shared_mainline_crossover_endpoint"))}
  static PROOF:std::sync::OnceLock<serde_json::Value>=std::sync::OnceLock::new();
  let z=PROOF.get_or_init(||serde_json::from_str(include_str!("reviewed_junction_evidence.json")).expect("reviewed evidence format"));

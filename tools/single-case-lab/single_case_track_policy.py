@@ -21,6 +21,15 @@ class SixStepGraph(Graph):
   if a==b or not self.edge(a) or not self.edge(b):return False
   role,degree=self.junction(n)
   if role.get("railway") in ("railway_crossing","crossing","diamond_crossing","level_crossing") or role.get("crossing")=="diamond":return False
+  p=_split_node_evidence()
+  if p and n==p.get("old_node") and {a,b}==set(p.get("edges",[])):
+   records={"osm:way:"+str(w["id"]):w for w in p.get("old_ways",[])}
+   verified=True
+   for z in (a,b):
+    e=self.edge(z);w=records.get(e[5]);raw=self.g.execute("select node_ids from source_way where osm_id=?",(w["id"],)).fetchone() if w else None
+    verified &= bool(w and raw and json.loads(raw[0])==w["nodes"] and e[6:8]==("operating","rail") and e[9].get("usage")=="main" and not e[9].get("service"))
+   t=self.tangent_dot(a,b,n)
+   if verified and t is not None and t<=-.9986295347545738:return True
   source=_endpoint_evidence()
   k=self.source_endpoint(n)
   for kind,threshold in (("straight",-.9986295347545738),("cross",-.9659258262890683),("siding",-.9659258262890683),("named_link",-.984807753012208)):
@@ -45,4 +54,9 @@ class SixStepGraph(Graph):
 @lru_cache(None)
 def _endpoint_evidence():
  p=Path(__file__).resolve().parent/'native-verify-7118e5d/railscope-next/crates/core/src/operations/d2292_mainline_source_evidence.json'
+ return json.loads(p.read_bytes()) if p.exists() else {}
+
+@lru_cache(None)
+def _split_node_evidence():
+ p=Path(__file__).resolve().parent/'native-verify-7118e5d/railscope-next/crates/core/src/operations/reviewed_split_node_continuity.json'
  return json.loads(p.read_bytes()) if p.exists() else {}
