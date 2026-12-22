@@ -47,7 +47,8 @@ def publish(proposal,spec,apply=True):
  clips=[x['clips'] for x in proposal['legs']]
  with tempfile.TemporaryDirectory(dir=ROOT) as td:
   fp=Path(td)/'proposal.json';fp.write_text(j(dict(day=day,run=key,legs=[dict(clips=x) for x in clips])),encoding='utf8')
-  cmd=[str(NATIVE),str(CANONICAL),str(DATABASE),str(fp)]
+  verifier=NATIVE.with_name("single_case_verify_mainline.exe")
+  cmd=[str(verifier),str(CANONICAL),str(DATABASE),str(fp)]
   if spec.get('use_approved_direction_overlay') is True:cmd.append(str(OVERLAY))
   v=json.loads(subprocess.check_output(cmd,encoding='utf8',timeout=40,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)))
  if not valid_proof(v,key,day,len(clips)):return dict(status='official_recheck_failed',native=v)
@@ -80,7 +81,7 @@ def publish(proposal,spec,apply=True):
  stamp=datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
  audit=AUDIT/(key.replace(':','_')+'-'+stamp)
  holds=[i for i,x in enumerate(v['joins'],1) if x['movement']=='scheduled_same_berth_reversal']
- ev=dict(reference_class='planned_reference',station_platform_status='pending_not_dispatch_confirmed',real_dispatch=False,original_stop_data_unchanged=True,witness_sha256=h(j(clips)),scheduled_reversals=holds,overlay=v.get('direction_overlay'))
+ ev=dict(reference_class='planned_reference',station_platform_status='pending_not_dispatch_confirmed',real_dispatch=False,original_stop_data_unchanged=True,witness_sha256=h(j(clips)),scheduled_reversals=holds,overlay=v.get('direction_overlay'),map_data_version=active['map_data_version'],map_sha256=active['sha256'],native_verifier_sha256=hashlib.sha256(verifier.read_bytes()).hexdigest(),native_notes=[{'leg':leg['index'],'notes':leg['notes']} for leg in v['legs'] if leg.get('notes')])
  corr=(cid,'verified-single-case-signed-plan',enc,None,sum(x[-1][2] for x in pts),'automatic_reference','正式径路计划参考；站台待核。不代表实际调度。')
  with closing(sqlite3.connect(DATABASE.resolve().as_uri()+'?mode=rw',uri=True,timeout=30)) as c:
   c.execute('pragma foreign_keys=on');c.execute('pragma synchronous=FULL');c.execute('begin immediate')
