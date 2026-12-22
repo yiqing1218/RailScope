@@ -34,13 +34,51 @@ def chain_cuts(path,ends_at):
 def meeting_paths(g,left,right,secs,limit,maxpaths=4,allowed=None):
  # Search from both frontiers using the original direction in the reverse traversal.
  class Scope:
+  def __init__(self):
+   self.counts=collections.Counter();self.examples={};self.seen=set()
   def __getattr__(self,k):return getattr(g,k)
   def arcs(self,n):
-   return [x for x in g.arcs(n) if allowed is None or allowed(x[0])]
+   arcs=g.arcs(n)
+   permitted=[x for x in arcs if allowed is None or allowed(x[0])]
+   self.counts["line_policy_filtered_arcs"]+=len(arcs)-len(permitted)
+   return permitted
   def track(self,e,d):
-   return g.track(e,d) if allowed is None or allowed(e) else None
- a=Reach(Scope(),dict(left),secs,False,limit)
- b=Reach(Scope(),dict(right),secs,True,limit)
+   if allowed is not None and not allowed(e):
+    self.counts["line_policy_filtered_track"]+=1
+    return None
+   z=g.track(e,d)
+   if not z:self.counts["track_or_direction_rejected"]+=1
+   return z
+  def transfer(self,a,b,n):
+   result=g.transfer(a,b,n)
+   if result:return True
+   self.counts["transfer_rejected"]+=1
+   # Sample only unique exact source-node blocked transfers, never change
+   # legality. Separate reversals and crossing from missing-label review.
+   if a==b:return False
+   key=(min(a,b),max(a,b),n)
+   if key in self.seen:return False
+   self.seen.add(key)
+   tags,degree=g.junction(n)
+   dot=g.tangent_dot(a,b,n)
+   x,y=g.edge(a),g.edge(b)
+   if not x or not y or dot is None:return False
+   if tags.get("railway") in ("railway_crossing","crossing","diamond_crossing","level_crossing") or tags.get("crossing")=="diamond":kind="crossing_no_transfer"
+   elif dot>.5:kind="foldback_rejected"
+   elif degree>2 and tags.get("railway")!="switch" and dot<=-.9986295347545738 and g.mainline(a) and g.mainline(b) and x[9].get("ref") and x[9].get("ref")==y[9].get("ref"):
+    kind="same_ref_straight_missing_label_candidate"
+   else:kind="other_unproved_transfer"
+   self.counts[kind]+=1
+   # Only a compact set of actionable, map-linked notes for manual/source review.
+   if kind not in self.examples:self.examples[kind]=[]
+   if len(self.examples[kind])<3:
+    self.examples[kind].append(dict(node=n,source_node=g.source_endpoint(n) if hasattr(g,"source_endpoint") else None,ways=[x[5],y[5]],edges=[a,b],tangent_dot=dot,degree=degree))
+   return False
+ def summary(scope):
+  return dict(counts=dict(scope.counts),samples=scope.examples)
+ fs,rs=Scope(),Scope()
+ a=Reach(fs,dict(left),secs,False,limit)
+ b=Reach(rs,dict(right),secs,True,limit)
  lc=collections.defaultdict(list);rc=collections.defaultdict(list)
  for n,e in a.visited:lc[n].append((a.dist[n,e],e))
  for n,e in b.visited:rc[n].append((b.dist[n,e],e))
@@ -63,7 +101,7 @@ def meeting_paths(g,left,right,secs,limit,maxpaths=4,allowed=None):
   seen.add(k);m=g.metrics(c,secs)
   if m:res.append((c,m))
   if len(res)>=maxpaths:break
- return res,{"forward_states":len(a.visited),"reverse_states":len(b.visited),"limited":[a.limited,b.limited],"compatible_meetings":len(meets)}
+ return res,{"forward_states":len(a.visited),"reverse_states":len(b.visited),"limited":[a.limited,b.limited],"compatible_meetings":len(meets),**({"frontier_blockers":{"forward":summary(fs),"reverse":summary(rs)}} if not res else {})}
 
 def plan(g,graph,parts,stops,ownership_sidecar=True):
  @functools.lru_cache(None)
