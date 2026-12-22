@@ -12,6 +12,7 @@ from wide_joint_frontier import Reach
 from joint_platform_repair import compact
 from explicit_stop import station_ports as mapped_stop_ports
 from fresh_station_candidates import boundary_candidates
+from active_formal_map import resolve_map
 
 def read(p):return json.loads(p.read_bytes())
 def save(p,x):
@@ -98,11 +99,13 @@ def plan(g,graph,parts,stops,ownership_sidecar=True):
 def main():
  ap=argparse.ArgumentParser()
  ap.add_argument('--mode',choices=('fresh','replay'),default='fresh' if os.environ.get('RS_SINGLE_CASE_OFFICIAL')=='1' else 'replay')
- ap.add_argument('--pack',type=Path,help='Explicit pack directory; fresh requires the pinned OSM snapshot')
+ ap.add_argument('--pack',type=Path,help='Explicit directory must equal current approved formal or explicit old reference')
+ ap.add_argument('--verify-map',action='store_true',help='Read and verify exact active formal map then exit')
+ ap.add_argument('--old-pack-trial',action='store_true',help='Explicitly run independent fresh search on the official September pack, diagnostics only')
  ap.add_argument('--hint',type=Path,action='append',default=[])
- inputs=ap.add_mutually_exclusive_group(required=True)
+ inputs=ap.add_mutually_exclusive_group(required=False)
  inputs.add_argument('--baseline',type=Path);inputs.add_argument('--case-file',type=Path)
- ap.add_argument('--inventory',type=Path);ap.add_argument('--out',type=Path,required=True)
+ ap.add_argument('--inventory',type=Path);ap.add_argument('--out',type=Path)
  ap.add_argument('--reverse-call',action='append',default=[],metavar='STOP',help='Test a documented station reversal hypothesis at this booked stop.')
  ap.add_argument('--no-similar-routes',action='store_true',help='Disable automatic archived reference search for comparison.')
  ap.add_argument('--line-plan-only',action='store_true',help='Inspect timetable-to-line routing plan only; no full train verdict or publication.')
@@ -112,36 +115,24 @@ def main():
 
  global CANONICAL
  a=ap.parse_args()
+ if not a.verify_map and (not a.out or not (a.case_file or a.baseline)):ap.error('case/baseline and --out required')
+ if a.out and (a.out.parent/'STOP').is_file():ap.error('this queue is paused; no train started')
  fresh=a.mode=='fresh'
  policy_file=ROOT.parent/'RailScope-Six-Step-policy.json'
  policy=read(policy_file)
- pack_manifest=None
+ active=resolve_map(old=a.old_pack_trial,verify=True)
+ CANONICAL=active['canonical'];expected=active['sha256'];pack_manifest=read(CANONICAL.parent/'manifest.json')
+ if a.pack and a.pack.resolve()!=CANONICAL.parent:ap.error('requested pack does not match selected verified map; no fallback')
+ if a.verify_map:
+  print(json.dumps({k:str(v) if isinstance(v,Path) else v for k,v in active.items()},ensure_ascii=False));return
  if fresh:
-  if not a.case_file or a.hint or a.reverse_call or a.line_plan_only:
-   ap.error("fresh requires --case-file; hints, historical baseline, replay reversals and plan-only are not fresh")
-  pack=(a.pack or (ROOT.parent.parent/policy['pack_relative'])).resolve()
-  if not (pack/'manifest.json').is_file() or not (pack/'canonical.sqlite').is_file():
-   ap.error(f"pinned fresh OSM pack is not ready: {pack}; no replay fallback")
-  pack_manifest=read(pack/'manifest.json')
-  if any(pack_manifest.get(k)!=policy[k] for k in ('snapshot','source_file','source')):
-   ap.error("fresh graph manifest does not match pinned policy; no replay fallback")
-  expected=pack_manifest.get('files',{}).get('canonical.sqlite')
-  if not expected:
-   ap.error("fresh graph manifest lacks canonical checksum")
-  with (pack/'canonical.sqlite').open('rb') as f:
-   actual=hashlib.file_digest(f,'sha256').hexdigest()
-  if actual!=expected:
-   ap.error("fresh canonical checksum differs from manifest")
-  CANONICAL=pack/'canonical.sqlite'
-  a.no_similar_routes=True
-  a.widen_fallback=True
- elif a.pack:
-  ap.error("--pack is for fresh mode only; replay uses its original graph")
+  if not a.case_file or a.hint or a.reverse_call or a.line_plan_only:ap.error('fresh requires case-file without replay hints')
+  a.no_similar_routes=True;a.widen_fallback=True
  t=time.monotonic();a.out.mkdir()
- log={"steps":[],"formal_writes":0,"mode":a.mode,"strategy":policy['strategy'],
+ log={"steps":[],"formal_writes":0,"mode":a.mode,"old_pack_trial":a.old_pack_trial,"strategy":policy['strategy'],
       "graph":{"canonical":str(CANONICAL),"snapshot": pack_manifest['snapshot'] if pack_manifest else CANONICAL.parent.name,
-      "source_file": pack_manifest['source_file'] if pack_manifest else None,
-      "sha256":expected if fresh else None},
+      "source_file": pack_manifest['source_file'],"map_data_version":active['map_data_version'],"edition_name":active['edition_name'],
+      "sha256":expected},
       "program_sha256":hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
       "verifier_sha256":hashlib.sha256(a.native.read_bytes()).hexdigest()}
  save(a.out/'six_steps.json',log)
@@ -176,6 +167,8 @@ def main():
   x=read(baseline_input);old=read(a.baseline/'whole_context.json')
   hist=read(a.inventory);st=hist["stops"]
   assert (x['run'],x['day'])==(hist['run'],hist['day'])==(old['run'],old['day'])
+  old=verify(baseline_input)
+  save(a.out/'replayed_baseline_on_active_map.json',old)
   log.update(run=x['run'],day=x['day'])
   timetable_modes=derive_and_record_timetable(st)
   if a.line_plan_only:return
@@ -438,8 +431,51 @@ def main():
     # A cheap primary search is not a prohibition on branches, crossovers or station tracks.
     # Run the fallback even when a primary graph candidate exists but lacked an independent pass.
     attempt(j,"expanded_all_eligible_track_fallback",9000)
+  joint_berth_trials=[]
+  if fresh:
+   def paths_for(i):
+    return [q for q in options[i] if q["clips"]]
+   def candidate_join(x,y):
+    a1,b1=x[-1],y[0]
+    return end(a1)==sig(b1) or bool(graph.metrics([a1,b1],86400))
+   def side_search(i,left,right):
+    if not left or not right or sec(i)<=0:return []
+    mode=timetable_modes[i]
+    if mode['mode']=='clock_review':return []
+    anchors={t[0] for t,_ in left+right}
+    if mode['mode']=='same_line':
+     for ident in mode['shared_line_ids'][:4]:
+      out,_=meeting_paths(graph,left,right,sec(i),3300,maxpaths=2,allowed=line_predicate(db,graph,ident,anchors))
+      if out:return out
+    out,_=meeting_paths(graph,left,right,sec(i),7500,maxpaths=2)
+    return out
+   for k in range(1,len(st)-1):
+    prev,nxt=paths_for(k-1),paths_for(k)
+    if not prev or not nxt:continue
+    if any(candidate_join(x["clips"],y["clips"]) for x,y in itertools.product(prev,nxt)):continue
+    left_set={end(x["clips"][-1]):x for x in prev}
+    right_set={sig(x["clips"][0]):x for x in nxt}
+    anchors=list(dict.fromkeys([*left_set,*right_set,*(z for z,_ in preferred_ports(k,24))]))
+    left_outer=list(dict.fromkeys([*(sig(x["clips"][0]) for x in prev),*(z for z,_ in preferred_ports(k-1,24))]))
+    right_outer=list(dict.fromkeys([*(end(x["clips"][-1]) for x in nxt),*(z for z,_ in preferred_ports(k+1,24))]))
+    trace=dict(stop_seq=k,station=st[k][2],left_alternatives=len(prev),right_alternatives=len(nxt),attempts=[],matched=0)
+    for port in anchors[:10]:
+     one=[(port,"fixed_common_signed_berth")]
+     l1=[(left_set[port]["clips"],left_set[port]["metrics"])] if port in left_set else side_search(k-1,[(z,"outer_departure") for z in left_outer],one)
+     if not l1:
+      trace["attempts"].append(dict(port=port,arrivals=0,departures=None));continue
+     r1=[(right_set[port]["clips"],right_set[port]["metrics"])] if port in right_set else side_search(k,one,[(z,"outer_arrival") for z in right_outer])
+     trace["attempts"].append(dict(port=port,arrivals=len(l1),departures=len(r1)))
+     matches=[(l,r) for l,r in itertools.product(l1,r1) if candidate_join(l[0],r[0])]
+     if not matches:continue
+     trace["matched"]+=len(matches)
+     for (l,lm),(r,rm) in matches:
+      add(k-1,l,6,"joint_common_berth_arrival",lm)
+      add(k,r,6,"joint_common_berth_departure",rm)
+     if trace["matched"]>=2:break
+    joint_berth_trials.append(trace)
   stage(4,"按底层有向轨道从两侧搜索并扩大窗口",searches=reports,
-        inspected_intervals=len({r["leg"] for r in reports}),widened_intervals=[j for j in widen if fresh or should_expand(timetable_modes[j])],station_reversal_trials=reversal_runs,station_change_approaches=station_approaches,
+        inspected_intervals=len({r["leg"] for r in reports}),widened_intervals=[j for j in widen if fresh or should_expand(timetable_modes[j])],station_reversal_trials=reversal_runs,station_change_approaches=station_approaches, fresh_joint_berth_trials=joint_berth_trials,
         notes=["both frontier branches are bounded and recorded; no automatic direction edits",
         "motion across a station keeps all scheduled station stops"])
   metrics=[]
@@ -515,6 +551,8 @@ def main():
   winner=[next(q for q in initial if q["source"]=="seed") for initial in original_options]
   with conn(CANONICAL) as verify_graph:
    updated_rows,_,_=plan(verify_graph,SixStepGraph(verify_graph),original,st)
+ if a.old_pack_trial:
+  rv=dict(rv,old_pack_trial=True,publishable=False)
  save(a.out/'whole_context.json',rv)
  stage(6,"整车联合拼接、原生核验并反查主表",selected=[q['source'] for q in winner],
    unresolved_local_seams=[j["stop_seq"] for j in rv["joins"] if not j["same_port_and_supported"]],updated_rows=updated_rows,whole_pass=rv["strict_track_and_clock_chain"],
@@ -527,4 +565,25 @@ def main():
    held_intervals=[{"index":q["index"],"reason":q["reason"]} for q in rv["legs"] if not q["strict"]],
    regressed_previously_passed_station_seams=sorted(certified_seams-{q["stop_seq"] for q in rv["joins"] if q["same_port_and_supported"]}),formal_writes=0)
  print(json.dumps({k:v for k,v in log["steps"][-1].items() if k not in ("selected","updated_rows")},ensure_ascii=False),flush=True)
-if __name__=="__main__":main()
+if __name__=="__main__":
+ if os.name!="nt" or os.environ.get('RS_SINGLE_CASE_OFFICIAL')!='1':
+  main()
+ else:
+  import ctypes
+  from ctypes import wintypes
+  k32=ctypes.WinDLL('kernel32',use_last_error=True)
+  k32.CreateMutexW.argtypes=(ctypes.c_void_p,wintypes.BOOL,wintypes.LPCWSTR)
+  k32.CreateMutexW.restype=wintypes.HANDLE
+  k32.WaitForSingleObject.argtypes=(wintypes.HANDLE,wintypes.DWORD)
+  k32.WaitForSingleObject.restype=wintypes.DWORD
+  k32.ReleaseMutex.argtypes=(wintypes.HANDLE,)
+  k32.CloseHandle.argtypes=(wintypes.HANDLE,)
+  h=k32.CreateMutexW(None,False,r'Local\RailScopeSixStepSingleTrainV1')
+  if not h:raise ctypes.WinError(ctypes.get_last_error())
+  try:
+   acquired=k32.WaitForSingleObject(h,0xffffffff)
+   if acquired not in (0,0x80):raise RuntimeError(f'RailScope serial gate failed: {acquired}')
+   try:main()
+   finally:k32.ReleaseMutex(h)
+  finally:k32.CloseHandle(h)
+

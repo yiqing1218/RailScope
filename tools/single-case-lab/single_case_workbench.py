@@ -11,7 +11,8 @@ from repair_existing import repair
 from wide_pilot import Graph
 P=pathlib.Path
 ROOT=P(__file__).resolve().parent
-CANONICAL=DATA/"packs"/SCOPE/"canonical.sqlite"
+from active_formal_map import resolve_map
+CANONICAL=resolve_map()["canonical"]
 NATIVE=ROOT/"native-verify-7118e5d"/"target"/"debug"/"examples"/"single_case_verify.exe"
 SEED=GATED/"adaptive-batch-facility-gated-fast.exe"
 def read(p):return json.loads(P(p).read_bytes())
@@ -24,7 +25,7 @@ def verify(case,proposal,work,approved_direction=False):
  q={"day":case["day"],"run":case["run"],"legs":[{"clips":z["clips"]} for z in proposal["legs"]]}
  artifact=work/"one-proposal.json";artifact.write_text(json.dumps(q,separators=(",",":")),encoding="utf-8")
  cmd=[str(NATIVE),str(CANONICAL),str(DB),str(artifact)]
- if approved_direction:cmd.append(str(DATA/"research"/"congjiang-directed-edge-overrides-v1-20261220.sqlite"))
+ if approved_direction:cmd.append(str(resolve_map()["direction_overlay"]))
  r=subprocess.run(cmd,capture_output=True,text=True,encoding="utf-8",timeout=95 if approved_direction else 35,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
  if r.returncode:raise RuntimeError(r.stderr[-2500:])
  return json.loads(r.stdout)
