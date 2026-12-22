@@ -1,6 +1,12 @@
 """Six-stage whole-train workflow. One entry point; no production writes."""
 import argparse,collections,functools,hashlib,itertools,json,os,subprocess,time
 from pathlib import Path
+import sys
+# Resolve timetable source before importing the modules that cache DB.
+# The fixture remains available for historic deterministic regressions.
+if '--current-timetable' in sys.argv:
+ import single_case as _case_source
+ _case_source.DB=_case_source.DATA/'research'/'research.sqlite'
 from single_case_workbench import ROOT,NATIVE,CANONICAL,DB,DATA,conn
 from wide_pilot import SQL
 from similar_route_donor import collect as find_similar_routes
@@ -101,6 +107,7 @@ def main():
  ap.add_argument('--mode',choices=('fresh','replay'),default='fresh' if os.environ.get('RS_SINGLE_CASE_OFFICIAL')=='1' else 'replay')
  ap.add_argument('--pack',type=Path,help='Explicit directory must equal current approved formal or explicit old reference')
  ap.add_argument('--verify-map',action='store_true',help='Read and verify exact active formal map then exit')
+ ap.add_argument('--current-timetable',action='store_true',help='Use current dated formal timetable read-only; historic fixture remains default')
  ap.add_argument('--old-pack-trial',action='store_true',help='Explicitly run independent fresh search on the official September pack, diagnostics only')
  ap.add_argument('--hint',type=Path,action='append',default=[])
  inputs=ap.add_mutually_exclusive_group(required=False)
@@ -129,7 +136,7 @@ def main():
   if not a.case_file or a.hint or a.reverse_call or a.line_plan_only:ap.error('fresh requires case-file without replay hints')
   a.no_similar_routes=True;a.widen_fallback=True
  t=time.monotonic();a.out.mkdir()
- log={"steps":[],"formal_writes":0,"mode":a.mode,"old_pack_trial":a.old_pack_trial,"strategy":policy['strategy'],
+ log={"steps":[],"formal_writes":0,"mode":a.mode,"old_pack_trial":a.old_pack_trial,"strategy":policy['strategy'],"timetable_db":str(DB),"current_timetable":bool(a.current_timetable),
       "graph":{"canonical":str(CANONICAL),"snapshot": pack_manifest['snapshot'] if pack_manifest else CANONICAL.parent.name,
       "source_file": pack_manifest['source_file'],"map_data_version":active['map_data_version'],"edition_name":active['edition_name'],
       "sha256":expected},
@@ -167,6 +174,10 @@ def main():
   x=read(baseline_input);old=read(a.baseline/'whole_context.json')
   hist=read(a.inventory);st=hist["stops"]
   assert (x['run'],x['day'])==(hist['run'],hist['day'])==(old['run'],old['day'])
+  if a.current_timetable:
+   with conn(DB) as tt:
+    current=tt.execute("select s.seq,s.station,t.name,s.arrival,s.departure from run r join stop s on s.run=r.id join station t on t.id=s.station where r.id=? and r.day=? and r.record='dated_plan' order by s.seq",(x['run'],x['day'])).fetchall()
+   assert [list(y) for y in current]==[list(y) for y in st], "current timetable changed since preserved baseline; start a fresh exact-date case"
   old=verify(baseline_input)
   save(a.out/'replayed_baseline_on_active_map.json',old)
   log.update(run=x['run'],day=x['day'])
