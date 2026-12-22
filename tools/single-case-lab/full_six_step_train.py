@@ -247,9 +247,13 @@ def main():
    for k,z,src in ((i,chain_cuts(cs,False),"stored_departure"),(i+1,chain_cuts(cs,True),"stored_arrival")):
     if graph.track(z[0],z[1]):
      exact[k][z]=src if z not in exact[k] else "both_dated_sides"
-  if fresh:
+  # Reopen the actual mapped station ports at unresolved joins during replay.
+  # Good native station seams remain protected by add().
+  if fresh or focus:
+   reopened=set(range(len(st))) if fresh else {k for i in focus for k in (i,i+1)}-({j["stop_seq"] for j in old["joins"] if j["same_port_and_supported"]})
    with conn(DB) as timetable:
     for k,s in enumerate(st):
+     if k not in reopened:continue
      hit=timetable.execute('select rail_id from station where id=?',(s[1],)).fetchone()
      if not hit or not hit[0]:continue
      for rel,source,node,arr,dep in mapped_stop_ports(graph,hit[0]):
@@ -347,7 +351,7 @@ def main():
    o=exact[i]
    if fresh:
     return sorted(o.items(),key=lambda p:(not p[1].startswith("mapped_train_stop:"),p[1],p[0]))[:limit]
-   return sorted(o.items(),key=lambda p: ({"both_dated_sides":0,"stored_arrival":1,"stored_departure":1,"verified_donor_stop_cut":2}.get(p[1],3),p[0]))[:7]
+   return sorted(o.items(),key=lambda p: ({"both_dated_sides":0,"stored_arrival":1,"stored_departure":1,"verified_donor_stop_cut":2}.get(p[1],3 if p[1].startswith("mapped_train_stop:") else 4),p[0]))[:limit]
   def attempt(i,tier,limit):
    if not should_expand(timetable_modes[i]) and not fresh:return
    if timetable_modes[i]["mode"]=="clock_review":return
@@ -443,7 +447,7 @@ def main():
     # Run the fallback even when a primary graph candidate exists but lacked an independent pass.
     attempt(j,"expanded_all_eligible_track_fallback",9000)
   joint_berth_trials=[]
-  if fresh:
+  if fresh or seams:
    def paths_for(i):
     return [q for q in options[i] if q["clips"]]
    def candidate_join(x,y):
@@ -461,14 +465,19 @@ def main():
     out,_=meeting_paths(graph,left,right,sec(i),7500,maxpaths=2)
     return out
    for k in range(1,len(st)-1):
+    if not fresh and k not in seams:continue
     prev,nxt=paths_for(k-1),paths_for(k)
     if not prev or not nxt:continue
-    if any(candidate_join(x["clips"],y["clips"]) for x,y in itertools.product(prev,nxt)):continue
+    if fresh and any(candidate_join(x["clips"],y["clips"]) for x,y in itertools.product(prev,nxt)):continue
+    if not fresh and any(end(x["clips"][-1])==sig(y["clips"][0]) and x["source"]!="seed" and y["source"]!="seed" for x,y in itertools.product(prev,nxt)):continue
     left_set={end(x["clips"][-1]):x for x in prev}
     right_set={sig(x["clips"][0]):x for x in nxt}
     anchors=list(dict.fromkeys([*left_set,*right_set,*(z for z,_ in preferred_ports(k,24))]))
     left_outer=list(dict.fromkeys([*(sig(x["clips"][0]) for x in prev),*(z for z,_ in preferred_ports(k-1,24))]))
     right_outer=list(dict.fromkeys([*(end(x["clips"][-1]) for x in nxt),*(z for z,_ in preferred_ports(k+1,24))]))
+    # Do not let the cheapest frontier path change a certified outer berth.
+    if k-1 in certified_seams:left_outer=[sig(parts[k-1][0])]
+    if k+1 in certified_seams:right_outer=[end(parts[k][-1])]
     trace=dict(stop_seq=k,station=st[k][2],left_alternatives=len(prev),right_alternatives=len(nxt),attempts=[],matched=0)
     for port in anchors[:10]:
      one=[(port,"fixed_common_signed_berth")]
@@ -551,7 +560,7 @@ def main():
   with conn(CANONICAL) as verify_graph:
    updated_rows,_,_=plan(verify_graph,SixStepGraph(verify_graph),[q["clips"] for q in winner],st)
  removed_for_regression=[]
- if any(q["reference"] for q in winner) and not (good_legs(old)<=good_legs(rv) and good_joins(old)<=good_joins(rv)):
+ if not (good_legs(old)<=good_legs(rv) and good_joins(old)<=good_joins(rv)):
   removed_for_regression=[dict(leg=i,**q["reference"]) for i,q in enumerate(winner) if q["reference"]]
   save(a.out/'rejected_donor_chain.json',pro)
   save(a.out/'rejected_donor_chain_verdict.json',rv)
