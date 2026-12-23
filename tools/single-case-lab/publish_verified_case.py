@@ -70,6 +70,14 @@ def track_effectivity_errors(c,clips,days):
    if isinstance(w,str) and re.fullmatch(r'\d{4}-\d\d-\d\d',w) and ((k in ('start_date','opening_date','railway:opening_date') and w>first) or (k not in ('start_date','opening_date','railway:opening_date') and w<=last)):errors.append([eid,k,w])
  return errors
 
+def terminal_dwell_interval(orig,st):
+ # Some GTFS terminal calls retain a later published departure as the run end.
+ # Accept exactly the two published endpoint clocks; never invent or correct either.
+ arr,dep=st[-1][4:6]
+ if orig[9]==arr:return None
+ if isinstance(arr,int) and isinstance(dep,int) and arr<dep and orig[9]==dep:return (arr,dep)
+ raise ValueError('terminal run header differs from published endpoint clocks')
+
 def publish(proposal,spec,apply=True):
  if not __debug__:raise RuntimeError('Publication must not run with Python -O')
  active=resolve_map(verify=True)
@@ -106,7 +114,8 @@ def publish(proposal,spec,apply=True):
   assert len(st)==len(clips)+1 and not frame(c)
   assert not c.execute('select 1 from train_motion_reuse where target_run=?',(key,)).fetchone()
   assert not c.execute('select 1 from reference_route_recovery where run=?',(key,)).fetchone()
-  assert orig[8]==st[0][5] and orig[9]==st[-1][4] and all(x[4]<=x[5] for x in st[1:-1]) and all(x[5]<y[4] for x,y in zip(st,st[1:]))
+  terminal_hold=terminal_dwell_interval(orig,st)
+  assert orig[8]==st[0][5] and all(x[4]<=x[5] for x in st[1:-1]) and all(x[5]<y[4] for x,y in zip(st,st[1:]))
   enc=j([x for cc in clips for x in cc]);station_seq=[x[2] for x in st]
   cid='formal-single-case-v2:'+h(j([station_seq,clips]))[:40]
  with closing(conn(CANONICAL)) as g:
@@ -119,6 +128,7 @@ def publish(proposal,spec,apply=True):
  audit=AUDIT/(key.replace(':','_')+'-'+stamp)
  holds=[i for i,x in enumerate(v['joins'],1) if x['movement']=='scheduled_same_berth_reversal']
  ev=dict(reference_class='planned_reference',station_platform_status='pending_not_dispatch_confirmed',real_dispatch=False,original_stop_data_unchanged=True,witness_sha256=h(j(clips)),scheduled_reversals=holds,overlay=v.get('direction_overlay'),map_data_version=active['map_data_version'],map_sha256=active['sha256'],native_verifier_sha256=hashlib.sha256(verifier.read_bytes()).hexdigest(),native_notes=[{'leg':leg['index'],'notes':leg['notes']} for leg in v['legs'] if leg.get('notes')])
+ if terminal_hold is not None:ev['published_terminal_dwell_s']=terminal_hold[1]-terminal_hold[0]
  corr=(cid,'verified-single-case-signed-plan',enc,None,sum(x[-1][2] for x in pts),'automatic_reference','正式径路计划参考；站台待核。不代表实际调度。')
  with closing(sqlite3.connect(DATABASE.resolve().as_uri()+'?mode=rw',uri=True,timeout=30)) as c:
   c.execute('pragma foreign_keys=on');c.execute('pragma synchronous=FULL');c.execute('begin immediate')
@@ -143,6 +153,7 @@ def publish(proposal,spec,apply=True):
    for i,l in enumerate(lids):
     buckets(st[i][5],st[i+1][4],l,0)
     if i+1<len(lids) and st[i+1][5]>st[i+1][4]:buckets(st[i+1][4],st[i+1][5],l,2)
+   if terminal_hold is not None:buckets(terminal_hold[0],terminal_hold[1],lids[-1],2)
    c.executemany('insert into motion values(?,?,?,?,?,?,?)',mo)
    assert c.execute("update run set corridor=?,reason='' where id=? and day=? and corridor is null",(cid,key,day)).rowcount==1
    c.execute('insert into reference_route_recovery values(?,?,?,?)',(key,datetime.datetime.now(datetime.timezone.utc).date().isoformat(),'signed_single_case_v2',j(ev)))
