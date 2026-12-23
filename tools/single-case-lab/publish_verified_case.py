@@ -55,6 +55,21 @@ def corridor_identity(c,station_seq,clips,pts):
 
 def valid_proof(v, key, day, n):
  return (v.get("run"),v.get("day"))==(key,day) and n>0 and valid_time_chain(v) and len(v.get("legs",[]))==n and len(v.get("joins",[]))==n-1 and all(x.get("same_port_and_supported") is True for x in v["joins"])
+def track_effectivity_errors(c,clips,days):
+ # Same raw-source exact-date rules as grouped date reuse, applied before anchor publication.
+ errors=[]
+ first,last=min(days),max(days)
+ for eid in sorted({z[0] for cc in clips for z in cc}):
+  row=c.execute('select e.status,s.tags from entity e join source_object s on s.ref=e.source_ref where e.id=?',(eid,)).fetchone()
+  if not row:errors.append([eid,'missing_source','']);continue
+  state,raw=row
+  if state!='operating':errors.append([eid,'status',state])
+  tags=json.loads(raw)
+  for k in ('start_date','opening_date','railway:opening_date','end_date','closed:date','disused:date','abandoned:date'):
+   w=tags.get(k)
+   if isinstance(w,str) and re.fullmatch(r'\d{4}-\d\d-\d\d',w) and ((k in ('start_date','opening_date','railway:opening_date') and w>first) or (k not in ('start_date','opening_date','railway:opening_date') and w<=last)):errors.append([eid,k,w])
+ return errors
+
 def publish(proposal,spec,apply=True):
  if not __debug__:raise RuntimeError('Publication must not run with Python -O')
  active=resolve_map(verify=True)
@@ -63,6 +78,9 @@ def publish(proposal,spec,apply=True):
  if (key,day)!=(spec['run'],spec['day']) or not re.fullmatch(r'[0-9A-Za-z:_-]{1,110}',key) or datetime.date.fromisoformat(day).isoformat()!=day:
   raise ValueError("exact proposal identity mismatch")
  clips=[x['clips'] for x in proposal['legs']]
+ with closing(conn(CANONICAL)) as effectivity_graph:
+  issues=track_effectivity_errors(effectivity_graph,clips,[day])
+ if issues:return dict(status='track_effectivity_rejected',day=day,issues=issues)
  with tempfile.TemporaryDirectory(dir=ROOT) as td:
   fp=Path(td)/'proposal.json';fp.write_text(j(dict(day=day,run=key,legs=[dict(clips=x) for x in clips])),encoding='utf8')
   verifier=NATIVE.with_name("single_case_verify_mainline.exe")
