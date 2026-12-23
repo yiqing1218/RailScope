@@ -53,7 +53,46 @@ def compact(parts):
 def timing(g,clips):
     return sum(g.track(e,d,True)[2]*abs(b-a)*3.6/g.track(e,d,True)[3] for e,d,a,b in clips)
 
-def station_platform_options(graph,station):
+def _station_name(value):
+    """Normalize only explicit station names; never match generic names/addresses alone."""
+    if not isinstance(value,str):return ''
+    value=value.strip()
+    for suffix in ('铁路客运站','火车站','铁路站','车站','站'):
+        if value.endswith(suffix):return value[:-len(suffix)].strip()
+    return value
+
+
+def _same_station_building(primary,other):
+    """A legacy station-building feature may duplicate one named station point.
+
+    Require actual containment and strong exact address/network evidence. Neither
+    geographic proximity nor a shared railway operator is sufficient on its own.
+    """
+    _,pt,point=primary;_,bt,building=other
+    pname=_station_name(pt.get('name') or pt.get('name:zh'))
+    bname=_station_name(bt.get('name') or bt.get('name:zh'))
+    if not pname or pt.get('train')!='yes' or bt.get('train')!='yes':return False
+    if bname and bname!=pname:return False
+    if bt.get('building') not in ('yes','train_station') or pt.get('building') not in (None,'no'):return False
+    if point.geom_type!='Point' or building.geom_type not in ('Polygon','MultiPolygon') or not building.is_valid or not building.covers(point):return False
+    if not pt.get('network') or pt.get('network')!=bt.get('network'):return False
+    keys=('addr:city','addr:district','addr:province','addr:street','addr:postcode')
+    return all(pt.get(k) and pt.get(k)==bt.get(k) for k in keys)
+
+
+def _explicit_platform_identity(pt,platform):
+    """Positive boarding-area evidence for widening a point-based boundary.
+
+    An operator such as a railway bureau is not a station identity. The platform
+    must name this station itself and match its network. Otherwise keep the
+    pre-existing near-point candidates and return no additional platform cuts.
+    """
+    names={_station_name(k) for k in [pt.get('name'),pt.get('name:zh'),*(pt.get('alt_name') or '').split(';')]}-{''}
+    return bool(names and platform.get('train')=='yes' and platform.get('public_transport')=='platform' and
+        _station_name(platform.get('operator')) in names and pt.get('network') and pt.get('network')==platform.get('network'))
+
+
+def station_platform_options(graph,station,*,require_explicit_identity=False):
     from shapely import wkb
     from shapely.geometry import LineString
     from shapely.ops import transform
@@ -68,13 +107,24 @@ def station_platform_options(graph,station):
     box=(x-radius/scale,x+radius/scale,y-radius/111195,y+radius/111195)
     base=f"""from spatial s cross join geometry f on s.rowid=f.rowid cross join
       entity j on j.id=f.entity_id cross join source_object o on o.ref=j.source_ref WHERE {cond}"""
-    owners=g.execute("select distinct j.id "+base+" and j.kind='station' and json_extract(o.tags,'$.railway')='station' and coalesce(json_extract(o.tags,'$.station'),'')!='subway' and coalesce(json_extract(o.tags,'$.subway'),'no')!='yes' limit 4",box).fetchall()
-    if owners!=[(rail_id,)]:return [],'station_ownership_ambiguous'
+    owners=g.execute("select distinct j.id,o.tags,f.wgs84_wkb "+base+" and j.kind='station' and json_extract(o.tags,'$.railway')='station' and coalesce(json_extract(o.tags,'$.station'),'')!='subway' and coalesce(json_extract(o.tags,'$.subway'),'no')!='yes' limit 4",box).fetchall()
+    primary=[row for row in owners if row[0]==rail_id]
+    if len(primary)!=1:return [],'station_ownership_ambiguous'
+    station_tags=json.loads(primary[0][1])
+    if len(owners)!=1:
+        # Only a single contained station-building duplicate may be collapsed;
+        # other stations in the vicinity still block platform attribution.
+        others=[row for row in owners if row[0]!=rail_id]
+        if len(owners)!=2 or len(others)!=1 or not primary[0][2] or not others[0][2]:return [],'station_ownership_ambiguous'
+        p=(rail_id,station_tags,wkb.loads(primary[0][2]))
+        b=(others[0][0],json.loads(others[0][1]),wkb.loads(others[0][2]))
+        if not _same_station_building(p,b):return [],'station_ownership_ambiguous'
+        require_explicit_identity=True
     conv=lambda a,b,z=None:((a-x)*scale,(b-y)*111195)
-    plats=g.execute("select j.source_ref,f.wgs84_wkb "+base+" and j.class='platform' and json_extract(o.tags,'$.railway')='platform' and coalesce(json_extract(o.tags,'$.subway'),'no')!='yes' limit 40",box).fetchall()
+    plats=g.execute("select j.source_ref,f.wgs84_wkb,o.tags "+base+" and j.class='platform' and json_extract(o.tags,'$.railway')='platform' and coalesce(json_extract(o.tags,'$.subway'),'no')!='yes' limit 40",box).fetchall()
     faces=[]
-    for raw,blob in plats:
-        if not blob:continue
+    for raw,blob,tags in plats:
+        if not blob or (require_explicit_identity and not _explicit_platform_identity(station_tags,json.loads(tags))):continue
         face=transform(conv,wkb.loads(blob))
         if face.geom_type not in ('Polygon','MultiPolygon') or not face.is_valid or face.is_empty:continue
         if math.hypot(face.centroid.x,face.centroid.y)>650:continue
@@ -83,6 +133,9 @@ def station_platform_options(graph,station):
     out=[]
     for e, in g.execute("select distinct j.id "+base+" and j.kind='rail' and j.status='operating' limit 250",box):
         if not (graph.track(e,True) or graph.track(e,False)):continue
+        if require_explicit_identity:
+            z=graph.edge(e)
+            if z[8] in ('yard','spur','industrial','freight') or z[9].get('usage') in ('industrial','military') or z[9].get('service') in ('yard','spur') or z[9].get('railway:traffic_mode')=='freight':continue
         track=transform(conv,LineString(graph.shape(e))) if len(graph.shape(e))>=2 else None
         if track is None or track.length<=0:continue
         for raw,face,buf in faces:

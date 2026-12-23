@@ -41,4 +41,18 @@ def boundary_candidates(graph,rail_id):
    if graph.track(e,direction):
     out.append((gap,(e,direction,fraction)))
  out.sort()
- return [(cut,f"station_geometry_hypothesis:{rank:03d}:{gap:.1f}m") for rank,(gap,cut) in enumerate(out[:24])]
+ result=[(cut,f"station_geometry_hypothesis:{rank:03d}:{gap:.1f}m") for rank,(gap,cut) in enumerate(out[:24])]
+ # Preserve every near-point hypothesis in its original rank. Only positive
+ # mapped platform geometry and station-specific identity can add a track
+ # cut missing from that set, never a wider radius or an inferred platform.
+ from joint_platform_repair import station_platform_options
+ try:
+  candidates,_=station_platform_options(graph,(rail_id,x,y),require_explicit_identity=True)
+ except ImportError:
+  return result  # Optional geometry library unavailable: retain prior behavior.
+ seen={(cut[0],cut[1]) for cut,_ in result}
+ for e,d,f,source,gap,overlap in candidates:
+  if (e,d) in seen:continue
+  result.append(((e,d,f),f"mapped_passenger_platform_hypothesis:{source}:gap={gap:.1f}m:continuous={overlap:.1f}m"))
+  seen.add((e,d))
+ return result
