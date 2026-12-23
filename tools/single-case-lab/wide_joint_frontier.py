@@ -65,7 +65,7 @@ class Reach:
    for e,orientation in g.arcs(n):
     d=bool(not orientation) if back else bool(orientation)
     q=g.track(e,d)
-    if not q or not g.transfer(prior,e,n):continue
+    if not q or not (g.transfer(e,prior,n) if back else g.transfer(prior,e,n)):continue
     nxt=(q[0 if back else 1],e);score=c+price(q,1)
     if score>time or score>=self.dist.get(nxt,math.inf):continue
     self.dist[nxt]=score;self.parents[nxt]=(s,[e,d,float(not d),float(d)]);self.anchor[nxt]=self.anchor[s]
@@ -77,7 +77,7 @@ class Reach:
   start=float(d) if self.back else float(not d)
   tail=[e,d,f,start] if self.back else [e,d,start,f]
   extra=price(q,abs(f-start))
-  opts=sorted((self.dist[(n,other)],(n,other)) for other,_ in self.g.arcs(n) if (n,other) in self.visited and self.g.transfer(other,e,n))
+  opts=sorted((self.dist[(n,other)],(n,other)) for other,_ in self.g.arcs(n) if (n,other) in self.visited and (self.g.transfer(e,other,n) if self.back else self.g.transfer(other,e,n)))
   for t,s in opts:
    if t+extra>self.time:break
    proof=self.anchor[s];parts=[tail]

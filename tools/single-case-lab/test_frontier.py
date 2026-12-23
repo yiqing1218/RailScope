@@ -17,6 +17,20 @@ class TestOutward(unittest.TestCase):
   self.assertEqual(z.path(c)[0][0],["target",True,.5,1.])
   self.assertIsNone(a.path(("target",False,.5)))
   self.assertIsNone(a.path(("off",True,.5)))
+ def test_reverse_frontier_keeps_physical_transfer_order_on_oneway_track(self):
+  class Directed(G):
+   def transfer(self,a,b,n):
+    return a!=b and "off" not in (a,b) and self.data[a][1]==n and self.data[b][0]==n
+   def metrics(self,c,t):
+    return super().metrics(c,t) and all(self.transfer(a[0],b[0],self.data[a[0]][1]) for a,b in zip(c,c[1:]))
+  g=Directed()
+  f=Reach(g,{("seed",True,.1):"left"},20)
+  r=Reach(g,{("tail",True,.9):"right"},20,back=True)
+  self.assertIn(("n","target"),r.visited)
+  self.assertEqual(r.path(("seed",True,.5))[0],[["seed",True,.5,1.],["target",True,0.,1.],["tail",True,0.,.9]])
+  self.assertTrue(f.path(("tail",True,.5)))
+  self.assertIsNone(r.path(("target",False,.5)))
+  self.assertIsNone(r.path(("off",True,.5)))
  def test_multianchor_and_limit_disclosed(self):
   g=G();a=Reach(g,{("seed",True,.1):"left evidence"},20,limit=1)
   self.assertTrue(a.limited)
