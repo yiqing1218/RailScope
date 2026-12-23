@@ -327,22 +327,44 @@ fn diamond_same_way_straight(db:&Connection,a:&str,b:&str,node:&str)->Result<boo
     Ok(x[0]*y[0]+x[1]*y[1]<=-0.984807753012208) // <=10 degrees of deflection
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum TransferEvidence { Supported, MissingJunctionLabel, DiamondTurn, RepeatedRail }
+pub(super) enum TransferEvidence { Supported, InvalidPhysicalContact, DiamondTurn, RepeatedRail }
 
-pub(super) fn transfer_evidence(canonical:&Connection,a:&str,b:&str,node:&str)->Result<TransferEvidence> {
-    if a==b{return Ok(TransferEvidence::RepeatedRail)}
-    if is_diamond(canonical,node)?{
-        return Ok(if diamond_same_way_straight(canonical,a,b,node)?{TransferEvidence::Supported}
-                  else{TransferEvidence::DiamondTurn})
-    }
-    let (degree, switch, same_source):(u32,bool,bool)=canonical.query_row(
-        "SELECT (SELECT count(*) FROM edge t CROSS JOIN entity e ON e.id=t.id WHERE (t.from_node=?1 OR t.to_node=?1) AND e.kind='rail' AND e.status='operating'),
-         EXISTS(SELECT 1 FROM node n JOIN source_object s ON s.ref=n.source_ref WHERE n.id=?1 AND json_extract(s.tags,'$.railway')='switch'),
-         EXISTS(SELECT 1 FROM entity p JOIN entity n ON n.source_ref=p.source_ref WHERE p.id=?2 AND n.id=?3)",
-        params![node,a,b],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
-    Ok(if degree<=2||switch||same_source{TransferEvidence::Supported}
-       else{TransferEvidence::MissingJunctionLabel})
+// The absence of a switch annotation does not veto an exact physical rail connection.
+// Still reject disconnected or incompatible directed endpoints, hairpins, and actual
+// crossings. Infer a four-arm untagged crossing conservatively from geometry alone.
+fn inferred_four_arm_crossing(g:&Connection,node:&str)->Result<bool>{
+ let ids=g.prepare_cached("SELECT d.id FROM edge d CROSS JOIN entity e ON e.id=d.id WHERE d.from_node=?1 AND e.kind='rail' AND e.status='operating' UNION SELECT d.id FROM edge d CROSS JOIN entity e ON e.id=d.id WHERE d.to_node=?1 AND e.kind='rail' AND e.status='operating'")?
+   .query_map([node],|r|r.get::<_,String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+ if ids.len()!=4 {return Ok(false)}
+ let switch:bool=g.query_row("SELECT EXISTS(SELECT 1 FROM node n JOIN source_object s ON s.ref=n.source_ref WHERE n.id=?1 AND json_extract(s.tags,'$.railway')='switch')",[node],|r|r.get(0))?;
+ if switch{return Ok(false)}
+ let mut rays=Vec::new();
+ for e in &ids {
+   let Ok(t)=track(g,e) else{return Ok(true)};
+   let at=match(t.from==node,t.to==node){(true,false)=>true,(false,true)=>false,_=>return Ok(true)};
+   let Some(u)=super::seam::tangent(&t,at) else{return Ok(true)};
+   rays.push(u);
+ }
+ let dot=|i:usize,j:usize|rays[i][0]*rays[j][0]+rays[i][1]*rays[j][1];
+ for (i,j,k,l) in [(0,1,2,3),(0,2,1,3),(0,3,1,2)] {
+  if dot(i,j)<=-0.984807753012208 && dot(k,l)<=-0.984807753012208 && dot(i,k).abs()<0.9659258262890683{return Ok(true)}
+ }
+ Ok(false)
 }
+pub(super) fn transfer_evidence(g:&Connection,a:&str,b:&str,node:&str)->Result<TransferEvidence> {
+ if a==b{return Ok(TransferEvidence::RepeatedRail)}
+ if is_diamond(g,node)?{return Ok(if diamond_same_way_straight(g,a,b,node)?{TransferEvidence::Supported}else{TransferEvidence::DiamondTurn})}
+ let (Ok(aa),Ok(bb))=(track(g,a),track(g,b))else{return Ok(TransferEvidence::InvalidPhysicalContact)};
+ let end=|t:&Track|match(t.from==node,t.to==node){(true,false)=>Some(true),(false,true)=>Some(false),_=>None};
+ let (Some(af),Some(bf))=(end(&aa),end(&bb))else{return Ok(TransferEvidence::InvalidPhysicalContact)};
+ if usable(&aa,"rail",!af).is_err()||usable(&bb,"rail",bf).is_err(){return Ok(TransferEvidence::InvalidPhysicalContact)}
+ let (Some(u),Some(v))=(super::seam::tangent(&aa,af),super::seam::tangent(&bb,bf))else{return Ok(TransferEvidence::InvalidPhysicalContact)};
+ let dot=u[0]*v[0]+u[1]*v[1];
+ if dot>0.5{return Ok(TransferEvidence::InvalidPhysicalContact)}
+ if inferred_four_arm_crossing(g,node)?&&dot> -0.984807753012208{return Ok(TransferEvidence::DiamondTurn)}
+ Ok(TransferEvidence::Supported)
+}
+
 // A missing tag is a note only if this is evidenced physical mainline continuity.
 // This cannot grant an actual turn, merge two nearby OSM nodes, or authorize yard entry.
 pub(super) fn evidenced_mainline_continuation(g:&Connection,a:&str,b:&str,node:&str)->Result<bool>{
@@ -517,8 +539,7 @@ pub(super) fn reviewed_source_transfer(g:&Connection,a:&str,b:&str,node:&str)->R
 pub(super) fn check_transfer(canonical:&Connection,a:&str,b:&str,node:&str)->Result<()> {
     match transfer_evidence(canonical,a,b,node)? {
         TransferEvidence::Supported=>Ok(()),
-        TransferEvidence::MissingJunctionLabel if evidenced_mainline_continuation(canonical,a,b,node)?||reviewed_source_transfer(canonical,a,b,node)?.is_some()=>Ok(()),
-        TransferEvidence::MissingJunctionLabel=>anyhow::bail!("节点 {} 缺同源或道岔证据",node),
+        TransferEvidence::InvalidPhysicalContact=>anyhow::bail!("节点 {} 物理接续或运行方向不成立",node),
         TransferEvidence::DiamondTurn=>anyhow::bail!("节点 {} 为菱形平交，不能在此转轨",node),
         TransferEvidence::RepeatedRail=>anyhow::bail!("重复股道或折返需要明确掉头证据"),
     }

@@ -71,7 +71,7 @@ fn recheck_with_passenger_lead(g:&Connection,n:&mut seam::Network<'_>,day:&str,c
    use local_corridor::TransferEvidence::*;
    match local_corridor::transfer_evidence(g,&p[0].0,&p[1].0,&x.id)? {
     Supported=>{},
-    MissingJunctionLabel=>{let mut source=local_corridor::reviewed_source_transfer(g,&p[0].0,&p[1].0,&x.id)?;if source.is_none()&&yard_label_only{source=local_corridor::source_proven_mainline_or_crossover(g,&p[0].0,&p[1].0,&x.id)?;}let proved=source.is_some()||local_corridor::evidenced_mainline_continuation(g,&p[0].0,&p[1].0,&x.id)?;notes.push(json!({"node":x.id,"incoming_edge":p[0].0,"outgoing_edge":p[1].0,"reason":"missing_junction_label","source_evidence":source,"disposition":if proved{"note_only"}else{"connection_evidence_required"}}));},
+    InvalidPhysicalContact=>return Ok((stats,Some("canonical_contact_rejected"),notes)),
     DiamondTurn=>return Ok((stats,Some("known_flat_crossing_turn"),notes)),
     RepeatedRail=>return Ok((stats,Some("repeated_track_in_leg"),notes)),
    }

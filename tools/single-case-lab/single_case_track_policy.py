@@ -17,28 +17,27 @@ class SixStepGraph(Graph):
   return hit[0].removeprefix("osm:node:") if hit and hit[0].startswith("osm:node:") else None
 
  def transfer(self,a,b,n):
-  if super().transfer(a,b,n):return True
-  if a==b or not self.edge(a) or not self.edge(b):return False
-  role,degree=self.junction(n)
-  if role.get("railway") in ("railway_crossing","crossing","diamond_crossing","level_crossing") or role.get("crossing")=="diamond":return False
-  p=_split_node_evidence()
-  if p and n==p.get("old_node") and {a,b}==set(p.get("edges",[])):
-   records={"osm:way:"+str(w["id"]):w for w in p.get("old_ways",[])}
-   verified=True
-   for z in (a,b):
-    e=self.edge(z);w=records.get(e[5]);raw=self.g.execute("select node_ids from source_way where osm_id=?",(w["id"],)).fetchone() if w else None
-    verified &= bool(w and raw and json.loads(raw[0])==w["nodes"] and e[6:8]==("operating","rail") and e[9].get("usage")=="main" and not e[9].get("service"))
-   t=self.tangent_dot(a,b,n)
-   if verified and t is not None and t<=-.9986295347545738:return True
-  source=_endpoint_evidence()
-  k=self.source_endpoint(n)
-  for kind,threshold in (("straight",-.9986295347545738),("cross",-.9659258262890683),("siding",-.9659258262890683),("named_link",-.984807753012208)):
-   pair=source.get(kind,{}).get(k)
-   if not pair:continue
-   if {self.edge(z)[5] for z in (a,b)}!={"osm:way:"+str(i) for i in pair}:continue
-   t=self.tangent_dot(a,b,n)
-   if t is not None and t<=threshold:return True
-  return False
+  # Labels identify facilities but do not authorize or prohibit a physical transfer.
+  if a==b:return False
+  x,y=self.edge(a),self.edge(b)
+  if not x or not y or n not in x[:2] or n not in y[:2]:return False
+  if x[0]==x[1] or y[0]==y[1]:return False
+  if not x[2 if x[1]==n else 3] or not y[2 if y[0]==n else 3]:return False
+  dot=self.tangent_dot(a,b,n)
+  if dot is None or dot>0.5:return False
+  role,_=self.junction(n)
+  if role.get("railway") in ("railway_crossing","crossing","diamond_crossing","level_crossing") or role.get("crossing")=="diamond":
+   return self.diamond_straight(a,b,n)
+  # A four-arm geometric crossing with no positive switch evidence is not an actual turn.
+  if role.get("railway")!="switch":
+   ids=[e for e, in self.g.execute("select id from edge where from_node=? UNION select id from edge where to_node=?",(n,n)) if self.edge(e) and self.edge(e)[6:8]==("operating","rail")]
+   if len(ids)==4:
+    rays=[self.tangent_25(e,n) for e in ids]
+    if any(z is None for z in rays):return False
+    def op(i,j):return rays[i][0]*rays[j][0]+rays[i][1]*rays[j][1]
+    crossing=any(op(i,j)<=-.984807753012208 and op(k,l)<=-.984807753012208 and abs(op(i,k))<.9659258262890683 for i,j,k,l in ((0,1,2,3),(0,2,1,3),(0,3,1,2)))
+    if crossing and dot>-.984807753012208:return False
+  return True
 
  def track(self,e,d,retained=False):
   z=self.edge(e)

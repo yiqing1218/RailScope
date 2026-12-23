@@ -1,0 +1,190 @@
+{
+  "utc": "2026-12-23T08:12:52.404178+00:00",
+  "files": [
+    {
+      "file": "D:\\RailScope\\tools\\single-case-lab\\native-verify-7118e5d\\railscope-next\\crates\\core\\src\\operations\\local_corridor.rs",
+      "old": "2b1937052a25dda7a5afade37ba921e71c56e82a359aa6ee7bd91e55f95d2193",
+      "new": "cb810b8dfd1099d5183bb12aba9c1e10799dc011599e30c697342e836661f624"
+    },
+    {
+      "file": "D:\\RailScope\\tools\\single-case-lab\\native-verify-7118e5d\\railscope-next\\crates\\core\\src\\operations\\adaptive_train.rs",
+      "old": "42a710219006a5cf5421344027c8dc10bd54020ec5a23cde809e78429ad90b4e",
+      "new": "555b6999b502331a4d823d573973adbd40f9b6a88ffba01dd3a7c4d3802c2126"
+    },
+    {
+      "file": "D:\\RailScope\\tools\\single-case-lab\\native-verify-7118e5d\\railscope-next\\crates\\core\\src\\operations\\dual_boundary\\tests.rs",
+      "old": "50e40ded64c9330f4fdd5c3028823272175d263757ef684e3b5b3b21de75bd02",
+      "new": "bfff46e2b0e35cf2c6f6fc8ce9ad20366c1e7409e6a90d2771f29d4d0d91863e"
+    },
+    {
+      "file": "D:\\RailScope\\tools\\single-case-lab\\single_case_track_policy.py",
+      "old": "4d8c8cf8adc7703c4031510904f3a4a1b589e6bff84e3640f1db39d222f8ece6",
+      "new": "c2905ba8ea99841e4b47838bde8e09d47d9f491e5c8d4cb3c7bc4c3db32ec2c9"
+    },
+    {
+      "file": "D:\\RailScope\\tools\\single-case-lab\\native-verify-7118e5d\\target\\debug\\examples\\single_case_verify_mainline.exe",
+      "old": "faa28cad13bf4d01701fd3608eb35be7b74d2650a6a2d4ef23aa9fb657fcd304",
+      "new": "71f668749dd5970eed777838bb70b501f1046d303ebcf76c9f9a574c04db6069"
+    }
+  ],
+  "regression": {
+    "map": "china-osm-20261219-incremental-v3-opened-v2",
+    "binary_sha": "71f668749dd5970eed777838bb70b501f1046d303ebcf76c9f9a574c04db6069",
+    "negative_controls": [
+      {
+        "tag": "negative-direction",
+        "run": "GTFS:20261202:24000G784201",
+        "passed": false,
+        "reasons": [
+          "invalid_signed_clip"
+        ],
+        "joins": true
+      },
+      {
+        "tag": "negative-gap",
+        "run": "GTFS:20261202:24000G784201",
+        "passed": false,
+        "reasons": [
+          "canonical_contact_rejected"
+        ],
+        "joins": true
+      },
+      {
+        "tag": "negative-station-gap",
+        "run": "GTFS:20261130:6e000G633402",
+        "passed": false,
+        "reasons": [
+          "canonical_contact_rejected"
+        ],
+        "joins": true
+      }
+    ],
+    "results": [
+      {
+        "tag": "0000-0.proposal",
+        "run": "GTFS:20261204:6e0000D92411",
+        "passed": true,
+        "reasons": [],
+        "joins": true,
+        "previous_pass": false
+      },
+      {
+        "tag": "0001-0.proposal",
+        "run": "GTFS:20261204:39000D57820C",
+        "passed": true,
+        "reasons": [],
+        "joins": true,
+        "previous_pass": false
+      },
+      {
+        "tag": "0002-0.proposal",
+        "run": "GTFS:20261212:6c000G602110",
+        "passed": true,
+        "reasons": [],
+        "joins": true,
+        "previous_pass": true
+      },
+      {
+        "tag": "0003-0.proposal",
+        "run": "GTFS:20270305:6t000C751508",
+        "passed": true,
+        "reasons": [],
+        "joins": true,
+        "previous_pass": false
+      },
+      {
+        "tag": "0004-0.proposal",
+        "run": "GTFS:20270305:6t000C75620A",
+        "passed": true,
+        "reasons": [],
+        "joins": true,
+        "previous_pass": false
+      },
+      {
+        "tag": "0005-0.proposal",
+        "run": "GTFS:20261202:02000G12390D",
+        "passed": true,
+        "reasons": [],
+        "joins": true,
+        "previous_pass": false
+      },
+      {
+        "tag": "0006-0.proposal",
+        "run": "GTFS:20261204:02000G12390D",
+        "passed": true,
+        "reasons": [],
+        "joins": true,
+        "previous_pass": false
+      },
+      {
+        "tag": "0007-0.proposal",
+        "run": "GTFS:20261202:020000D53305",
+        "passed": true,
+        "reasons": [],
+        "joins": true,
+        "previous_pass": false
+      },
+      {
+        "tag": "0008-0.proposal",
+        "run": "GTFS:20261204:020000D53305",
+        "passed": true,
+        "reasons": [],
+        "joins": true,
+        "previous_pass": false
+      },
+      {
+        "tag": "0009-0.proposal",
+        "run": "GTFS:20261202:63000C703507",
+        "passed": true,
+        "reasons": [],
+        "joins": true,
+        "previous_pass": false
+      },
+      {
+        "tag": "0010-0.proposal",
+        "run": "GTFS:20261204:63000C703507",
+        "passed": true,
+        "reasons": [],
+        "joins": true,
+        "previous_pass": false
+      },
+      {
+        "tag": "0011-0.proposal",
+        "run": "GTFS:20261202:02000G351500",
+        "passed": true,
+        "reasons": [],
+        "joins": true,
+        "previous_pass": false
+      },
+      {
+        "tag": "0012-0.proposal",
+        "run": "GTFS:20261204:02000G351500",
+        "passed": true,
+        "reasons": [],
+        "joins": true,
+        "previous_pass": false
+      },
+      {
+        "tag": "0013-0.proposal",
+        "run": "GTFS:20261204:240000Z2110B",
+        "passed": true,
+        "reasons": [],
+        "joins": true,
+        "previous_pass": false
+      },
+      {
+        "tag": "0014-0.proposal",
+        "run": "GTFS:20261202:240000Z2110B",
+        "passed": true,
+        "reasons": [],
+        "joins": true,
+        "previous_pass": false
+      }
+    ]
+  },
+  "unit_regression": "unlabeled_physical_junction_not_a_rejection_but_diamond_still_blocks: PASS",
+  "python_loci": 66,
+  "python_diamond_controls": "pass",
+  "original_map_unchanged": true,
+  "formal_release_executable_unchanged": true
+}
