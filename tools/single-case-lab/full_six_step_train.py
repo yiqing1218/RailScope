@@ -11,7 +11,7 @@ from single_case_workbench import ROOT,NATIVE,CANONICAL,DB,DATA,conn
 from wide_pilot import SQL
 from similar_route_donor import collect as find_similar_routes
 from station_joint_turn import supports_turn, verified_joint_candidates,local_through_candidates
-from schedule_line_first import station_lines as booked_lines,station_centroid,classify,blocks,line_predicate,should_expand,signed_route_follows_line,change_call_candidates
+from schedule_line_first import station_lines as booked_lines,station_centroid,classify,blocks,line_predicate,should_expand,signed_route_follows_line,change_call_candidates,operating_lines
 from wide_joint_frontier import signed_contacts
 from single_case_track_policy import SixStepGraph
 from wide_joint_frontier import Reach
@@ -31,6 +31,70 @@ def clean(c):
  return compact([x for x in c if abs(x[2]-x[3])>1e-8])
 def chain_cuts(path,ends_at):
  return end(path[-1]) if ends_at else sig(path[0])
+def donor_line_fallback(db, graph, clips, corridors):
+    # Eligibility only: a previously validated same-day donor may contain
+    # short station connections while remaining overwhelmingly on one line.
+    # Physical validity is independently tested by one_transfer_break, search,
+    # graph.metrics and the unchanged native whole-train verification.
+    if not clips or not corridors:return False
+    lens=[];total=0.0
+    for e,d,a,b in clips:
+        z=graph.edge(e)
+        if not z or not graph.track(e,d):return False
+        m=abs(b-a)*z[4]
+        if not (m>0):return False
+        total+=m
+        lens.append((e,m))
+    if total<=0:return False
+    for route in corridors:
+        on=sum(m for e,m in lens if graph.mainline(e) and any(k==route for k,_ in operating_lines(db,e)))
+        if on>=.99*total and total-on<=5000:return True
+    return False
+
+def one_transfer_break(g, clips):
+    """Only repair a single illegal transfer in a fully signed contiguous donor."""
+    bad=[]; prev=None
+    for i,(e,d,a,b) in enumerate(clips):
+        x=g.track(e,d)
+        if not x or not (0<=a<=1 and 0<=b<=1 and (b>a if d else b<a)):
+            return None
+        u,v,_,_=x
+        if prev:
+            pe,pd,pb,pv=prev
+            if pe==e:
+                if pd!=d or abs(pb-a)>1e-7:return None
+            else:
+                if pv!=u or abs(pb-int(bool(pd)))>1e-7 or abs(a-int(not d))>1e-7:return None
+                if not g.transfer(pe,e,u):
+                    bad.append(i)
+                    if len(bad)>1:return None
+        prev=(e,d,b,v)
+    return bad[0] if len(bad)==1 else None
+
+def repair_single_transfer(g, clips, scheduled, clean, *, radii=(1,3,8,16,32), limit=3000):
+    i=one_transfer_break(g,clips)
+    if i is None:return None,[]
+    attempts=[]
+    for radius in radii:
+        a=max(0,i-radius);b=min(len(clips)-1,i+radius-1)
+        l=clips[a];r=clips[b]
+        lm=(l[2]+l[3])/2;rm=(r[2]+r[3])/2
+        left=[l[0],l[1],l[2],lm];right=[r[0],r[1],rm,r[3]]
+        prefix=clips[:a]+[left];suffix=[right]+clips[b+1:]
+        pre=g.metrics(prefix,scheduled);post=g.metrics(suffix,scheduled)
+        if not pre or not post:continue
+        remain=scheduled-pre['time_lower_s']-post['time_lower_s']
+        original=sum(g.track(*c[:2])[2]*abs(c[3]-c[2]) for c in clips[a:b+1])
+        route=g.search(left,right,min(remain,3600),None,limit,True) if remain>0 else None
+        local=g.metrics(route,remain) if route else None
+        # Use actual schedule and only a bounded replacement, no looping detours.
+        maximum=1.25*original+1000
+        total=clean(prefix+route+suffix) if local and local['meters']<=maximum else None
+        m=g.metrics(total,scheduled) if total else None
+        attempts.append(dict(radius=radius,left_index=a,right_index=b,original_window_m=original,max_window_m=maximum,local_metrics=local,graph_pass=bool(m)))
+        if m:return total,attempts
+    return None,attempts
+
 def meeting_paths(g,left,right,secs,limit,maxpaths=4,allowed=None):
  # Search from both frontiers using the original direction in the reverse traversal.
  class Scope:
@@ -318,6 +382,30 @@ def main():
     for j,z in ((k,sig(cc[0])),(k+1,end(cc[-1]))):
      exact[j].setdefault(z,"verified_donor_stop_cut")
     auto_ports.append((k,cc,metric,reference))
+  # A previously certified donor can contain just one now-illegal transfer.
+  # Locate that exact defect and replace a bounded local window, retaining signed
+  # outer cuts, rather than discarding hundreds of otherwise valid clips.
+  # Search only missing legs lacking an already legal donor; cap per train.
+  repaired_legs=set()
+  covered={k for k,cc,metric,ref in auto_ports}
+  for q in auto:
+   k=q["index"];cc=q["clips"];reference=q["reference"]
+   if k not in bad or k in covered or k in repaired_legs or len(repaired_legs)>=3:continue
+   if len(cc)<2 or one_transfer_break(graph,cc) is None:continue
+   at,dt=st[k+1][3],st[k][4]
+   if at is None or dt is None or at<=dt:continue
+   mode=timetable_modes[k]
+   if mode["mode"]=="same_line" and not (signed_route_follows_line(db,graph,cc,mode["shared_line_ids"]) or (a.widen_fallback and reference.get("donor_day")==x["day"] and donor_line_fallback(db,graph,cc,mode["shared_line_ids"]))):continue
+   repaired_legs.add(k)
+   route,attempts=repair_single_transfer(graph,cc,at-dt,clean)
+   if route and mode["mode"]=="same_line" and not (signed_route_follows_line(db,graph,route,mode["shared_line_ids"]) or (a.widen_fallback and reference.get("donor_day")==x["day"] and donor_line_fallback(db,graph,route,mode["shared_line_ids"]))):route=None
+   metric=graph.metrics(route,at-dt) if route else None
+   proof=dict(reference,local_signed_repair=True,local_repair_attempts=attempts)
+   reuse_records.append(dict(leg=k,**proof,graph_screen_pass=bool(metric),candidate_only=True))
+   if metric:
+    for j,z in ((k,sig(route[0])),(k+1,end(route[-1]))):
+     exact[j].setdefault(z,"verified_donor_stop_cut")
+    auto_ports.append((k,route,metric,proof))
   for h in hints:
    for q in h["options"]:
     k=q["index"];assert 0<=k<len(parts)
