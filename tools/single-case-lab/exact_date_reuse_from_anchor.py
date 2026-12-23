@@ -14,10 +14,15 @@ def main():
  p.add_argument('--verdict',type=pathlib.Path,required=True)
  p.add_argument('--out',type=pathlib.Path)
  p.add_argument('--apply',action='store_true')
+ p.add_argument('--only-plan',type=pathlib.Path,help='Exact approved missing run/day pairs, including the published anchor')
  p.add_argument('--grouped',action='store_true',help='Exact same timetable, path, motion and track effectivity: native first/last per sub-period; fallback to per-date checks if either fails')
  args=p.parse_args()
  pub,q,j=map(read,(args.publication,args.proposal,args.verdict))
  s,sd,co=pub['run'],pub['day'],pub['corridor']
+ allowed=None
+ if args.only_plan:
+  allowed={tuple(x) for x in read(args.only_plan)['pending']};assert (s,sd) in allowed;allowed.remove((s,sd))
+  assert all(d.period(td)==d.period(sd) and t.split(':',2)[-1]==s.split(':',2)[-1] for t,td in allowed)
  assert pub['status']=='formal_readback_pass' and (q['run'],q['day'])==(s,sd)==(j['run'],j['day']) and j['strict_track_and_clock_chain'] is True and j['station_seams_compatible'] is True
  m=resolve_map(verify=True);assert a.CANONICAL==m['canonical'];pin=pathlib.Path(r'D:\RailScope\RailScope-Formal-Release.json');pin_hash=hashlib.sha256(pin.read_bytes()).hexdigest();rr=[z['clips'] for z in q['legs']]
  with d.ro() as c:
@@ -25,10 +30,14 @@ def main():
   saved=[json.loads(r[0]) for r in c.execute("select l.edges from corridor c join json_each(c.parts) j join leg l on l.id=j.value where c.id=? order by cast(j.key as integer)",(co,))]
   assert saved==rr,'published anchor physical geometry does not match supplied proposal'
   sig=d.hash_(d.load_calls(c,s));md=d.hash_(v.moves(c,s,sd));bind=a.binding_data(c,s,sd,co);assert bind;items=[]
-  lo,hi=('2026-11-30','2026-12-28') if sd<'2026-12-28' else ('2026-12-28','2027-03-07')
-  for t,td,why in c.execute("select id,day,reason from run where code=? and record='dated_plan' and corridor is null and day>=? and day<? order by day",(code,lo,hi)):
+  # Never republish dates already covered by accepted legacy formal evidence.
+  c.execute('attach database ? as legacy',((d.D.parent/'legacy-reference.sqlite').as_uri()+'?mode=ro',))
+  # Timetable dates are data, not a hard-coded end-of-window. The service epoch is still mandatory.
+  for t,td,why in c.execute("select r.id,r.day,r.reason from run r left join legacy.formal_reference_accepted l on l.run=r.id and l.day=r.day where r.code=? and r.record='dated_plan' and r.corridor is null and l.run is null order by r.day",(code,)):
+   if d.period(td)!=d.period(sd) or (allowed is not None and (t,td) not in allowed):continue
    r=[t,td,co,why,sig,s,sd,s,md]
    if v.candidate_state(c,r):items.append(r)
+  if allowed is not None:assert {tuple(x[:2]) for x in items}==allowed,'exact missing-date allowlist changed'
  print(json.dumps(dict(code=code,anchor=sd,eligible=len(items),apply=args.apply)),flush=True)
  if not args.apply:return
  assert args.out and not args.out.exists()
