@@ -15,6 +15,7 @@ from schedule_line_first import station_lines as booked_lines,station_centroid,c
 from wide_joint_frontier import signed_contacts
 from single_case_track_policy import SixStepGraph
 from wide_joint_frontier import Reach
+from station_multi_chain import candidate_chains
 from joint_platform_repair import compact
 from explicit_stop import station_ports as mapped_stop_ports
 from fresh_station_candidates import boundary_candidates
@@ -692,6 +693,34 @@ def main():
   save(a.out/'proposal.json',pro)
   with conn(CANONICAL) as verify_graph:
    updated_rows,_,_=plan(verify_graph,SixStepGraph(verify_graph),[q["clips"] for q in winner],st)
+ multi_trials=[]
+ # The initial graph pass can choose different parallel tracks at consecutive
+ # stops. Preserve the already native-verified arrival/departure on one side
+ # and propagate exact stop cuts over up to three scheduled legs. Every
+ # attempted splice is independently rechecked by the unmodified native gate.
+ if a.widen_fallback and all(q["strict"] for q in rv["legs"]) and not rv["station_seams_compatible"]:
+  windows=[{"leg":i,"upper":[{"cut":z} for z in exact[i]],"lower":[{"cut":z} for z in exact[i+1]]} for i in range(len(pro["legs"]))]
+  for k in sorted(set(range(1,len(pro["legs"])))-good_joins(rv))[:3]:
+   if k in good_joins(rv):continue
+   with conn(CANONICAL) as local_db:
+    local_graph=SixStepGraph(local_db)
+    for j,(first,last,paths,trace) in enumerate(candidate_chains(local_graph,pro,rv,windows,k,max_legs=3)):
+     trial=dict(pro);trial["legs"]=pro["legs"].copy()
+     trial["legs"][first:last+1]=[{"clips":z} for z in paths]
+     path=a.out/f'multistop-{k}-{j}.json';save(path,trial)
+     other=verify(path)
+     ok=k in good_joins(other) and good_legs(rv)<=good_legs(other) and good_joins(rv)<=good_joins(other)
+     multi_trials.append(dict(seam=k,first=first,last=last,accepted=ok,trace=trace))
+     if ok:
+      rv,pro=other,trial
+      for i,z in enumerate(paths,first):
+       winner[i]=dict(winner[i],clips=z,source="multi_stop_exact_cut_search",reference=None)
+      break
+   if rv["station_seams_compatible"]:break
+ if any(t["accepted"] for t in multi_trials):
+  save(a.out/'proposal.json',pro)
+  with conn(CANONICAL) as verify_graph:
+   updated_rows,_,_=plan(verify_graph,SixStepGraph(verify_graph),[q["clips"] for q in winner],st)
  removed_for_regression=[]
  if not (good_legs(old)<=good_legs(rv) and good_joins(old)<=good_joins(rv)):
   removed_for_regression=[dict(leg=i,**q["reference"]) for i,q in enumerate(winner) if q["reference"]]
@@ -711,7 +740,7 @@ def main():
    unresolved_local_seams=[j["stop_seq"] for j in rv["joins"] if not j["same_port_and_supported"]],updated_rows=updated_rows,whole_pass=rv["strict_track_and_clock_chain"],
    legs_pass=sum(q["strict"] for q in rv["legs"]),legs_total=len(rv["legs"]),
    joins_pass=sum(q["same_port_and_supported"] for q in rv["joins"]),joins_total=len(rv["joins"]),
-   verified_fallback_trials=retry,
+   verified_fallback_trials=retry,verified_multi_stop_trials=multi_trials,
    rejected_donors_for_regression=removed_for_regression,
    scheduled_reversals=[{"stop_seq":j["stop_seq"],"station":st[j["stop_seq"]][2]} for j in rv["joins"] if j.get("movement")=="scheduled_same_berth_reversal"],
    selected_references=[dict(leg=i,passed_native=rv["legs"][i]["strict"],**q["reference"]) for i,q in enumerate(winner) if q["reference"]],
