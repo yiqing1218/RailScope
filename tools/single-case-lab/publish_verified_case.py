@@ -35,6 +35,24 @@ def points(q, cc):
  assert len(out)>=2 and abs(out[-1][2]-dist)<1e-6
  return out
 
+def leg_identity(c,z,pts,o,d):
+ val=j(z); base='single-case-signed-leg-v1:'+h(val)
+ def get(p):return c.execute('select id,edges,points from leg where profile=? and origin=? and destination=?',(p,o,d)).fetchone()
+ old=get(base)
+ if old:
+  assert json.loads(old[1])==z
+  if json.loads(old[2])!=pts:
+   base+=':geom:'+h(j(pts))
+   old=get(base)
+ if old:assert json.loads(old[1])==z and json.loads(old[2])==pts
+ return base,old
+
+def corridor_identity(c,station_seq,clips,pts):
+ base='formal-single-case-v2:'+h(j([station_seq,clips]))[:40]
+ profiles=[leg_identity(c,z,xy,a,b)[0] for a,b,z,xy in zip(station_seq,station_seq[1:],clips,pts)]
+ # Only fork a version when a stored physical leg truly has different coordinates.
+ return ('formal-single-case-v2:'+h(j([station_seq,clips,[h(j(x)) for x in pts]]))[:40] if any(':geom:' in x for x in profiles) else base)
+
 def valid_proof(v, key, day, n):
  return (v.get("run"),v.get("day"))==(key,day) and n>0 and valid_time_chain(v) and len(v.get("legs",[]))==n and len(v.get("joins",[]))==n-1 and all(x.get("same_port_and_supported") is True for x in v["joins"])
 def publish(proposal,spec,apply=True):
@@ -76,6 +94,7 @@ def publish(proposal,spec,apply=True):
  with closing(conn(CANONICAL)) as g:
   q=Graph(g);pts=[points(q,cc) for cc in clips]
  for xy,leg in zip(pts,v['legs']): assert abs(xy[-1][2]-leg['meters'])<.02
+ with closing(conn(DATABASE)) as c:cid=corridor_identity(c,station_seq,clips,pts)
  if not apply:return dict(status='validated_no_write',corridor=cid)
  AUDIT.mkdir(parents=True,exist_ok=True)
  stamp=datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
@@ -87,11 +106,11 @@ def publish(proposal,spec,apply=True):
   c.execute('pragma foreign_keys=on');c.execute('pragma synchronous=FULL');c.execute('begin immediate')
   try:
    assert fetch(c)==(orig,st) and not frame(c)
+   assert corridor_identity(c,station_seq,clips,pts)==cid
    lids=[];newlegs=[]
    for i,z in enumerate(clips):
-    val=j(z); o,d=station_seq[i:i+2]; prof='single-case-signed-leg-v1:'+h(val)
-    old=c.execute('select id,edges from leg where profile=? and origin=? and destination=?',(prof,o,d)).fetchone()
-    if old:assert json.loads(old[1])==z;lid=old[0]
+    val=j(z); o,d=station_seq[i:i+2]; prof,old=leg_identity(c,z,pts[i],o,d)
+    if old:lid=old[0]
     else:
      lid=c.execute('insert into leg values(NULL,?,?,?,?,?)',(prof,o,d,val,j(pts[i]))).lastrowid
      newlegs.append(lid)
