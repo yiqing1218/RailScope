@@ -55,6 +55,21 @@ for run in sim_ids:
 strict_full=sum(m+sim_codes.get(k,0)==0 for k,n,m in res);strict_none=sum(m+sim_codes.get(k,0)==n for k,n,m in res);strict_partial=total-strict_full-strict_none
 native_count=c.execute("select count(*) from run r join corridor cr on cr.id=r.corridor where r.record='dated_plan' and cr.verification!='simulation_reference'").fetchone()[0]
 codes={k:(n,m) for k,n,m in res};assert full+part+none==total
+# Keep legacy workload and newly introduced code numbers separate after the new timetable.
+cohort_html='';cohort_stats={}
+cf=T/'gtfs-cohort-20261224.json'
+if cf.exists():
+ cohort_data=read(cf);before_code=cohort_data['before_codes'];active_post=set(cohort_data['latest_post1228_codes'])
+ oldset=set(before_code);newset=set(codes)-oldset
+ old_none={k for k in oldset if k in codes and codes[k][1]==codes[k][0]}
+ new_none={k for k in newset if codes[k][1]==codes[k][0]}
+ old_orig_none={k for k,v in before_code.items() if v=='none'}
+ def cohort_count(keys):
+  return (len(keys),sum(codes[k][1]==0 for k in keys),sum(0<codes[k][1]<codes[k][0] for k in keys),sum(codes[k][1]==codes[k][0] for k in keys))
+ oldc=cohort_count(oldset&set(codes));newc=cohort_count(newset)
+ cohort_stats=dict(old_code_count=oldc[0],new_code_count=newc[0],old_initial_none=len(old_orig_none),old_none_current=len(old_none),old_initial_none_now_covered=len(old_orig_none-old_none),new_none=len(new_none),old_none_active_post=len(old_none&active_post),new_none_active_post=len(new_none&active_post))
+ assert len(old_none)+len(new_none)==none
+
 # GTFS additive imports expand the denominator. Unsearched new plans must not be called failed loci.
 additive_filter="(r.source LIKE 'plan:GTFS-PASSENGER:%:pre1228-additive' OR r.source LIKE 'plan:GTFS-PASSENGER:%:post1228-additive')"
 additive_total=c.execute(f"select count(*) from run r where r.record='dated_plan' and {additive_filter}").fetchone()[0]
@@ -149,6 +164,8 @@ HML=f'''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name
 <h3>日期覆盖率（每趟每日一条）</h3>{bar([complete_dates,missing],['#168364','#be5264'],dated)}
 <div class="legend"><span>已覆盖 {num(complete_dates)}</span><span>缺失 {num(missing)}</span><span>仅部分日期车次的缺失 {num(partial_missing)}</span></div>
 <p class="sub">正式径路绑定日期 {num(native_count)}；其余已接受旧正式引用另计为覆盖。初始计划范围缺失日期减少 {num(base_missing-(missing-additive_pending))}；新增 GTFS 计划 {num(additive_total)} 日期，其中 {num(additive_pending)} 待正式径路核验。新增计划扩大分母，整体覆盖率不宜与旧分母直接比较。</p><p class="sub"><strong>证据分级：</strong>原库覆盖中有 {num(sim_covered)} 个日期（{len(sim_codes)} 个车次）由恢复记录明确注明为仅模拟（含历史接受的模拟引用）。如排除这些明确模拟参考，全日期 {num(strict_full)}、部分 {num(strict_partial)}、无正式 {num(strict_none)}，覆盖 {num(complete_dates-sim_covered)} 日期。原记录和历史引用保留；两种口径均不等同实际调度确认。</p>
+<h3>2027年一季度调图：原有任务与新增车次号分开</h3>
+{(table(['车次来源','总数','全日期完成','部分完成','完全无径路','新图仍出现且完全无径路'],[('GTFS更新前已有车次',num(oldc[0]),num(oldc[1]),num(oldc[2]),num(oldc[3]),num(cohort_stats['old_none_active_post'])),('12/24包新加入的车次号',num(newc[0]),num(newc[1]),num(newc[2]),num(newc[3]),num(cohort_stats['new_none_active_post']))]) + '<p class="sub">原有无径路基线 '+num(cohort_stats['old_initial_none'])+' 个，已有 '+num(cohort_stats['old_initial_none_now_covered'])+' 个获得径路。新加入车次号含改号，并非全部新开列车；原有历史数据保留。新图仍出现以12/24 GTFS调图后服务日为依据，持续更新需更换最新数据基线。</p>') if cohort_stats else '<p class="sub">暂无新图车次基线。</p>'}
 </section><section id="priorities"><h2>02 当前卡点与影响范围</h2>
 {table(['局部','状态','实际证据及待办'],focus)}
 <p class="sub">新导入且尚未进行径路搜索的 {num(new_unsearched)} 日期计入总体待核，但不纳入已识别卡点的旧筛查统计，避免把未尝试的时刻计划误认为区间/车站通不过。</p>{loci_sections}
@@ -158,5 +175,5 @@ HML=f'''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name
 </section><section id="historical"><details id="historical-details"><summary>05 原始全量卡点报告（完整保留原功能，点击展开）</summary><p class="sub">以下是15:23历史扫描原有搜索、表格和说明，内容未用新数值覆盖。以本页顶部实时统计为当前进度。</p>{content}</details></section>
 <script>function filterLogs(){{let q=document.querySelector('#logq').value.toLowerCase(),k=document.querySelector('#kind').value;document.querySelectorAll('#log-table tbody tr').forEach(t=>t.hidden=!!((k&&t.dataset.kind!==k)||!t.textContent.toLowerCase().includes(q)))}}</script></body></html>'''
 atomic(OUT,HML)
-atomic(summary_out,json.dumps(dict(timetable_scan=scan_status,loci=loci_status,at=now,version=pin['mapDataVersion'],total=total,full=full,partial=part,none=none,dated=dated,complete_dates=complete_dates,missing=missing,partial_missing=partial_missing,native_formal_dates=native_count,gtfs_additive_dates=additive_total,gtfs_additive_pending=additive_pending,gtfs_additive_unsearched=new_unsearched,logs=len(eventlist),lanzhou_target_dates=lz_target_dates,lanzhou_formal_done=lz_target_done,lanzhou_codes_done=lz_trains_done,explicit_simulated_covered=sim_covered,explicit_simulated_codes=len(sim_codes),exclude_explicit_sim_full=strict_full,exclude_explicit_sim_partial=strict_partial,exclude_explicit_sim_none=strict_none,html_sha=sha(OUT),historical_report_sha=sha(H)),ensure_ascii=False,indent=2))
+atomic(summary_out,json.dumps(dict(timetable_scan=scan_status,loci=loci_status,at=now,version=pin['mapDataVersion'],total=total,full=full,partial=part,none=none,dated=dated,complete_dates=complete_dates,missing=missing,partial_missing=partial_missing,native_formal_dates=native_count,gtfs_code_cohorts=cohort_stats,gtfs_additive_dates=additive_total,gtfs_additive_pending=additive_pending,gtfs_additive_unsearched=new_unsearched,logs=len(eventlist),lanzhou_target_dates=lz_target_dates,lanzhou_formal_done=lz_target_done,lanzhou_codes_done=lz_trains_done,explicit_simulated_covered=sim_covered,explicit_simulated_codes=len(sim_codes),exclude_explicit_sim_full=strict_full,exclude_explicit_sim_partial=strict_partial,exclude_explicit_sim_none=strict_none,html_sha=sha(OUT),historical_report_sha=sha(H)),ensure_ascii=False,indent=2))
 print(json.loads(summary_out.read_bytes()),flush=True)
