@@ -27,3 +27,8 @@ RailScope Next 以 `railscope-next/crates/core` 中的领域契约为准，SQLit
 人工改名、分类、线路归属、车站聚合和通道编辑必须写入独立 override/workspace 层，不得覆盖原始 OSM 派生文件。重新导入后重放 override；无法安全迁移时生成 conflict。删除、重建或拆分基础设施前必须检查 Corridor、StationRoute 和 TrainRun 引用，禁止留下悬空引用。
 
 真实站台、站区、建筑轮廓必须区分来源和类型；不能用圆圈、缓冲区或推测多边形冒充真实站台边界。显示去重不能删除原始 OSM 节点及属性。地铁运行目前只开放上海。
+
+
+# 运行图与GTFS更新前置规范
+
+凡涉及调图、GTFS导入、车次改号、日期补全、径路判断工具及进度统计，必须先读 [RailScope 列车运行图更新、车次改号与径路增量维护规范](docs/RailScope-RunGraph-Update-Policy.md)，按其日期身份、全站时刻签名、原有正式成果零损失、车型版本及独立口径进行预检、增量复用和正式回读。任何不变量失败先停止正式写入。
