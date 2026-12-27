@@ -1,0 +1,9 @@
+handoff_id,notes,source_url,source_locator
+urban:深圳:SZ-12-SEC01,补海上田园东至松岗，6座新增站，不把海上田园东重算为新站。,https://www.sz.gov.cn/cn/xxgk/zfxxgj/gqdt/content/post_11930882.html,开通段与12号线二期段
+urban:深圳:SZ-16-SEC01,补大运至园山西坑，8座新增站，和一期大运至田心分开。,https://www.sz.gov.cn/cn/xxgk/bmtx/content/post_12415878.html,首两段
+urban:深圳:SZ-14-SEC01,惠州南延伸为规划，未查实开通；沙田仍是本核验快照端点。,https://www.sz.gov.cn/hdjlpt/detail?pid=2562191&via=pc,主管部门答复；规划与车站现状区分
+urban:深圳:SZ-14-SEC02,岗厦北至香蜜湖西未找到实际开通证据，不从地图站序外推。,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,14号线沿途站点
+urban:深圳:SZ-16-SEC02,田心至文旅北未找到实际开通证据，不导入运营站序。,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,16号线沿途站点
+SZ-stops,高德与官方名单整线比对一致，忽略整体反向；仅用高德色值。,https://map.amap.com/service/subway?srhdata=4403_drw_shenzhen.json,JSON l[].st[]
+rail-gui,贵广高铁实际通车日期的交叉来源；不验证各次列车具体股道。,https://documents1.worldbank.org/curated/en/288571467997284930/pdf/102815-CHINESE-BRI-PUBLIC-ADD-SERIES-ADD-AUTHORS-Box394842B-CTT-15-on-board-survey-cn-final-clean.pdf#page=1,线路概况
+rail-ning,海安方面是宁启线路证据，不能把与沪苏通接续的车次径路当实况。,https://jsnews.jschina.com.cn/jsyw/201901/t20190105_2153094.shtml,宁启二期开通和站序段

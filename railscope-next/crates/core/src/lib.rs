@@ -14,6 +14,7 @@ pub mod precision;
 pub mod research;
 pub mod repair;
 mod shared_corridor;
+mod facility_radius;
 pub mod station_layout;
 mod station_board;
 mod station_marks;
@@ -183,7 +184,7 @@ impl Engine {
             let tracks = line_display::timetable_tracks(&pack.connection()?, line_id)?;
             return research::read_with_tracks(&path, request, Some(&tracks));
         }
-        if matches!(&request,research::Request::Run{..}|research::Request::Frame{..}|research::Request::NationalFrame{..}) {
+        if matches!(&request,research::Request::Run{..}|research::Request::Frame{..}) {
             if let Some(active)=self.active() {
                 return self.with_workspace(&active.manifest.snapshot,|db,pack| {
                     let Some(digest)=pack.manifest.files.get("canonical.sqlite") else {return research::read(&path,request)};
@@ -213,7 +214,15 @@ impl Engine {
             repair::Request::Ports{query}=>{
                 let pack=self.for_snapshot(snapshot)?;
                 let digest=pack.manifest.files.get("canonical.sqlite").context("缺少拓扑版本")?;
-                return operations::port_editor::execute(&pack.connection()?,&format!("{snapshot}:{digest}"),query);
+                let scope=format!("{snapshot}:{digest}");
+                let canonical=pack.connection()?;
+                let mut result=operations::port_editor::execute(&canonical,&scope,query)?;
+                let research=self.research_path();
+                let names=std::env::var_os("RAILSCOPE_NEXT_JUNCTION_NAMES")
+                    .map(std::path::PathBuf::from).unwrap_or_else(||research.with_file_name("junction-names-v1.sqlite"));
+                shared_corridor::label_port_choices(&canonical,&scope,&names,&mut result);
+                facility_radius::options(&scope,&mut result);
+                return Ok(result);
             },
             request=>request,
         };
@@ -233,7 +242,9 @@ impl Engine {
                           [&scope,&run,&day],|r|r.get::<_,bool>(0))? {
                         let detail=research::project(&path,db,&scope,research::Request::Run{id:run.clone()})?;
                         if detail["manual_corridor"].is_object() {
-                            return shared_corridor::effective_override(&timetable,&canonical,db,&detail,snapshot,&scope,&day,&run,&junction_names)
+                            let mut result=shared_corridor::effective_override(&timetable,&canonical,db,&detail,snapshot,&scope,&day,&run,&junction_names)?;
+                            facility_radius::route(&scope,&mut result);
+                            return Ok(result);
                         }
                     }
                     let bound:Option<String>=timetable.query_row("SELECT corridor FROM run WHERE id=? AND day=?",[&run,&day],|r|r.get(0))?;
@@ -243,7 +254,9 @@ impl Engine {
                     }else{None};
                     let partial=std::env::var_os("RAILSCOPE_NEXT_PARTIAL")
                         .map(std::path::PathBuf::from).unwrap_or_else(||path.with_file_name("partial-corridor-v1.sqlite"));
-                    shared_corridor::execute(&timetable,&canonical,&day,&run,&scope,local,&partial,Some(&junction_names))
+                    let mut result=shared_corridor::execute(&timetable,&canonical,&day,&run,&scope,local,&partial,Some(&junction_names))?;
+                    facility_radius::route(&scope,&mut result);
+                    Ok(result)
                 },
                 repair::Request::Local{query}=>{
                     let timetable=rusqlite::Connection::open_with_flags(&path,rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;

@@ -1,0 +1,42 @@
+import os,pathlib,sys,sqlite3,unittest,json,re
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"pipelines"))
+from collections import Counter
+from build_auto_office import decide,valid_join,plausible,AUTH
+def p(i,d):return dict(place_id=str(i),name=f'具名{i}线路所',distance_m=d)
+def choice(n=(),s=(),a=(),o=None,c=None):return decide(n,s,a,o,c,500,120,350-250)
+class PolicyTests(unittest.TestCase):
+ def test_exact_owner_wins(self):self.assertEqual(choice([p(1,20)],o=['signed station'])[0],'existing_verified_or_conflict')
+ def test_clear_candidate_not_authoritative(self):self.assertEqual(choice([p(1,150),p(2,299)])[0],'auto_assigned_candidate')
+ def test_same_distance_hold(self):self.assertEqual(choice([p(1,150),p(2,150)])[0],'ambiguous_second_office')
+ def test_second_outside_radius_still_blocks(self):self.assertEqual(choice([p(1,490),p(2,510)])[0],'ambiguous_second_office')
+ def test_out_of_radius(self):self.assertEqual(choice([p(1,501)])[0],'no_named_office_within_radius')
+ def test_station_competes(self):self.assertEqual(choice([p(1,150)],s=[p(3,230)])[0],'nearby_station_conflict')
+ def test_station_area_cannot_be_replaced(self):self.assertEqual(choice([p(1,150)],a=[dict(type='station_area',name='甲站')])[0],'inside_conflicting_named_station_yard_or_office_area')
+ def test_same_named_office_area_allows_candidate(self):self.assertEqual(choice([p(1,150)],a=[dict(type='office_area',name='具名1线路所')])[0],'auto_assigned_candidate')
+ def test_manual_suppress(self):self.assertEqual(choice([p(1,150)],c=dict(action='suppress'))[0],'manual_suppressed')
+ def test_manual_assign_remains_candidate(self):self.assertEqual(choice([],c=dict(action='assign',selected=p(1,1400)))[0],'manual_assignment_candidate')
+ def test_same_line_alias_guard(self):self.assertFalse(valid_join('x','x','y',[1,2],dict(x=('line','ref:2'),y=('different alias','ref:2'))))
+ def test_both_named_distinct_sides(self):self.assertTrue(valid_join('x','x','y',[1,2],dict(x=('line','ref:2'),y=('genuinely other line','ref:221'))))
+ def test_no_generic_office(self):self.assertFalse(plausible('110线路所'))
+ def test_named_office(self):self.assertTrue(plausible('平东线路所'))
+ def test_live_candidate_artifact(self):
+  source=os.environ.get("RAILSCOPE_AUTO_OFFICE_TEST_DB")
+  if not source: self.skipTest("requires the read-only generated SQLite")
+  d=pathlib.Path(source).resolve()
+  c=sqlite3.connect(d.as_uri()+'?mode=ro',uri=True)
+  self.assertEqual(c.execute('pragma integrity_check').fetchone(),('ok',))
+  self.assertEqual(c.execute('select count(*) from place_endpoint').fetchone(),(171,))
+  self.assertEqual(c.execute('select count(*) from signed_endpoint').fetchone(),(471,))
+  self.assertEqual(c.execute('select count(*) from ownership_conflict').fetchone(),(34,))
+  seen=set()
+  for node,dist,e in c.execute('select node_id,distance_m,evidence from auto_line_office_endpoint'):
+   self.assertNotIn(node,seen);seen.add(node)
+   data=json.loads(e)
+   self.assertEqual(data['authority'],AUTH);self.assertEqual(data['evidence_type'],'auto_nearby_line_office')
+   self.assertLessEqual(dist,500);self.assertFalse(data['can_publish_route'])
+   for w in data['witnesses']:
+    self.assertNotEqual(w['from_line_id'],w['to_line_id']);self.assertNotEqual(w['from_line_name'],w['to_line_name'])
+    self.assertEqual(w['gauge_guard'],'all_explicit_gauges_compatible');self.assertIn(node,(w['entry_node_id'],w['exit_node_id']))
+    self.assertGreaterEqual(len(w['signed_path']),2)
+  self.assertGreater(len(seen),0)
+if __name__=='__main__':unittest.main(verbosity=2)

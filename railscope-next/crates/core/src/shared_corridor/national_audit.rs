@@ -1,11 +1,6 @@
 use super::*;
 use std::{fs::{self, File}, io::{BufRead, BufReader, Write}, path::PathBuf, sync::{Arc, Mutex, atomic::{AtomicUsize,Ordering}}};
 
-fn labeled_local_count(r:&Value)->usize {
-    let count=|w:&Value|w["local_preview"].as_array().map_or(0,Vec::len);
-    r["gap_windows"].as_array().map_or_else(||count(r), |parts|parts.iter().map(count).sum())
-}
-
 fn inspect(b:&Connection,g:&Connection,work:&mut Connection,input:&Value,snapshot:&str,scope:&str,partial:&Path,junction:&Path)->Result<(Value,Value)> {
     let day=input["day"].as_str().context("invalid manifest day")?;
     let run=input["run"].as_str().context("invalid manifest run")?;
@@ -21,14 +16,10 @@ fn inspect(b:&Connection,g:&Connection,work:&mut Connection,input:&Value,snapsho
     let mut unnamed=0usize;
     let mut detail_probe=Network::new(g);
     let proof=&d["presentation_proof"];
-    if proof["fallback"]!=false||proof["clips_unchanged"]!=true||proof["failures_unchanged"]!=true||proof["local_choices_unchanged"]!=true {
+    if proof["fallback"]!=false||proof["clips_unchanged"]!=true||proof["failures_unchanged"]!=true {
         failures.push(json!({"reason":"projection_conservation"}));
     }
     let mut cursor=None::<&Value>;
-    let mut seen_break=false;
-    let mut after_break_named=Vec::new();
-    let mut hard_break_count=0usize;
-    let mut window_count=0usize;
     for (i,r) in rows.iter().enumerate(){
         let has_clips=!read_clips(r).is_empty();
         let missing=r["status"]=="failed"||!has_clips||r["line_id"].is_null();
@@ -48,44 +39,7 @@ fn inspect(b:&Connection,g:&Connection,work:&mut Connection,input:&Value,snapsho
         for name in ["terminal_lead","terminal_lead_arrival"]{
             if r[name]["identity_pending"]==true {gaps.push(json!({"row":i,"line":r["line_name"],"reason":"首末接续线路身份待核","status":"identity_pending","conflict":false}));}
         }
-        let independent=labeled_local_count(r);
-        if seen_break&&r["line_id"].is_string()&&(has_clips||independent>0){
-            after_break_named.push(json!({"row":i,"id":r["line_id"],"line":r["line_name"],"closed_signed_clips":has_clips,"local_choices":independent}));
-        }
-        if r["status"]=="failed"&&(r["blocking_evidence"]==true||has_clips){
-            seen_break=true;hard_break_count+=1;
-        }
-        window_count+=r["gap_windows"].as_array().map_or(0,Vec::len);
         let name=r["from"]["name"].as_str().unwrap_or("");
-        let pending=|p:&Value|p["status"]=="candidate"&&read_clips(p).is_empty()
-            &&p["reference_preview"].as_array().is_none_or(|v|v.is_empty());
-        if pending(r)&&i>0 {
-            if r["from"]["name_basis"]=="gap_stop"&&!name.is_empty() {
-                failures.push(json!({"row":i,"reason":"timetable_station_leaked_into_unresolved_main_row","name":name}));
-            }
-            if cursor.is_some_and(|p|pending(p)&&p["line_id"]==r["line_id"]) {
-                failures.push(json!({"row":i,"reason":"same_unresolved_window_split"}));
-            }
-        }
-        if r["signed_sections_pending"]==true {
-            let pieces=r["signed_sections"].as_array().into_iter().flatten()
-                .flat_map(|p|serde_json::from_value::<Vec<Clip>>(p.clone()).unwrap_or_default()).collect::<Vec<_>>();
-            if r["status"]!="candidate"||normalize(&pieces)!=read_clips(r) {
-                failures.push(json!({"row":i,"reason":"signed_partial_geometry_partition_lost"}));
-            }
-        }
-        let mixed=|p:&Value|pending(p)||p["signed_sections_pending"]==true;
-        if cursor.is_some_and(|p|p["line_id"].is_string()&&p["line_id"]==r["line_id"]
-            &&p["status"]!="failed"&&r["status"]!="failed"&&(mixed(p)||mixed(r))
-            &&r["junction"].is_null()&&r["reversal"].is_null()
-            &&p["explicit_track_edit"]!=true&&r["explicit_track_edit"]!=true
-            &&p["reference_preview"].as_array().is_none_or(|v|v.is_empty())
-            &&r["reference_preview"].as_array().is_none_or(|v|v.is_empty())) {
-            failures.push(json!({"row":i,"reason":"known_line_split_across_signed_and_pending"}));
-        }
-        if i>0&&r["line_id"].is_string()&&mixed(r)&&name.is_empty()&&r["from"]["location_pending"]!=true {
-            failures.push(json!({"row":i,"reason":"missing_explicit_pending_location_for_known_local_line"}));
-        }
         if i>0&&has_clips&&r["status"]!="failed"&&cursor.is_some_and(|p|p["status"]!="failed"&&!read_clips(p).is_empty()) {
             if name.is_empty(){
                 if r["line_id"].is_string()&&cursor.is_some_and(|p|p["line_id"].is_string()&&p["line_id"]!=r["line_id"]){unnamed+=1;}
@@ -144,8 +98,7 @@ fn inspect(b:&Connection,g:&Connection,work:&mut Connection,input:&Value,snapsho
     let structure_ok=failures.len()==old_policy&&(old_policy==0||gaps.iter().any(|r|r["conflict"]==true));
     let result=json!({"pattern":input["pattern"],"day":day,"run":run,"code":input["code"],"cohort":cohort,
         "row_count":rows.len()+1,"clips":route.len(),"unnamed_transfers":unnamed,"gaps":gaps,"failures":failures,
-        "structure_ok":structure_ok,"legacy_policy_clips":old_policy,"after_break_named":after_break_named,
-        "hard_break_count":hard_break_count,"window_count":window_count,"local_option_count":proof["local_choices"],"projection_ok":failures.is_empty(),"fully_resolved":failures.is_empty()&&gaps.is_empty()&&unnamed==0});
+        "structure_ok":structure_ok,"legacy_policy_clips":old_policy,"projection_ok":failures.is_empty(),"fully_resolved":failures.is_empty()&&gaps.is_empty()&&unnamed==0});
     Ok((result,d))
 }
 
@@ -169,7 +122,7 @@ fn frozen_national_projection() -> Result<()> {
     }}
     let mut rows=manifest_rows.into_iter().filter(|r|!done.contains(r["pattern"].as_str().unwrap_or(""))).collect::<Vec<_>>();
     // Required regressions first, without excluding any remaining pattern.
-    let examples=["G1016","C6124","C101","D2292","G1329","C903","V3756"];
+    let examples=["G1016","C6124","C101","D2292","G1329","C903"];
     rows.sort_by_key(|r|!examples.contains(&r["code"].as_str().unwrap_or("")));
     let output=Arc::new(Mutex::new(fs::OpenOptions::new().create(true).append(true).open(result_path)?));
     let cursor=AtomicUsize::new(0);

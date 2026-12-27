@@ -210,6 +210,32 @@ fn metro_geometry(db: &Connection, id: &str) -> Result<Option<Value>> {
         .then(|| serde_json::json!({"type":"GeometryCollection","geometries":parts})))
 }
 
+// Some route relations have no railway ref, but their physical ways carry
+// the exact route name as an alias. Add only existing operating edges with
+// the same primary name and ref as a relation member.
+fn unlisted_alias_edges(db:&Connection,id:&str,line_name:&str)->Result<Vec<String>>{
+    let mut names=db.prepare_cached("SELECT DISTINCT e.name,json_extract(s.tags,'$.ref')
+      FROM line_member m JOIN entity e ON e.id=m.member_id
+      JOIN source_object s ON s.ref=e.source_ref
+      WHERE m.line_id=?1 AND e.kind='rail' AND e.status='operating'
+        AND json_extract(s.tags,'$.alt_name')=?2 AND e.name<>''")?;
+    let pairs=names.query_map(params![id,line_name],|r|Ok((r.get::<_,String>(0)?,r.get::<_,Option<String>>(1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut edges=BTreeSet::new();
+    let mut query=db.prepare_cached("SELECT e.id FROM entity e
+      JOIN source_object s ON s.ref=e.source_ref JOIN geometry g ON g.entity_id=e.id
+      WHERE e.kind='rail' AND e.name=?1 AND e.status='operating'
+        AND json_extract(s.tags,'$.alt_name')=?2
+        AND coalesce(json_extract(s.tags,'$.ref'),'')=?3
+        AND g.wgs84_wkb IS NOT NULL
+        AND NOT EXISTS(SELECT 1 FROM line_member m WHERE m.line_id=?4 AND m.member_id=e.id)")?;
+    for (name,reference) in pairs{
+        edges.extend(query.query_map(params![name,line_name,reference.unwrap_or_default(),id],|r|r.get::<_,String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?);
+    }
+    Ok(edges.into_iter().take(6000).collect())
+}
+
 pub fn geometry(db: &Connection, id: &str) -> Result<Option<Value>> {
     let line = db
         .query_row(
@@ -244,6 +270,22 @@ pub fn geometry(db: &Connection, id: &str) -> Result<Option<Value>> {
     }
     let tags: Value = serde_json::from_str(&tags)?;
     if tag(&tags, "ref").is_empty() {
+        let mut extra=Vec::new();
+        let mut shape=db.prepare_cached("SELECT wgs84_wkb FROM geometry WHERE entity_id=?")?;
+        for edge in unlisted_alias_edges(db,id,&name)? {
+            let wkb:Vec<u8>=shape.query_row([edge],|r|r.get(0))?;
+            extra.push(serde_json::from_str::<Value>(&Wkb(wkb).to_json()?)?);
+        }
+        if !extra.is_empty(){
+            if let Some(mut value)=display.take(){
+                if let Some(parts)=value["geometries"].as_array_mut(){
+                    parts.extend(extra);
+                    return Ok(Some(value))
+                }
+                extra.insert(0,value);
+            }
+            return Ok(Some(serde_json::json!({"type":"GeometryCollection","geometries":extra})))
+        }
         return Ok(display);
     }
     let index = candidates(db)?;
@@ -295,6 +337,26 @@ pub fn geometry(db: &Connection, id: &str) -> Result<Option<Value>> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn exact_way_alias_adds_only_missing_physical_edges(){
+        let db=Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE entity(id TEXT,kind TEXT,name TEXT,status TEXT,source_ref TEXT);
+          CREATE TABLE source_object(ref TEXT,tags TEXT);
+          CREATE TABLE line_member(line_id TEXT,member_id TEXT);
+          CREATE TABLE geometry(entity_id TEXT,wgs84_wkb BLOB);
+          INSERT INTO entity VALUES('a','rail','长珲城际线','operating','way-a');
+          INSERT INTO entity VALUES('b','rail','长珲城际线','operating','way-b');
+          INSERT INTO entity VALUES('c','rail','长珲城际线','operating','way-c');
+          INSERT INTO source_object VALUES('way-a','{\"alt_name\":\"吉珲客运专线\",\"ref\":\"3020\"}');
+          INSERT INTO source_object VALUES('way-b','{\"alt_name\":\"吉珲客运专线\",\"ref\":\"3020\"}');
+          INSERT INTO source_object VALUES('way-c','{\"alt_name\":\"其他线路\",\"ref\":\"3020\"}');
+          INSERT INTO line_member VALUES('line','a');
+          INSERT INTO geometry VALUES('a',x'00');
+          INSERT INTO geometry VALUES('b',x'00');
+          INSERT INTO geometry VALUES('c',x'00');").unwrap();
+        assert_eq!(unlisted_alias_edges(&db,"line","吉珲客运专线").unwrap(),vec!["b"]);
+    }
 
     #[test]
     fn matches_main_identity_without_accepting_way_alias_or_ambiguity() {

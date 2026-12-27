@@ -1,0 +1,72 @@
+system,city,line_name,line_code,aliases,operator,status,color_hex,origin,destination,length_km,design_speed_kmh,gauge_mm,electrification,source_url,source_date,source_locator
+metro,上海,10号线,10,,上海申通地铁集团,operating,#C6AFD4,基隆路,航中路,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,10号线,10,,上海申通地铁集团,operating,#C6AFD4,基隆路,虹桥火车站,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=10号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,11,,上海申通地铁集团,operating,#871C2A,嘉定北,迪士尼,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,11号线,11,,上海申通地铁集团,operating,#871C2A,迪士尼,花桥,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=11号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,12号线,12,,上海申通地铁集团,operating,#007A61,七莘路,金海路,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=12号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,13号线,13,,上海申通地铁集团,operating,#EB81B9,金运路,张江路,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=13号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,14号线,14,,上海申通地铁集团,operating,#818530,封浜,桂桥路,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=14号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,15号线,15,,上海申通地铁集团,operating,#DAC17D,顾村公园,紫竹高新区,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=15号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,16号线,16,,上海申通地铁集团,operating,#98D1C0,龙阳路,滴水湖,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=16号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,17号线,17,,上海申通地铁集团,operating,#B85A4E,虹桥火车站,西岑,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=17号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,上海,18号线,18,,上海申通地铁集团,operating,#D0970A,康文路,航头,,,,,https://map.amap.com/service/subway?srhdata=3100_drw_shanghai.json,,高德 JSON l[].ln=18号线，st[] 顺序；同线多交路按端点区分；采集2026-12-15
+metro,北京,1号线,1,1号线八通线,北京市地铁运营有限公司,operating,#CC0000,苹果园,四惠东,,,,,https://www.bjmoa.cn/metroLineList.html?sline=1,,1号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；1号线表至四惠东，与八通线表共享四惠—四惠东；不可按两个进出站事件重复导入
+metro,北京,2号线,2,,北京市地铁运营有限公司,operating,#0065B3,西直门,西直门,,,,,https://www.bjmoa.cn/metroLineList.html?sline=2,,2号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,7号线,7,,北京市地铁运营有限公司,operating,#F9BE58,北京西站,环球度假区,,,,,https://www.bjmoa.cn/metroLineList.html?sline=6,,7号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,8号线,8,,北京市地铁运营有限公司,operating,#018237,朱辛庄,瀛海,,,,,https://www.bjmoa.cn/metroLineList.html?sline=7,,8号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,9号线,9,,北京市地铁运营有限公司,operating,#86B81C,国家图书馆,郭公庄,,,,,https://www.bjmoa.cn/metroLineList.html?sline=8,,9号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,10号线,10,,北京市地铁运营有限公司,operating,#019AC3,巴沟,巴沟,,,,,https://www.bjmoa.cn/metroLineList.html?sline=9,,10号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站；末站回首站补闭合边，站序表不重复首站
+metro,北京,11号线,11,,北京市地铁运营有限公司,operating,#EE3F42,模式口,新首钢,,,,,https://www.bjmoa.cn/metroLineList.html?sline=10,,11号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,15号线,15,,北京市地铁运营有限公司,operating,#793E8C,清华东路西口,俸伯,,,,,https://www.bjmoa.cn/metroLineList.html?sline=13,,15号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,19号线,19,,北京市轨道交通运营管理有限公司,operating,#B97CAF,新宫,牡丹园,,,,,https://www.bjmoa.cn/metroLineList.html?sline=16,,19号线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,八通线,,1号线八通线,北京市地铁运营有限公司,operating,#CC0000,四惠,环球度假区,,,,,https://www.bjmoa.cn/metroLineList.html?sline=17,,八通线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,大兴线,,4号线大兴线,北京京港地铁,operating,#008187,公益西桥,天宫院,,,,,https://www.bjmoa.cn/metroLineList.html?sline=19,,大兴线路网车站站间距信息，起始站名／目的站名；按首表顺序，不表示每班停站
+metro,北京,4号线,4,4号线大兴线,北京京港地铁,operating,#008187,安河桥北,公益西桥,,,,,https://www.mtr.bj.cn/service/line/distable/line-4.html,,4号线站间距表，下行按首条边连续重建；与大兴线在公益西桥贯通
+metro,广州,3号线,3,,广州地铁集团,operating,#FFA500,海傍,天河客运站,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=海傍/天河客运站; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,3号线,3,,广州地铁集团,operating,#FFA500,机场北(T2),海傍,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=3号线; 首末站=机场北(T2)/海傍; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,12,,广州地铁集团,operating,#0F4524,浔峰岗,广州体育馆,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=浔峰岗/广州体育馆; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,12号线,12,,广州地铁集团,operating,#0F4524,二沙岛,大学城南,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=12号线; 首末站=二沙岛/大学城南; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,14,,广州地铁集团,operating,#871C2A,乐嘉路,东风,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线; 首末站=乐嘉路/东风; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,广州,14号线,14,14号线支线(知识城线),广州地铁集团,operating,#871C2A,新和,镇龙,,,,,https://map.amap.com/service/subway?srhdata=4401_drw_guangzhou.json,,高德快照JSON l[].ln=14号线支线(知识城线); 首末站=新和/镇龙; st[]顺序; 取样2026-12-15。展示站序不是每趟车的停车表；3号线同线重合段不可重复作物理线路。
+metro,深圳,12号线,12,南宝线,深圳市地铁集团,operating,#A49ABD,左炮台东,松岗,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“12号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）；颜色来自高德
+metro,深圳,14号线,14,东部快线,深圳市地铁集团,operating,#DAC17D,沙田,岗厦北,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“14号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）；颜色来自高德
+metro,深圳,16号线,16,龙坪线,深圳市地铁集团,operating,#1C24A4,田心,园山西坑,,,,,https://jtys.sz.gov.cn/jtzx/wycx/dtcx/dtxl/content/post_12601089.html,2026-01-14,市交通运输局“16号线—沿途站点”顺序；与高德同线站序逐项核对（允许整体反向）；颜色来自高德
+metro,成都,8号线,8,,成都轨道交通集团,operating,#86B81C,桂龙路,龙港,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=8号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,13号线,13,,成都轨道交通集团,operating,#DAC17D,瓦窑滩,龙安,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=13号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,27号线,27,,成都轨道交通集团,operating,#01A2E2,蜀鑫路,石佛,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=27号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,成都,30号线,30,,成都轨道交通集团,operating,#EB81B9,双流机场2航站楼东,龙泉驿火车站南,,,,,https://map.amap.com/service/subway?srhdata=5101_drw_chengdu.json,,高德结构化运营快照，l[].ln=30号线; st[]; 采集2026-12-15；区段端点另以开通公告核对。
+metro,南京,S2号线,S2,宁马市域（郊）铁路,南京地铁,operating,#B85A4E,西善桥,太白,,,,,https://map.amap.com/service/subway?srhdata=3201_drw_nanjing.json,,高德结构化运营快照 l[].ln=S2号线(宁马线); st[]; 采集2026-12-15；端点以开通资料核对。西善桥—铜井为南京8站；慈湖高新区—太白为马鞍山8站。行政分段同属一条线。
+metro,南京,3号线,3,,南京地铁,operating,#018237,秣陵,林场,,,,,https://map.amap.com/service/subway?srhdata=3201_drw_nanjing.json,,高德结构化运营快照 l[].ln=3号线; st[]; 采集2026-12-15；端点以开通资料核对。
+metro,南京,6号线,6,,南京地铁,operating,#00AD8E,南京南站,栖霞山,,,,,https://map.amap.com/service/subway?srhdata=3201_drw_nanjing.json,,高德结构化运营快照 l[].ln=6号线; st[]; 采集2026-12-15；端点以开通资料核对。本表只列6号线物理站序，不把贯通运营的S1号线合并进来。
+metro,南京,10号线,10,,南京地铁,operating,#DAC17D,东麒路,雨山路,,,,,https://map.amap.com/service/subway?srhdata=3201_drw_nanjing.json,,高德结构化运营快照 l[].ln=10号线; st[]; 采集2026-12-15；端点以开通资料核对。
+metro,重庆,4号线,4,,重庆轨道交通,operating,#EE782E,黄岭,石马河立交,,,,,https://map.amap.com/service/subway?srhdata=5000_drw_chongqing.json,,高德结构化快照 l[].ln=4号线; st[]; 采集于2026-12-15；按服务分组，不是完整轨道拓扑。顺水寺公园不在该快照，先不补成现运营站。
+metro,重庆,6号线,6,,重庆轨道交通,operating,#EA6183,茶园,北碚,,,,,https://map.amap.com/service/subway?srhdata=5000_drw_chongqing.json,,高德结构化快照 l[].ln=6号线; st[]; 采集于2026-12-15；按服务分组，不是完整轨道拓扑。
+metro,重庆,6号线,6,,重庆轨道交通,operating,#EA6183,刘家坪,重庆东站,,,,,https://map.amap.com/service/subway?srhdata=5000_drw_chongqing.json,,高德结构化快照 l[].ln=6号线东站段; st[]; 采集于2026-12-15；按服务分组，不是完整轨道拓扑。
+metro,重庆,10号线,10,,重庆轨道交通,operating,#5A2B8D,兰花路,王家庄,,,,,https://map.amap.com/service/subway?srhdata=5000_drw_chongqing.json,,高德结构化快照 l[].ln=10号线; st[]; 采集于2026-12-15；按服务分组，不是完整轨道拓扑。南坪未列于该运营快照，不插入现行站序。
+metro,武汉,5号线,5,,武汉地铁集团,operating,#B85A4E,红霞,武汉站东广场,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=5号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,11号线,11,,武汉地铁集团,operating,#FCD600,江安路,葛店南站,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=11号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,武汉,12号线,12,,武汉地铁集团,operating,#01A2E2,楚祥大道,楚祥大道,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=12号线；st[]顺序，端点及环线状态核对见本批附注。官方确认环线，末站回首站闭合；单列37站，不因地图 lo=0 当开放曲线。
+metro,武汉,19号线,19,,武汉地铁集团,operating,#00AD8E,新月溪公园,武汉站西广场,,,,,https://map.amap.com/service/subway?srhdata=4201_drw_wuhan.json,,高德2026-12-15运营快照 l[].ln=19号线；st[]顺序，端点及环线状态核对见本批附注。
+metro,杭州,5号线,5,,杭州市地铁集团,operating,#008FA5,南湖东,姑娘桥,,,,,https://map.amap.com/service/subway?srhdata=3301_drw_hangzhou.json,,高德2026-12-15读取的运营站序，l[].ln=5号线；端点、工程范围与补开边界见本批附注。
+metro,杭州,10号线,10,,杭州市地铁集团,operating,#D0970A,逸盛路,黄龙体育中心,,,,,https://map.amap.com/service/subway?srhdata=3301_drw_hangzhou.json,,高德2026-12-15读取的运营站序，l[].ln=10号线；端点、工程范围与补开边界见本批附注。
+metro,杭州,16号线,16,,杭州市地铁集团,operating,#FCD600,九州街,绿汀路,,,,,https://zjjcmspublic.oss-cn-hangzhou-zwynet-d01-a.internet.cloud.zj.gov.cn/jcms_files/jcms1/web2242/site/attach/0/27abc91494494335b8e9276f7147e743.pdf#page=13,,地方志PDF第13页表1，12站名单；与高德运营快照交叉核对。
+metro,杭州,19号线,19,,杭州市地铁集团,operating,#019AC3,永盛路,火车西站,,,,,https://map.amap.com/service/subway?srhdata=3301_drw_hangzhou.json,,高德2026-12-15读取的运营站序，l[].ln=19号线；端点、工程范围与补开边界见本批附注。
+metro,苏州,5号线,5,,苏州轨道交通集团,operating,#D10195,阳澄湖南,太湖香山,,,,,https://map.amap.com/service/subway?srhdata=3205_drw_suzhou.json,,高德2026-12-15读取的运营站序 l[].ln=5号线；历史开通区段另见事件表。
+metro,苏州,6号线,6,,苏州轨道交通集团,operating,#02B6E3,苏州新区火车站,桑田岛,,,,,https://map.amap.com/service/subway?srhdata=3205_drw_suzhou.json,,高德2026-12-15读取的运营站序 l[].ln=6号线；历史开通区段另见事件表。华云站未纳入。
+metro,苏州,7号线,7,,苏州轨道交通集团,operating,#B97CAF,常楼,木里,,,,,https://map.amap.com/service/subway?srhdata=3205_drw_suzhou.json,,高德2026-12-15读取的运营站序 l[].ln=7号线；历史开通区段另见事件表。28座实际停靠站，不把白荡南补入。
+metro,苏州,8号线,8,,苏州轨道交通集团,operating,#818530,西津桥,车坊,,,,,https://map.amap.com/service/subway?srhdata=3205_drw_suzhou.json,,高德2026-12-15读取的运营站序 l[].ln=8号线；历史开通区段另见事件表。与3号线换乘形成组合环，本线并不闭合。
+metro,西安,8号线,8,8号（环）线,西安市轨道交通集团,operating,,,,49.868,,,,https://zygh.xa.gov.cn/ywpd/cxghgsgb/ghglpqgs/1851893581357867010.html,2024-10-31,西安市规划局2024-10-31公示：规划全长49.868公里、37站、闭环。
+metro,西安,10号线,10,,,operating,,井上村,昭慧广场,34.42,100,,,https://xadfz.xa.gov.cn/xadq/yxxa/2117447356512243713.html,,线路与工程分期见官方来源；运营站序另表。
+metro,西安,14号线,14,,,operating,,贺韶,机场西(T1/T2/T3),,,,,https://shxgdjt.com/news/info/50,,线路与工程分期见官方来源；运营站序另表。
+metro,西安,16号线,16,,,operating,,秦创原中心,诗经里,15.1,,,,https://shxgdjt.com/news/info/53,,线路与工程分期见官方来源；运营站序另表。
+metro,西安,9号线,9,,,operating,,纺织城,秦陵西,25.29,,,,https://www.xaztgdjt.com/about-1.html,2020-12-28,已运营一期，不包含规划延伸。
+metro,西安,15号线,15,,,operating,,细柳,东兆余,19.4,,,,https://xadfz.xa.gov.cn/xadq/xayq/2005886863895744513.html,2025-12-30,已运营一期，不包含规划延伸。
+metro,天津,1号线,1,,,operating,,刘园,双桥河,,,,,https://epaper.tianjinwe.com/tjrb/h5/html5/2025-10/12/content_143078_2705087.htm,2025-10-12,单一交路报道限工作日高峰。
+metro,天津,津静线,JJ,,,operating,,团泊医学园,精武,13.4,,,,https://www.tj.gov.cn/sy/tjxw/202409/t20240928_6742158.html,2024-09-28,三座专属站，另有京华东道5号线衔接。
+metro,天津,2号线,2,,,operating,,滨海国际机场,曹庄,27.142,,,,https://np-snotice.eastmoney.com/pdf/H2_AN202301131581961422_1.pdf#page=94,,天津轨道交通集团募集说明书，线路项目长度与运营状态；站序见高德当前线网
+metro,天津,3号线,3,,,operating,,小淀,南站,33.14,,,,https://np-snotice.eastmoney.com/pdf/H2_AN202301131581961422_1.pdf#page=94,,天津轨道交通集团募集说明书，线路项目长度与运营状态；站序见高德当前线网
+rail,全国,京沪高速铁路,,京沪高铁,,operating,,北京南,上海虹桥,1318,350,,,https://static.cninfo.com.cn/finalpage/2020-01-03/1207220128.PDF#page=42,2020-01-03,发行人《招股说明书摘要》PDF第42页：正线里程、两端车站与开通；设计速度另核国家铁路局 https://www.nra.gov.cn/ztzl/hd/cxdh/cxcg/kjj/jsjb/201705/t20170502_146895.shtml 。
+metro,合肥,1号线,1,,合肥市轨道交通集团有限公司,operating,,九联圩,张洼,28.77,,,,https://static.sse.com.cn/disclosure/bond/announcement/company/c/new/2025-11-20/244277_20251120_QL4B.pdf#page=54,,合肥轨道集团发行文件，第54–55页说明运营范围及增量工程；金额及分期不混入本站序
+metro,合肥,2号线,2,,合肥市轨道交通集团有限公司,operating,,南岗,撮镇,41.46,,,,https://static.sse.com.cn/disclosure/bond/announcement/company/c/new/2025-11-20/244277_20251120_QL4B.pdf#page=55,,合肥轨道集团发行文件，第54–55页说明运营范围及增量工程；金额及分期不混入本站序
+rail,全国,宝兰客运专线,,宝兰高铁,,operating,,宝鸡南,兰州西,401,,,,https://www.shenqiu.gov.cn/detail_16513.html,2017-07-09,政府网所载同期报道：全长、两端与2017-07-09通车。8站含定西北；运营时速250不直接写成设计速度。
+rail,全国,贵广铁路,,贵广高铁,,operating,,贵阳北,广州南,856.9,250,,双线电气化,https://www.mee.gov.cn/xxgk2018/xxgk/xxgk11/202210/t20221025_997692.html,2022-10-25,生态环境部提质改造批复第一条中的既有正线范围、全长及原设计速度；改造提速不是全线统一设计值，不由档案推导线路股道。

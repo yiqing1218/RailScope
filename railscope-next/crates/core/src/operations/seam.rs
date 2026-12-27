@@ -63,7 +63,6 @@ pub(crate) struct Network<'a> {
 }
 impl<'a> Network<'a> {
     pub fn new(db:&'a Connection)->Self {Self{db,identity:file_identity(db).filter(|i|i.path.ends_with("canonical.sqlite")),cache:HashMap::new(),crossings:HashMap::new()}}
-    pub(crate) fn database(&self)->&Connection {self.db}
     fn rail(&mut self,id:&str)->Option<Arc<Rail>> {
         if let Some(cached)=self.cache.get(id){return cached.clone()}
         let key=self.identity.as_ref().map(|identity|(identity.clone(),id.to_owned()));

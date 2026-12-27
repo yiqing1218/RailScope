@@ -1,0 +1,4 @@
+system,city,line_name,line_code,aliases,operator,status,color_hex,origin,destination,length_km,design_speed_kmh,gauge_mm,electrification,source_url,source_date,source_locator
+metro,合肥,3号线,3,,合肥市轨道交通集团有限公司,operating,,省儿童医院新区,相城路,,,,,https://reportdocs.static.szse.cn/UpFiles/GsptFiles/mjsms/15B7EFA9242644FEAF61055406D3657C.pdf#page=98,,国企发行文件核线路运营，本表终点及整线站序采用高德现行运营资料；不按工程预留站计算
+metro,合肥,5号线,5,,合肥市轨道交通集团有限公司,operating,,汲桥路,贵阳路,,,,,https://static.sse.com.cn/bond/bridge2/disclosure/announcement/c/202506/5cde01_20250623_8SY4.pdf#page=56,,国企发行文件核线路运营，本表终点及整线站序采用高德现行运营资料；不按工程预留站计算
+rail,全国,京港高铁雄商段,,京港高铁雄安至商丘段,,operating,,雄安,商丘,552,350,,,https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202609/t20260929_4884722.html,2026-09-29,首都之窗2026-09-29，正文实报9月28日开通；552公里与350公里/小时是正线长度与设计时速

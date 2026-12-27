@@ -1,0 +1,172 @@
+{
+  "event_id": 652,
+  "event_date": "2021-11-03",
+  "line_id": "urban:芜湖:WHU-1",
+  "section_id": "urban:芜湖:WHU-1-01",
+  "official_km": 30.46,
+  "reference_km": 29.967,
+  "station_ids": [
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      1,
+      "保顺路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      2,
+      "华山路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      3,
+      "泰山路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      4,
+      "衡山路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      5,
+      "龙山路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      6,
+      "鞍山路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      7,
+      "港湾路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      8,
+      "裕安路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      9,
+      "武夷山路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      10,
+      "港一路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      11,
+      "天柱山路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      12,
+      "天门山路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      13,
+      "赤铸山路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      14,
+      "赭山路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      15,
+      "赭山公园"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      16,
+      "中山北路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      17,
+      "鸠兹广场"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      18,
+      "环城北路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      19,
+      "奥体中心"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      20,
+      "红花山路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      21,
+      "博览中心"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      22,
+      "文津东路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      23,
+      "珩琅山路"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      24,
+      "芜湖南站"
+    ],
+    [
+      "urban:芜湖:WHU-1",
+      "urban:芜湖:WHU-1-01",
+      25,
+      "白马山"
+    ]
+  ],
+  "station_coordinate_count": 0,
+  "station_order_checked": true,
+  "source_geometry_sha256": "f2498221d7d38f55e98cb5f0b5819ba59bb5343e4d89a608d55e310623f2e7ba",
+  "geometry_provenance": "移交包 · 现状轨道参考",
+  "historical_geometry_verified": false,
+  "ready_for_playback": false,
+  "blocker": "no station coordinates exist for this same-section station ledger; do not convert reference geometry endpoints into station coordinates",
+  "primary_sources": [
+    "https://www.wuhu.gov.cn/openness/public/6596211/36639061.html",
+    "https://www.wuhu.gov.cn/tpxw/32485581.html",
+    "https://www.wuhu.gov.cn/xwzx/zwyw/30761511.html"
+  ]
+}

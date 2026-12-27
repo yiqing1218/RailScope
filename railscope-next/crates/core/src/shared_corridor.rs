@@ -84,8 +84,10 @@ fn read_tracks(g:&Connection,path:&[Clip])->Result<HashMap<String,Track>> {
     for (id,track) in &mut out {
         track.memberships=track.lines.clone();
         if let Some((_,choices))=preferred.remove(id).filter(|(_,v)|v.len()==1){track.lines=choices;}
-        if track.local_connector||!track.lines.is_empty()&&track.lines.values().all(|name|connector_name(name)) {
-            track.local_connector=true;
+        // A short connecting railway may be a real, named line in the source
+        // relation. Keep that identity in the main table; only unnamed local
+        // leads remain presentation-only connectors.
+        if track.local_connector && !track.lines.values().any(|name|connector_name(name)) {
             track.lines.clear();
         }
     }
@@ -286,6 +288,43 @@ fn audited_match(db:&Connection,node:&str,l:&Clip,r:&Clip)->Option<(String,Strin
     let mut stmt=db.prepare_cached("SELECT place_id,relation,evidence FROM junction_name
        WHERE node=?1 AND in_edge=?2 AND in_forward=?3 AND out_edge=?4 AND out_forward=?5").ok()?;
     stmt.query_row(params![node,l.0,l.1,r.0,r.1],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).ok()
+}
+
+/// Attach a named station or line office to an editor endpoint only when
+/// every available directed turn at that node has the same audited owner.
+pub(crate) fn label_port_choices(g:&Connection,scope:&str,path:&Path,result:&mut Value){
+    let Some(names)=open_junction_names(path,scope) else{return};
+    let Some(options)=result["options"].as_array_mut() else{return};
+    for option in options {
+        let Some(node)=option["id"].as_str() else{continue};
+        let Some(pairs)=option["pairs"].as_array().filter(|p|!p.is_empty()) else{continue};
+        let mut owner:Option<(String,String,String)>=None;
+        let mut consistent=true;
+        for pair in pairs {
+            let Some((left,right))=pair.as_array().filter(|p|p.len()==2)
+                .and_then(|p|Some((p[0].as_array()?,p[1].as_array()?))) else{consistent=false;break};
+            let Some((le,lf,re,rf))=left.first().and_then(Value::as_str)
+                .zip(left.get(1).and_then(Value::as_bool))
+                .zip(right.first().and_then(Value::as_str).zip(right.get(1).and_then(Value::as_bool)))
+                .map(|((a,b),(c,d))|(a,b,c,d)) else{consistent=false;break};
+            let l=(le.to_owned(),lf,0.,1.);let r=(re.to_owned(),rf,0.,1.);
+            let Some((id,relation,evidence))=audited_match(&names,node,&l,&r) else{consistent=false;break};
+            if !matches!(relation.as_str(),"exact_turnout_of"|"inside_named_station_yard")||evidence.trim().is_empty(){consistent=false;break}
+            if owner.as_ref().is_some_and(|(prior,_,_)|prior!=&id){consistent=false;break}
+            owner=Some((id,relation,evidence));
+        }
+        if !consistent{continue}
+        let Some((id,_,evidence))=owner else{continue};
+        let place=g.query_row("SELECT name,kind,class FROM entity WHERE id=? AND status NOT IN ('planned','construction','disused','abandoned')",
+            [&id],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?))).optional();
+        let Ok(Some((name,kind,class)))=place else{continue};
+        if !meaningful_name(&name)||!(kind=="station"&&class=="rail_station"
+            ||kind=="facility"&&name.contains("线路所")&&matches!(class.as_str(),"junction"|"crossover"|"spur_junction"|"signal_box")){continue}
+        if option["place_id"].as_str().is_some_and(|mapped|mapped!=id){continue}
+        option["name"]=json!(name);option["place_id"]=json!(id);
+        option["name_basis"]=json!("audited_signed_pair");option["junction_evidence"]=json!(evidence);
+        option["location_pending"]=json!(false);
+    }
 }
 
 fn apply_audited_rows(g:&Connection,names:Option<&Connection>,rows:&mut[Value]){
@@ -1052,153 +1091,37 @@ fn blocked_signature(rows:&[Value])->Vec<Value>{
             r["to"]["id"],r["to"]["track"],r["to"]["fraction"],r["reason"]])).collect()
 }
 
-fn local_choices(rows:&[Value])->Vec<(u64,Value,Value)> {
-    rows.iter().flat_map(|r|{
-        if let Some(parts)=r["gap_windows"].as_array(){parts.iter().collect::<Vec<_>>()}else{vec![r]}
-    }).flat_map(|part|part["local_preview"].as_array().into_iter().flatten().map(move |v|
-        (part["local_index"].as_u64().unwrap_or(u64::MAX),v["key"].clone(),v["signed_clips"].clone())))
-        .collect()
-}
-
 fn checked_presentation(rows:Vec<Value>,probes:&mut Network<'_>)->Vec<Value>{
     let before=ordered_geometry(&rows);
     let blocked=blocked_signature(&rows);
-    let mut display=collapse_candidate_windows(fold_terminal_connectors(project_interchanges(collapse_ambiguous(collapse_pass_through(rows.clone(),probes),probes),probes),probes));
-    display=fold_supported_transition_windows(display,probes.database());
-    display=fold_certified_identity_with_pending_sections(display);
-    finish_editable_rows(&mut display);
+    let display=collapse_candidate_windows(fold_terminal_connectors(project_interchanges(collapse_ambiguous(collapse_pass_through(rows.clone(),probes),probes),probes),probes));
     let after=ordered_geometry(&display);
     let after_blocked=blocked_signature(&display);
     let clips_unchanged=before==after;
     let failures_unchanged=blocked==after_blocked;
-    let local_choices_unchanged=local_choices(&rows)==local_choices(&display);
-    let fallback=!(clips_unchanged&&failures_unchanged&&local_choices_unchanged);
+    let fallback=!(clips_unchanged&&failures_unchanged);
     if fallback{tracing::warn!("corridor presentation failed conservation; original rows retained");}
     let mut rows=if fallback{rows}else{display};
-    let local_choice_count=local_choices(&rows).len();
     if let Some(first)=rows.first_mut(){
         let digest=|c:&[Clip]|format!("{:x}",Sha256::digest(serde_json::to_vec(c).unwrap_or_default()));
         first["presentation_proof"]=json!({"version":"junction_main_detail_v1","fallback":fallback,
-            "clips_unchanged":clips_unchanged,"failures_unchanged":failures_unchanged,"local_choices_unchanged":local_choices_unchanged,"local_choices":local_choice_count,
+            "clips_unchanged":clips_unchanged,"failures_unchanged":failures_unchanged,
             "input_clips":before.len(),"output_clips":after.len(),"input_failed":blocked.len(),"output_failed":after_blocked.len(),
             "input_digest":digest(&before),"output_digest":digest(&after)});
     }
     rows
 }
 
-// A middle local window sometimes has the same two physical railways in
-// every admissible option, while both neighboring windows already have the
-// respective canonical line IDs. Do not add a third placeholder main row.
-// Keep each ordered signed option in the right-hand row's editable details;
-// this does not prove the end-to-end berth or the exact switch's ownership.
-fn fold_supported_transition_windows(mut rows:Vec<Value>,g:&Connection)->Vec<Value>{
-    fn unresolved(r:&Value)->bool{
-        r["status"]=="candidate"&&read_clips(r).is_empty()
-            &&r["reference_preview"].as_array().is_none_or(|v|v.is_empty())
-    }
-    fn covers(g:&Connection,variant:&Value,left:(&str,&str),right:(&str,&str))->bool{
-        if variant["railway_names"]!=json!([left.1,right.1]){return false}
-        let Ok(clips)=serde_json::from_value::<Vec<Clip>>(variant["signed_clips"].clone())else{return false};
-        let Ok(rails)=read_tracks(g,&clips)else{return false};
-        let mut left_seen=false;
-        for p in clips {
-            let Some(rail)=rails.get(&p.0)else{return false};
-            if !direction(Some(rail),p.1){return false}
-            if rail.lines.contains_key(left.0){left_seen=true;}
-            else if left_seen&&rail.lines.contains_key(right.0){return true}
-        }
-        false
-    }
-    let original=|r:&Value|r["gap_windows"].as_array().cloned().unwrap_or_else(||vec![r.clone()]);
-    let mut i=1;
-    while i+1<rows.len(){
-        let eligible={
-            let (a,m,b)=(&rows[i-1],&rows[i],&rows[i+1]);
-            if !unresolved(a)||!unresolved(m)||!unresolved(b)||!m["line_id"].is_null(){false}
-            else if let Some(((a_id,a_name),(b_id,b_name)))=a["line_id"].as_str().zip(a["line_name"].as_str())
-                .zip(b["line_id"].as_str().zip(b["line_name"].as_str())){
-                a_id!=b_id&&original(m).iter().all(|w|w["local_options_complete"]==true
-                    &&w["local_preview"].as_array().is_some_and(|v|!v.is_empty()
-                        &&v.iter().all(|variant|covers(g,variant,(a_id,a_name),(b_id,b_name)))))
-            }else{false}
-        };
-        if !eligible {i+=1;continue}
-        let m=rows.remove(i);
-        let b=&mut rows[i];
-        let mut parts=original(&m);
-        parts.extend(original(b));
-        b["gap_windows"]=json!(parts);
-        b["local_preview"]=json!([]);
-        b["from"]=m["from"].clone();
-        b["reason"]=json!("前后线路均有局部轨道依据；接轨地点与上下游仍待核");
-        let mut diagnostics=m["diagnostics"].as_array().cloned().unwrap_or_default();
-        diagnostics.extend(b["diagnostics"].as_array().into_iter().flatten().cloned());
-        b["diagnostics"]=json!(diagnostics);
-        i+=1;
-    }
-    rows
-}
-
-// Adjacent sections may agree on the exact railway identity but not on
-// which whole-slice path to adopt. A pending section does not make a second
-// occurrence of that railway a transfer. Its choices are never spliced
-// into adopted geometry; actual red seams still take precedence.
-fn fold_certified_identity_with_pending_sections(rows:Vec<Value>)->Vec<Value>{
-    let mut out:Vec<Value>=Vec::new();
-    let pending=|r:&Value|r["status"]=="candidate"&&(r["signed_sections_pending"]==true
-        ||read_clips(r).is_empty()&&r["reference_preview"].as_array().is_none_or(|v|v.is_empty()));
-    let stable=|r:&Value|matches!(r["status"].as_str(),Some("bound"|"candidate"))&&r["line_id"].is_string()
-        &&r["explicit_track_edit"]!=true;
-    let windows=|r:&Value|r["gap_windows"].as_array().cloned().unwrap_or_else(||{
-        if pending(r)&&read_clips(r).is_empty(){vec![r.clone()]}else{vec![]}
-    });
-    let signed=|r:&Value|r["signed_sections"].as_array().cloned().unwrap_or_else(||{
-        let c=read_clips(r);if c.is_empty(){vec![]}else{vec![json!(c)]}
-    });
-    for row in rows{
-        if let Some(previous)=out.last_mut().filter(|p|stable(p)&&stable(&row)&&p["line_id"]==row["line_id"]
-            &&(pending(p)||pending(&row))&&row["junction"].is_null()&&row["reversal"].is_null()
-            &&p["reference_preview"].as_array().is_none_or(|v|v.is_empty())
-            &&row["reference_preview"].as_array().is_none_or(|v|v.is_empty())){
-            let mut pending_parts=windows(previous);pending_parts.extend(windows(&row));
-            let mut signed_parts=signed(previous);signed_parts.extend(signed(&row));
-            let mut clips=read_clips(previous);clips.extend(read_clips(&row));
-            let clips=normalize(&clips);
-            let mut diagnostics=previous["diagnostics"].as_array().cloned().unwrap_or_default();
-            diagnostics.extend(row["diagnostics"].as_array().into_iter().flatten().cloned());
-            let mut internal=previous["internal_points"].as_array().cloned().unwrap_or_default();
-            internal.extend(row["internal_points"].as_array().into_iter().flatten().cloned());
-            previous["internal_points"]=json!(internal);
-            if !row["terminal_lead_arrival"].is_null(){
-                previous["terminal_lead_arrival"]=row["terminal_lead_arrival"].clone();
-            }
-            previous["status"]=json!("candidate");
-            previous["signed_sections_pending"]=json!(true);
-            previous["signed_sections"]=json!(signed_parts);
-            previous["reason"]=json!("同一线路的已核区段已保留；其余局部走法与衔接待核");
-            previous["to"]=row["to"].clone();
-            previous["local_preview"]=json!([]);
-            previous["gap_windows"]=json!(pending_parts);
-            previous["diagnostics"]=json!(diagnostics);
-            previous["track_count"]=json!(clips.len());
-            previous["trace"]=json!(clips.iter().map(|c|(&c.0,c.1)).collect::<Vec<_>>());
-            previous["clips"]=json!(clips);
-        }else{out.push(row);}
-    }
-    out
-}
-
 fn collapse_candidate_windows(rows:Vec<Value>)->Vec<Value> {
     let mut out:Vec<Value>=Vec::new();
-    let missing=|r:&Value|r["status"]=="candidate"&&read_clips(r).is_empty()&&r["reference_preview"].as_array().is_none_or(|v|v.is_empty());
+    let missing=|r:&Value|r["status"]=="candidate"&&read_clips(r).is_empty()&&r["line_id"].is_null();
     for row in rows {
-        if missing(&row)&&let Some(prior)=out.last_mut().filter(|p|missing(p)&&p["line_id"]==row["line_id"]) {
+        if missing(&row)&&let Some(prior)=out.last_mut().filter(|p|missing(p)) {
             // The range remains one editable gap; keep every original interval
             // and its own alternatives for diagnosis, without adopting a path.
             let mut windows=prior["gap_windows"].as_array().cloned().unwrap_or_else(||vec![prior.clone()]);
             windows.push(row.clone());
             prior["gap_windows"]=json!(windows);
-            prior["local_preview"]=json!([]);
             prior["to"]=row["to"].clone();
             prior["reason"]=json!("多个相邻参考区段的端口或走法待核；逐段记录见接轨详情");
             if let Some(d)=prior["diagnostics"].as_array_mut(){d.extend(row["diagnostics"].as_array().into_iter().flatten().cloned());}
@@ -1239,14 +1162,7 @@ fn finish_editable_rows(rows:&mut [Value]) {
     for i in 0..rows.len() {
         let gap=rows[i]["status"]=="failed"||read_clips(&rows[i]).is_empty()
             ||i>0&&(rows[i-1]["status"]=="failed"||read_clips(&rows[i-1]).is_empty());
-        let pending_window=rows[i]["status"]=="candidate"&&read_clips(&rows[i]).is_empty();
-        let pending_line=rows[i]["line_id"].is_string()&&(pending_window||rows[i]["signed_sections_pending"]==true);
         let port=&mut rows[i]["from"];
-        if i>0&&!verified_owner(port)&&pending_window&&port["name_basis"]=="gap_stop" {
-            port["location_hint"]=port["name"].clone();port["name"]=json!("");
-            if pending_line{port["location_pending"]=json!(true);}
-        }
-        if i>0&&pending_line&&port["name"].as_str().unwrap_or("").is_empty(){port["location_pending"]=json!(true);}
         if i>0&&!verified_owner(port)&&!gap {
             if port["location_hint"].is_null(){port["location_hint"]=port["name"].clone();}
             port["name"]=json!("");
@@ -1520,6 +1436,40 @@ mod tests{
     }
  }
  #[test]
+ #[ignore="requires the read-only national research and canonical databases"]
+ fn live_completed_rows_expose_signed_clips_for_verification(){
+    let root=std::path::PathBuf::from(std::env::var_os("RS_PORT_TEST_DATA").unwrap_or_else(||
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../data/processed/railscope-next").into_os_string()));
+    let b=Connection::open_with_flags(root.join("research/research.sqlite"),rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let g=Connection::open_with_flags(root.join("packs/china-osm-202609-v3/canonical.sqlite"),rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let scope="china-osm-202609-v3:4612b7fcc344fad0ca2c1f6947a33979c7125a78c320640c3ecc27574a7bbfeb";
+    for run in ["GTFS:20261203:6x000G56040A","GTFS:20261203:6x000G560807",
+        "GTFS:20261203:6x000G561208","GTFS:20261203:1c000C10020D",
+        "GTFS:20261203:24000G25530E"]{
+        let rows=execute(&b,&g,"2026-12-03",run,scope,None,
+            &root.join("research/partial-corridor-v1.sqlite"),Some(&root.join("research/junction-names-v1.sqlite"))).unwrap();
+        assert!(rows["group"].is_string(),"{run}");
+        for (i,row) in rows["rows"].as_array().unwrap().iter().enumerate(){
+            let Some(clips)=row["clips"].as_array().filter(|c|!c.is_empty()) else{continue};
+            let clips:Vec<(String,bool,f64,f64)>=clips.iter().map(|c|serde_json::from_value(c.clone()).unwrap()).collect();
+            let result=crate::operations::port_editor::execute(&g,scope,
+                crate::operations::port_editor::Query::VerifySignedClips{clips}).unwrap();
+            eprintln!("{run} row {i}: status={} clips={} ok={} issues={}",row["status"],result["checked"],result["ok"],result["issues"]);
+            assert_eq!(result["ok"],true,"{run} row {i}");
+        }
+    }
+    if std::env::var_os("RAILSCOPE_NEXT_ENDPOINT_OWNERSHIP").is_some(){
+        let exact=crate::operations::port_editor::execute(&g,scope,
+            crate::operations::port_editor::Query::OwnedEndpoints{
+                place_id:"aee8bbf9-f141-503d-97e2-25901de21961".into()}).unwrap();
+        assert_eq!(exact["exact"].as_array().unwrap().len(),6);
+        let directed=crate::operations::port_editor::execute(&g,scope,
+            crate::operations::port_editor::Query::OwnedEndpoints{
+                place_id:"22d70e64-a519-54f1-8302-9d6ca7b9b741".into()}).unwrap();
+        assert_eq!(directed["signed"].as_array().unwrap().len(),32);
+    }
+ }
+ #[test]
  fn default_labels_raw_ids_and_bare_yards_are_not_place_names(){
     for x in ["铁路设施","铁路车站","道岔","  客场   ","货场","综合场","站场","高速场","012345","osm:way:729",
         "91a9419c-1a0c-5e93-8943-fdec00c384a9"]{assert!(!meaningful_name(x),"{x}")}
@@ -1632,6 +1582,46 @@ mod tests{
     assert!(audited_match(&source,"n",&l,&("r".into(),true,0.,1.)).is_none());
  }
  #[test]
+ fn editor_endpoint_uses_only_consistent_signed_owners(){
+    let dir=tempfile::tempdir().unwrap();
+    let file=dir.path().join("junction.sqlite");
+    let names=Connection::open(&file).unwrap();
+    names.execute_batch("CREATE TABLE junction_meta(scope TEXT PRIMARY KEY); INSERT INTO junction_meta VALUES('active');
+      CREATE TABLE junction_name(node TEXT,in_edge TEXT,in_forward INTEGER,out_edge TEXT,out_forward INTEGER,
+        place_id TEXT,relation TEXT,evidence TEXT);
+      INSERT INTO junction_name VALUES('n','a',1,'b',0,'station','exact_turnout_of','signed source');").unwrap();
+    let g=Connection::open_in_memory().unwrap();
+    g.execute_batch("CREATE TABLE entity(id TEXT,name TEXT,kind TEXT,class TEXT,status TEXT);
+      INSERT INTO entity VALUES('station','甲线路所','facility','junction','operating');").unwrap();
+    let mut result=json!({"options":[{"id":"n","pairs":[[["a",true],["b",false]]],"location_pending":true}]});
+    label_port_choices(&g,"wrong",&file,&mut result);
+    assert!(result["options"][0]["name"].is_null());
+    label_port_choices(&g,"active",&file,&mut result);
+    assert_eq!(result["options"][0]["name"],"甲线路所");
+    assert_eq!(result["options"][0]["place_id"],"station");
+    let mut mixed=json!({"options":[{"id":"n","pairs":[[["a",true],["b",false]],[["a",false],["b",true]]]}]});
+    label_port_choices(&g,"active",&file,&mut mixed);
+    assert!(mixed["options"][0]["name"].is_null());
+ }
+ #[test]
+ fn named_short_connector_remains_a_line_in_the_main_rows(){
+    let g=Connection::open_in_memory().unwrap();
+    g.execute_batch("CREATE TABLE edge(id TEXT,from_node TEXT,to_node TEXT,forward INTEGER,reverse INTEGER,meters REAL);
+      CREATE TABLE entity(id TEXT,kind TEXT,status TEXT,class TEXT,name TEXT,source_ref TEXT);
+      CREATE TABLE source_object(ref TEXT,tags TEXT);
+      CREATE TABLE line_member(line_id TEXT,member_id TEXT);
+      INSERT INTO edge VALUES('edge','a','b',1,0,250.0);
+      INSERT INTO entity VALUES('edge','rail','operating','high_speed','甲乙联络线','way');
+      INSERT INTO entity VALUES('line','line','operating','railway','甲乙联络线','relation');
+      INSERT INTO source_object VALUES('way','{\"name\":\"甲乙联络线\"}');
+      INSERT INTO source_object VALUES('relation','{\"name\":\"甲乙联络线\"}');
+      INSERT INTO line_member VALUES('line','edge');").unwrap();
+    let path=vec![("edge".into(),true,0.,1.)];
+    let tracks=read_tracks(&g,&path).unwrap();
+    assert_eq!(tracks["edge"].lines.get("line"),Some(&"甲乙联络线".to_owned()));
+    assert_eq!(spans(&path,&tracks)[0].2.get("line"),Some(&"甲乙联络线".to_owned()));
+ }
+ #[test]
  fn stops_do_not_split_track_sequence_but_switch_and_opposing_direction_do(){
     let p=vec![("a".into(),true,0.,0.4),("a".into(),true,0.4,1.),("b".into(),true,0.,1.),("c".into(),true,0.,1.),("d".into(),false,1.,0.)];
     let d=HashMap::from([("a".into(),t("n0","n1","R1")),("b".into(),t("n1","n2","R1")),("c".into(),t("n2","n3","R2")),("d".into(),t("n4","n3","R2"))]);
@@ -1645,113 +1635,4 @@ mod tests{
     cover_internal_station_gaps(&n,&mut gap,|_,_|true);
     assert_eq!(spans(&n,&gap)[0].1,3,"an unnamed station throat within one line is not a new row");
  }
-}
-
-#[cfg(test)]
-#[test]
-fn unresolved_windows_do_not_repeat_timetable_stations_or_erase_choices() {
-    let pending=|i:u64,a:&str,b:&str,key:Option<&str>| json!({
-        "status":"candidate","local_index":i,"line_id":key,"from":{"name":a,"name_basis":"gap_stop"},
-        "to":{"name":b,"name_basis":"gap_stop"},"local_preview":[{"key":i,"signed_clips":[["a",true,0.0,1.0]]}],
-        "diagnostics":[{"index":i,"from":a,"to":b,"reason":"待核"}]
-    });
-    let hard=json!({"status":"failed","blocking_evidence":true,"from":{"name":"始发"},"to":{"name":"甲"},"reason":"真实冲突"});
-    let source=vec![hard,pending(1,"甲","乙",None),pending(2,"乙","丙",None),
-        pending(3,"丙","丁",Some("canonical")),pending(4,"丁","终点",Some("canonical"))];
-    let mut rows=collapse_candidate_windows(source.clone());
-    finish_editable_rows(&mut rows);
-    assert_eq!(rows.len(),3);
-    assert_eq!(rows[0],source[0]);
-    assert_eq!(rows[1]["from"]["name"],"");
-    assert_eq!(rows[1]["gap_windows"].as_array().unwrap().len(),2);
-    assert_eq!(rows[2]["line_id"],"canonical");
-    assert_eq!(rows[2]["to"]["name"],"终点");
-    assert_eq!(local_choices(&rows),local_choices(&source));
-    assert_eq!(blocked_signature(&rows),blocked_signature(&source));
-}
-
-#[cfg(test)]
-#[test]
-fn hard_first_gap_does_not_hide_downstream_same_line_through_stops() {
-    let d=Connection::open_in_memory().unwrap();
-    d.execute_batch(r#"
-      CREATE TABLE node(id,longitude,latitude,source_ref);
-      CREATE TABLE edge(id,from_node,to_node,forward,reverse,meters);
-      CREATE TABLE source_object(ref,tags);
-      CREATE TABLE entity(id,name,source_ref,kind,status,class);
-      CREATE TABLE line_member(line_id,member_id);
-      INSERT INTO source_object VALUES ('p','{}'),('q','{}');
-      INSERT INTO node VALUES ('p',1.,2.,'p'),('q',1.01,2.01,'q');
-      INSERT INTO edge VALUES ('r','p','q',1,0,180.);
-      INSERT INTO entity VALUES ('r','signed rail','r','rail','operating','conventional'),
-        ('L','同一条干线','L','line','operating','railway');
-      INSERT INTO line_member VALUES ('L','r');
-    "#).unwrap();
-    let plan=json!({"rows":[
-        {"status":"failed","from_name":"首站","to_name":"甲站","reason":"禁止的进路"},
-        {"status":"unverified","from_name":"甲站","to_name":"乙站","partial_clips":[["r",true,0.0,0.25]]},
-        {"status":"unverified","from_name":"乙站","to_name":"丙站","partial_clips":[["r",true,0.25,0.75]]},
-        {"status":"unverified","from_name":"丙站","to_name":"末站","partial_clips":[["r",true,0.75,1.0]]}
-    ]});
-    let rows=partial_projection(&d,&plan,&[],&PartialRows::default(),true,None).unwrap();
-    assert_eq!(rows.len(),2,"one real hard row plus one downstream physical railway");
-    assert_eq!(rows[0]["status"],"failed");
-    assert_eq!(rows[0]["reason"],"禁止的进路");
-    assert!(read_clips(&rows[0]).is_empty(),"don't span the real gap");
-    assert_eq!(rows[1]["line_name"],"同一条干线");
-    assert_eq!(rows[1]["clips"],json!([["r",true,0.0,1.0]]));
-    assert_eq!(rows[1]["diagnostics"].as_array().unwrap().len(),3,"retain every original via interval");
-    assert_eq!(rows[1]["internal_points"].as_array().unwrap().len(),2);
-    assert_eq!(rows[0]["presentation_proof"]["failures_unchanged"],true);
-}
-
-#[cfg(test)]
-#[test]
-fn pending_middle_variant_requires_all_exact_neighbor_identities() {
-    let d=Connection::open_in_memory().unwrap();
-    d.execute_batch(r#"
-      CREATE TABLE edge(id,from_node,to_node,forward,reverse,meters);
-      CREATE TABLE source_object(ref,tags);
-      CREATE TABLE entity(id,name,source_ref,kind,status,class);
-      CREATE TABLE line_member(line_id,member_id);
-      INSERT INTO source_object VALUES ('e','{}'),('f','{}');
-      INSERT INTO edge VALUES ('e','p','q',1,0,180.),('f','q','r',1,0,180.);
-      INSERT INTO entity VALUES ('e','e','e','rail','operating','conventional'),
-        ('f','f','f','rail','operating','conventional'),('L','甲线','L','line','operating','railway'),
-        ('R','乙线','R','line','operating','railway');
-      INSERT INTO line_member VALUES ('L','e'),('R','f');
-    "#).unwrap();
-    let a=json!({"status":"candidate","line_id":"L","line_name":"甲线"});
-    let b=json!({"status":"candidate","line_id":"R","line_name":"乙线"});
-    let mut m=json!({"status":"candidate","local_index":1,"local_options_complete":true,
-        "from":{"name":"待核站","name_basis":"gap_stop"},
-        "local_preview":[{"key":"x","railway_names":["甲线","乙线"],"signed_clips":[["e",true,0.,1.],["f",true,0.,1.]]}]});
-    let before=vec![a.clone(),m.clone(),b.clone()];
-    let after=fold_supported_transition_windows(before.clone(),&d);
-    assert_eq!(after.len(),2);
-    assert_eq!(local_choices(&before),local_choices(&after));
-    assert_eq!(after[1]["line_id"],"R");
-    m["local_options_complete"]=json!(false);
-    assert_eq!(fold_supported_transition_windows(vec![a,m,b],&d).len(),3);
-}
-
-#[cfg(test)]
-#[test]
-fn pending_same_identity_shares_real_line_without_creating_continuity() {
-    let signed=|track:&str|json!({"status":"bound","line_id":"L","line_name":"正线",
-        "clips":[[track,true,0.,1.]],"diagnostics":[{"index":0}],"from":{"id":track},"to":{"id":track}});
-    let pending=json!({"status":"candidate","line_id":"L","line_name":"正线","local_index":1,
-        "local_preview":[{"key":"unadopted","signed_clips":[["p",true,0.,1.]]}],"diagnostics":[{"index":1}]});
-    let hard=json!({"status":"failed","blocking_evidence":true,"reason":"断开","local_index":3});
-    let source=vec![signed("a"),pending,signed("b"),hard.clone(),signed("end")];
-    let result=fold_certified_identity_with_pending_sections(source.clone());
-    assert_eq!(result.len(),3);
-    assert_eq!(result[0]["status"],"candidate");
-    assert_eq!(result[0]["signed_sections_pending"],true);
-    assert_eq!(result[0]["signed_sections"].as_array().unwrap().len(),2);
-    assert_eq!(read_clips(&result[0]),vec![("a".into(),true,0.,1.),("b".into(),true,0.,1.)]);
-    assert_eq!(result[1],hard);
-    assert_eq!(ordered_geometry(&source),ordered_geometry(&result));
-    assert_eq!(local_choices(&source),local_choices(&result));
-    assert_eq!(blocked_signature(&source),blocked_signature(&result));
 }

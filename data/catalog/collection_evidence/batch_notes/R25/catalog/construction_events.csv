@@ -1,0 +1,10 @@
+system,city,line_name,phase,branch,from_station,to_station,station_names_in_order,event_type,date,date_precision,forecast,source_url,source_date,source_locator
+metro,石家庄,1号线,三期西延,,西王,槐安路,,开工,2023-04-28,day,0,https://www.sjz.gov.cn/columns/5021f17e-4f5b-40ad-a417-8a5cfcb88d71/202304/29/a1a29edf-a655-4806-ab9a-c54ae64db423.html,2023-04-29,市政府报道1号线三期、6号线一期同日开工，非载客
+metro,石家庄,1号线,三期西延,,西王,槐安路,,全线洞通,2026-03-30,day,0,https://www.sjz.gov.cn/columns/839b1981-330e-4901-aba5-6c392154ce03/202603/31/2138631d-2d67-4c20-b35a-8e396b2a8f44.html,2026-03-31,最后区间槐安路—上庄双线贯通，西王为既有接驳；槐安路为当期工程名
+metro,石家庄,1号线,三期西延,,西王,槐安路,,全线轨通,2026-05-29,day,0,https://www.sjz.gov.cn/columns/839b1981-330e-4901-aba5-6c392154ce03/202605/30/a15cd5a9-a0c0-4d23-8249-4d48afacfc19.html,2026-05-30,末段轨排焊接完成；非载客
+metro,石家庄,1号线,二期北段,,福泽,东洋,,非载客试运行,2026-07-30,day,0,https://gzw.sjz.gov.cn/columns/c7f8c855-8403-4819-a296-17a9464ea241/202607/31/d4362dd8-2d9d-4294-b039-1f50a50d16e5.html,2026-07-31,市国资委实报，东上泽与东洋为两座新增车站；非载客
+metro,石家庄,4号线,一期,,玉村南路,东垣东路,,开工,2022-12-30,day,0,https://www.sjz.gov.cn/columns/5021f17e-4f5b-40ad-a417-8a5cfcb88d71/202304/29/a1a29edf-a655-4806-ab9a-c54ae64db423.html,2023-04-29,项目开工；石铜路首桩为后续施工节点；端点见2026-09-24市政府洞通实报
+metro,石家庄,4号线,一期,,玉村南路,东垣东路,,全线洞通,2026-09-23,day,0,https://www.sjz.gov.cn/columns/839b1981-330e-4901-aba5-6c392154ce03/202609/24/3ed7c30d-84d0-480a-9856-4fd6602830f3.html,2026-09-24,最后区间省广电总台—北宋左线贯通；全线洞通不等于载客
+metro,石家庄,5号线,一期全工程,,宫北路,谈固北大街,,开工,2022-12-30,day,0,https://www.sjz.gov.cn/columns/5021f17e-4f5b-40ad-a417-8a5cfcb88d71/202304/29/a1a29edf-a655-4806-ab9a-c54ae64db423.html,2023-04-29,项目开工；不是计划先运营的宫北路—火车北站；全工程端点见2026-12-12市轨道办实报
+metro,石家庄,6号线,一期,,二十里铺,东佐路,,开工,2023-04-28,day,0,https://www.sjz.gov.cn/columns/5021f17e-4f5b-40ad-a417-8a5cfcb88d71/202304/29/a1a29edf-a655-4806-ab9a-c54ae64db423.html,2023-04-29,市政府报道与1号线三期同步开工；使用官方工程站名二十里铺
+metro,石家庄,6号线,一期,,二十里铺,东佐路,,全线洞通,2026-09-03,day,0,https://www.sjz.gov.cn/columns/839b1981-330e-4901-aba5-6c392154ce03/202609/04/c5637550-0c1a-4c3a-a495-ae99403f0460.html,2026-09-04,最后盾构区间完成；使用官方工程站名二十里铺，旧库预测行称东二十里铺

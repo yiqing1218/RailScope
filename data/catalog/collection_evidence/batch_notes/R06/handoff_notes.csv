@@ -1,0 +1,6 @@
+handoff_id,notes,source_url,source_locator
+南京S2,南京、马鞍山各8站，同一市域线跨省分段，禁止重复作为两线首开。,https://www.nanjing.gov.cn/hdjl/hygq/202606/t20260608_5853437.html,市政府答复正文
+南京6,19座新站含栖霞山，不含既有南京南站；与S1贯通运行，但仍保持独立物理线路。,https://www.nanjing.gov.cn/msxx/202609/t20260929_5919052.html,市政府开通正文和行车组织
+南京10,现行站序不代表高峰每辆车均到东麒路。开通资料中小交路止于大校场。,https://qilinpark.nanjing.gov.cn/xwzx/202512/t20251222_5748356.html,大小交路段
+国铁V458,轮渡需按独立模式建模，不用普通铁路边跨海。车次某天有计划，不证明使用哪艘船。,https://finance.people.com.cn/n1/2024/0315/c1004-40196002.html,铁路轮渡报道正文
+国铁未确证,D129武昌—长沙、N122沈阳北—山海关、C181绥德—清涧县只确认计划，未确定物理经由。,https://github.com/wensimehrp/chinese-railway-gtfs/releases/tag/gtfs-20261124-112841,12-03有效计划与stop_times

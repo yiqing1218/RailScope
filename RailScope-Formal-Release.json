@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "releaseId": "RS-20261221-COMPACT-24H",
+  "version": "0.8.4",
+  "selector": "railscope-next\\Start-RailScope.ps1",
+  "selectorSha256": "C209A292B90F5DBDEBD2FA7CCEC1F8A3757BB8900AEDE83BC3156508BCE6FDE3",
+  "executable": "workspaces\\strict-passenger-berth-repair\\local-pilot\\national-channel-first-audit-v1\\mainline-signed-combined-v1\\RailScopeNext-mainline-signed-combined-fresh.exe",
+  "executableSha256": "E5F52409C772E6B4BAF8C50E183CDD0BE66E6B3137A5AC37EDDD516BC9485AF5",
+  "snapshot": "china-osm-202609-v3",
+  "nationalSidebar": "compact-24h",
+  "mapEditionName": "2026-12-26 new openings - endpoint compatibility v2",
+  "mapDataVersion": "china-osm-20261219-incremental-v3-opened-v2-gyln1-lzdir1-ayyzi1-jhdir1-nxst1-open1226-endpoint-compat-v2",
+  "mapCompatibilityReceipt": "workspaces\\opened-lines-20261227-jibin-yucen-geometry-compat-v2\\formal-compatible-geometry-v2-20261227-130209.json",
+  "mapCompatibilityReceiptSha256": "DD16F48CF975C24DAE823CC761B44944149BE5529F6EEA18FF5A6C939A67532D",
+  "mapPackRoot": "workspaces\\opened-lines-20261227-jibin-yucen-geometry-compat-v2\\preview-packs"
+}

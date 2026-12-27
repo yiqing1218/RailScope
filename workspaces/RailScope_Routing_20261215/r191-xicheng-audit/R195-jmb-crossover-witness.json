@@ -1,0 +1,346 @@
+{
+ "graph": "china-osm-202609-v3",
+ "scope": "operating canonical directed edges; crossover-only <= 3 clips, <= 600 meters; not railway interlocking or date-specific train route",
+ "source_sha256": "99f3f6a354c9bbff0139467cbf7a8126677db36ba25cf02d30ee2958139b5656",
+ "line_ids": {
+  "sui": "7842a724-a4b0-56a2-96b4-b9e4dfd526c0",
+  "ha": "a045c2bb-0eee-5b4b-bef6-15217376a7eb"
+ },
+ "station_source_node": "osm:node:2185005492",
+ "station_source_relations": [
+  [
+   "osm:relation:11602838"
+  ],
+  [
+   "osm:relation:16137482"
+  ],
+  [
+   "osm:relation:17194186"
+  ],
+  [
+   "osm:relation:18295893"
+  ],
+  [
+   "osm:relation:1988906"
+  ],
+  [
+   "osm:relation:2998525"
+  ]
+ ],
+ "witness": {
+  "ha>sui": [
+   {
+    "meters": 91.21,
+    "ingress": "osm:way:846064269",
+    "via": [
+     "osm:way:1082701734"
+    ],
+    "egress": "osm:way:208173084",
+    "rail_edge_ids": [
+     "19c76130-f3e6-5ec5-bffe-706c62243d0c",
+     "25d46bf7-5eaa-5143-b590-df9b98b714c5",
+     "e18d5a3b-063f-508b-a47a-8302ef0c90bd"
+    ],
+    "topology_nodes": [
+     "22a73b17-ffe7-5b9e-a9ba-3c4807aa1506",
+     "b2be2773-184d-5728-8e51-e92d669d9dba"
+    ],
+    "osm_nodes": [
+     "osm:node:9922606264",
+     "osm:node:1159118257"
+    ]
+   },
+   {
+    "meters": 92.33,
+    "ingress": "osm:way:995240433",
+    "via": [
+     "osm:way:1082701735"
+    ],
+    "egress": "osm:way:1121982982",
+    "rail_edge_ids": [
+     "cdcf7f86-61dd-576e-a33c-ded242de5c62",
+     "f87f6ded-ee89-5503-9b30-94610bff6546",
+     "e4d6713f-4572-5dee-a15f-e4ad65b152fa"
+    ],
+    "topology_nodes": [
+     "17380598-d192-5dae-8110-0770011a2ac1",
+     "df4e9e67-2f42-51a0-b585-aad716351c43"
+    ],
+    "osm_nodes": [
+     "osm:node:9922606266",
+     "osm:node:9922606265"
+    ]
+   },
+   {
+    "meters": 98.88,
+    "ingress": "osm:way:1247062432",
+    "via": [
+     "osm:way:1082701728",
+     "osm:way:1082701728"
+    ],
+    "egress": "osm:way:1247062434",
+    "rail_edge_ids": [
+     "0b96724b-b035-5807-b9f7-b8b7998500e4",
+     "e85558a3-310b-5e98-a146-a8653def3950",
+     "af5d32fa-deb3-5a98-95ad-6f251219d091",
+     "976c79ff-f3cd-500b-9f96-205f5ec2a048"
+    ],
+    "topology_nodes": [
+     "44d2ad6a-ad31-5abd-bd59-f561f8f4f0f7",
+     "3bec5309-7273-550a-b537-9b92e267dc64",
+     "fe5e828c-40d5-5717-82b2-48d48dbead9d"
+    ],
+    "osm_nodes": [
+     "osm:node:9922606240",
+     "osm:node:9922606243",
+     "osm:node:9922606239"
+    ]
+   },
+   {
+    "meters": 99.17,
+    "ingress": "osm:way:1247062432",
+    "via": [
+     "osm:way:1082701729",
+     "osm:way:1082701729"
+    ],
+    "egress": "osm:way:1247062434",
+    "rail_edge_ids": [
+     "1d43f0a0-ad47-5cb7-ae09-fa5542134bc7",
+     "b8e09866-1412-53db-996c-567c3823d57b",
+     "bea2a03b-271b-50cc-9734-a300cb55626c",
+     "d17041dd-493d-579f-8c97-aa2d57b898c5"
+    ],
+    "topology_nodes": [
+     "71c034a3-e14e-5157-9d5f-aa8895599075",
+     "3bec5309-7273-550a-b537-9b92e267dc64",
+     "a47c5fe5-813a-58c3-9636-4b0175cba494"
+    ],
+    "osm_nodes": [
+     "osm:node:9922606242",
+     "osm:node:9922606243",
+     "osm:node:9922606241"
+    ]
+   },
+   {
+    "meters": 110.85,
+    "ingress": "osm:way:846064269",
+    "via": [
+     "osm:way:1082701732"
+    ],
+    "egress": "osm:way:208173084",
+    "rail_edge_ids": [
+     "19c76130-f3e6-5ec5-bffe-706c62243d0c",
+     "66fb2bcb-b688-5e94-a020-2fbde1902a5a",
+     "253b1d0a-eed8-5d25-bd08-f38d3e1ef616"
+    ],
+    "topology_nodes": [
+     "cd8a2e8c-f3be-570e-b8f9-5c60033cb5b4",
+     "7b37083d-7410-523d-9d05-ceeed42c185c"
+    ],
+    "osm_nodes": [
+     "osm:node:9922606261",
+     "osm:node:9922606260"
+    ]
+   },
+   {
+    "meters": 111.57,
+    "ingress": "osm:way:995240433",
+    "via": [
+     "osm:way:1082701733"
+    ],
+    "egress": "osm:way:1121982982",
+    "rail_edge_ids": [
+     "cdcf7f86-61dd-576e-a33c-ded242de5c62",
+     "3295aa8c-6554-52ef-abc1-9cf2beca6220",
+     "54ecdc9b-ef2a-53d3-aa77-f042d2475bb8"
+    ],
+    "topology_nodes": [
+     "544a80cd-a440-57ad-a0ff-effaca675423",
+     "97e689ee-68e4-5cb7-a5de-0e163c613ffc"
+    ],
+    "osm_nodes": [
+     "osm:node:9922606262",
+     "osm:node:9922606263"
+    ]
+   },
+   {
+    "meters": 140.88,
+    "ingress": "osm:way:1247062429",
+    "via": [
+     "osm:way:1082701727"
+    ],
+    "egress": "osm:way:1247062428",
+    "rail_edge_ids": [
+     "e633b1f0-3ee9-5d40-a28e-8c99fbd4ab5f",
+     "451c791b-59bc-53ff-a5e2-07b2e248390c",
+     "167f2d11-a089-518e-93bb-e5cc67e9b4e0"
+    ],
+    "topology_nodes": [
+     "f28016fb-1f55-5832-9f09-c97117c2cb09",
+     "03866e5c-670e-5d16-84c7-420887b51055"
+    ],
+    "osm_nodes": [
+     "osm:node:9922606235",
+     "osm:node:9922606238"
+    ]
+   }
+  ],
+  "sui>ha": [
+   {
+    "meters": 91.21,
+    "ingress": "osm:way:208173084",
+    "via": [
+     "osm:way:1082701734"
+    ],
+    "egress": "osm:way:846064269",
+    "rail_edge_ids": [
+     "e18d5a3b-063f-508b-a47a-8302ef0c90bd",
+     "25d46bf7-5eaa-5143-b590-df9b98b714c5",
+     "19c76130-f3e6-5ec5-bffe-706c62243d0c"
+    ],
+    "topology_nodes": [
+     "b2be2773-184d-5728-8e51-e92d669d9dba",
+     "22a73b17-ffe7-5b9e-a9ba-3c4807aa1506"
+    ],
+    "osm_nodes": [
+     "osm:node:1159118257",
+     "osm:node:9922606264"
+    ]
+   },
+   {
+    "meters": 92.33,
+    "ingress": "osm:way:1121982982",
+    "via": [
+     "osm:way:1082701735"
+    ],
+    "egress": "osm:way:995240433",
+    "rail_edge_ids": [
+     "e4d6713f-4572-5dee-a15f-e4ad65b152fa",
+     "f87f6ded-ee89-5503-9b30-94610bff6546",
+     "cdcf7f86-61dd-576e-a33c-ded242de5c62"
+    ],
+    "topology_nodes": [
+     "df4e9e67-2f42-51a0-b585-aad716351c43",
+     "17380598-d192-5dae-8110-0770011a2ac1"
+    ],
+    "osm_nodes": [
+     "osm:node:9922606265",
+     "osm:node:9922606266"
+    ]
+   },
+   {
+    "meters": 98.88,
+    "ingress": "osm:way:1247062434",
+    "via": [
+     "osm:way:1082701728",
+     "osm:way:1082701728"
+    ],
+    "egress": "osm:way:1247062432",
+    "rail_edge_ids": [
+     "976c79ff-f3cd-500b-9f96-205f5ec2a048",
+     "af5d32fa-deb3-5a98-95ad-6f251219d091",
+     "e85558a3-310b-5e98-a146-a8653def3950",
+     "0b96724b-b035-5807-b9f7-b8b7998500e4"
+    ],
+    "topology_nodes": [
+     "fe5e828c-40d5-5717-82b2-48d48dbead9d",
+     "3bec5309-7273-550a-b537-9b92e267dc64",
+     "44d2ad6a-ad31-5abd-bd59-f561f8f4f0f7"
+    ],
+    "osm_nodes": [
+     "osm:node:9922606239",
+     "osm:node:9922606243",
+     "osm:node:9922606240"
+    ]
+   },
+   {
+    "meters": 99.17,
+    "ingress": "osm:way:1247062434",
+    "via": [
+     "osm:way:1082701729",
+     "osm:way:1082701729"
+    ],
+    "egress": "osm:way:1247062432",
+    "rail_edge_ids": [
+     "d17041dd-493d-579f-8c97-aa2d57b898c5",
+     "bea2a03b-271b-50cc-9734-a300cb55626c",
+     "b8e09866-1412-53db-996c-567c3823d57b",
+     "1d43f0a0-ad47-5cb7-ae09-fa5542134bc7"
+    ],
+    "topology_nodes": [
+     "a47c5fe5-813a-58c3-9636-4b0175cba494",
+     "3bec5309-7273-550a-b537-9b92e267dc64",
+     "71c034a3-e14e-5157-9d5f-aa8895599075"
+    ],
+    "osm_nodes": [
+     "osm:node:9922606241",
+     "osm:node:9922606243",
+     "osm:node:9922606242"
+    ]
+   },
+   {
+    "meters": 110.85,
+    "ingress": "osm:way:208173084",
+    "via": [
+     "osm:way:1082701732"
+    ],
+    "egress": "osm:way:846064269",
+    "rail_edge_ids": [
+     "253b1d0a-eed8-5d25-bd08-f38d3e1ef616",
+     "66fb2bcb-b688-5e94-a020-2fbde1902a5a",
+     "19c76130-f3e6-5ec5-bffe-706c62243d0c"
+    ],
+    "topology_nodes": [
+     "7b37083d-7410-523d-9d05-ceeed42c185c",
+     "cd8a2e8c-f3be-570e-b8f9-5c60033cb5b4"
+    ],
+    "osm_nodes": [
+     "osm:node:9922606260",
+     "osm:node:9922606261"
+    ]
+   },
+   {
+    "meters": 111.57,
+    "ingress": "osm:way:1121982982",
+    "via": [
+     "osm:way:1082701733"
+    ],
+    "egress": "osm:way:995240433",
+    "rail_edge_ids": [
+     "54ecdc9b-ef2a-53d3-aa77-f042d2475bb8",
+     "3295aa8c-6554-52ef-abc1-9cf2beca6220",
+     "cdcf7f86-61dd-576e-a33c-ded242de5c62"
+    ],
+    "topology_nodes": [
+     "97e689ee-68e4-5cb7-a5de-0e163c613ffc",
+     "544a80cd-a440-57ad-a0ff-effaca675423"
+    ],
+    "osm_nodes": [
+     "osm:node:9922606263",
+     "osm:node:9922606262"
+    ]
+   },
+   {
+    "meters": 140.88,
+    "ingress": "osm:way:1247062428",
+    "via": [
+     "osm:way:1082701727"
+    ],
+    "egress": "osm:way:1247062429",
+    "rail_edge_ids": [
+     "167f2d11-a089-518e-93bb-e5cc67e9b4e0",
+     "451c791b-59bc-53ff-a5e2-07b2e248390c",
+     "e633b1f0-3ee9-5d40-a28e-8c99fbd4ab5f"
+    ],
+    "topology_nodes": [
+     "03866e5c-670e-5d16-84c7-420887b51055",
+     "f28016fb-1f55-5832-9f09-c97117c2cb09"
+    ],
+    "osm_nodes": [
+     "osm:node:9922606238",
+     "osm:node:9922606235"
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,9 @@
+{
+  "strategy": "RS-six-step-formal-map-20261222-v2",
+  "snapshot": "china-osm-202609-v3",
+  "source_file": "china-latest.osm.pbf",
+  "source": "OpenStreetMap",
+  "pack_relative": "data/processed/railscope-next/packs-20261219-incremental-compatible/china-osm-202609-v3",
+  "map_data_version": "china-osm-20261219-incremental-v1",
+  "selection": "resolve exact formal release receipt then verify canonical hash; old only explicit"
+}

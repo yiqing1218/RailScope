@@ -1,0 +1,492 @@
+{
+  "schema": "railscope-verified-collection-v1",
+  "cutoff_china": "2026-12-15",
+  "covered_national_input_rows": [
+    1,
+    202
+  ],
+  "counts": {
+    "train_calls": 372,
+    "rail_route_evidence": 202,
+    "lines": 71,
+    "line_stations": 1612,
+    "stations": 21,
+    "construction_events": 100
+  },
+  "candidate_via": 140,
+  "unknown_via": 62,
+  "batches": [
+    {
+      "batch": "R01",
+      "tables": {
+        "construction_events.csv": {
+          "rows": 12,
+          "sha256": "ff766e7b28522292856c60a97f1a86191fab5ccda0489cc730bd4cb36a13723d"
+        },
+        "handoff_notes.csv": {
+          "rows": 5,
+          "sha256": "25a8cf506d834466bc32adf0a2cdaee16928f57ed4e6f28811ee6704f4732353"
+        },
+        "line_stations.csv": {
+          "rows": 318,
+          "sha256": "7d9b31ce24946fa4dbd1abc98212f27be7a0c34ec47cc7ffb5f43ba31f897934"
+        },
+        "lines.csv": {
+          "rows": 11,
+          "sha256": "34e1b8d0114f0ca4939e6402e9ee59c592664933d7e0d3191bf1cba9ea7356ef"
+        },
+        "rail_route_evidence.csv": {
+          "rows": 16,
+          "sha256": "7c3116ac559514ffbd89af8d84c6873a80925676eccd7a3659e28916dea4cc0e"
+        },
+        "source_crosschecks.csv": {
+          "rows": 6,
+          "sha256": "4fb5adc38447b3e23298b9fa59558ff992a1c3e684d9eeee2796714e6f9765fc"
+        },
+        "stations.csv": {
+          "rows": 9,
+          "sha256": "e170bfd840e05157dd1d12a053070982aa72ce2cbc8892ac7b7d8e2cb3b0f45f"
+        },
+        "train_calls.csv": {
+          "rows": 32,
+          "sha256": "f1b018ee8d68df88c241f9d7ae795fa87dbf518811b66aa62df973a74c270515"
+        }
+      }
+    },
+    {
+      "batch": "R02",
+      "tables": {
+        "construction_events.csv": {
+          "rows": 7,
+          "sha256": "ca7d7227b8d3df96d3cd7a4719642a13654555271bcbcddbf0677aaf406b547c"
+        },
+        "line_neighbor_evidence.csv": {
+          "rows": 239,
+          "sha256": "29654fbd3704bc5e4d5dd63c410e152eebade0d209c623c9938d04d072e77855"
+        },
+        "line_stations.csv": {
+          "rows": 249,
+          "sha256": "3866e66fd0aac55d3644e9632b2e7f7df0013dc4a46fbe1007fb0dfc70211093"
+        },
+        "lines.csv": {
+          "rows": 12,
+          "sha256": "b4b509381eebe5e40ab72dc9e19eee2f2ee8f447eba72d2b452e411a130e0b11"
+        },
+        "open_issues_and_crosschecks.csv": {
+          "rows": 13,
+          "sha256": "438850cff3142fcc95591a1c7672442886a4a340f06fd1b42f043440b885526c"
+        },
+        "rail_route_evidence.csv": {
+          "rows": 18,
+          "sha256": "c8b48950e3337773f88b1cf60fc0ef85dcabe041540cd28b4d936f570e9f1a20"
+        },
+        "station_crosscheck.csv": {
+          "rows": 12,
+          "sha256": "864bf351e7d4df99939e8f9e05054948f4646970c0be232f8997df53c611361e"
+        },
+        "train_calls.csv": {
+          "rows": 33,
+          "sha256": "78bb694ecab4fc81ce2f8292a5da781fd89e5af0bbcaf7f665b4ba5b28acdf07"
+        }
+      }
+    },
+    {
+      "batch": "R03",
+      "tables": {
+        "construction_events.csv": {
+          "rows": 8,
+          "sha256": "ee27f7d75ad4fa1a38716ca11843ea072fb1be9713e354a039860f80a3e2e58d"
+        },
+        "handoff_notes.csv": {
+          "rows": 8,
+          "sha256": "dd36df094420a4ff379332d80dcd62a500162f3c14f2e5918c4078ad182f8af1"
+        },
+        "line_stations.csv": {
+          "rows": 97,
+          "sha256": "30133b07a7b3f8465619f44e7fdb50684718ba02d516c3ef527dd336953599e9"
+        },
+        "lines.csv": {
+          "rows": 6,
+          "sha256": "3dbde981312ba6f4063b0625f87404995bc6683f63cf2eded3747e80ba521bf9"
+        },
+        "rail_route_evidence.csv": {
+          "rows": 12,
+          "sha256": "bb25b45f1ca97c66148020f396ba1419bf3e79254f9b946dfff6960c232008a5"
+        },
+        "train_calls.csv": {
+          "rows": 23,
+          "sha256": "df7be4a0ae31108f19745649f0820c7b91ab6182c111fbe0dc24d2eaf497dc14"
+        }
+      }
+    },
+    {
+      "batch": "R04",
+      "tables": {
+        "construction_events.csv": {
+          "rows": 5,
+          "sha256": "9072729e8f28095aabd4ae04a4c74357c05e402ddf7abcad38c27210e6eaee51"
+        },
+        "handoff_notes.csv": {
+          "rows": 8,
+          "sha256": "e9cffb5754dbababfe8be99415fdc2cd7ac504fc853ae8ee88361534f1658dc9"
+        },
+        "line_stations.csv": {
+          "rows": 89,
+          "sha256": "664b60664f55355ed4ab595178ee22da92d6e6937f55d4b9746c716fc0e3c99a"
+        },
+        "lines.csv": {
+          "rows": 3,
+          "sha256": "a032840351caf5bc9d5315b43af7b47efd00dd6517dc563dfd92465929f9e00e"
+        },
+        "rail_route_evidence.csv": {
+          "rows": 12,
+          "sha256": "19644e39540061e9e37ab454c698757d6bffe1ca3f2787228ac8e1a4af8be5a7"
+        },
+        "train_calls.csv": {
+          "rows": 22,
+          "sha256": "723ad9dabc23553a68b27754be0a9473b3dc042efc32e9f2e86c58ad866b5664"
+        }
+      }
+    },
+    {
+      "batch": "R05",
+      "tables": {
+        "construction_events.csv": {
+          "rows": 5,
+          "sha256": "2b3353b180213ce2716c50ecb9e722f7b55927e85a3de4517bb6fd9bf44ebb0c"
+        },
+        "handoff_notes.csv": {
+          "rows": 6,
+          "sha256": "77ae3172bc0b184c2c1d937af7d1a0aa2f87c17b81859cf21f8c4ab46f1009e3"
+        },
+        "line_stations.csv": {
+          "rows": 97,
+          "sha256": "b26fe3b13590b7982bad05a6512c1c5888fb91be5d9cfd313c1f4aa71c9035e6"
+        },
+        "lines.csv": {
+          "rows": 4,
+          "sha256": "f8ac8f6ffd3da570fdaae9b4bcfdee69227d6c67cb660dc2dfb2fab2fe11ce09"
+        },
+        "rail_route_evidence.csv": {
+          "rows": 12,
+          "sha256": "c242ba1671eb498ce4eefa93b0e3f44cad84ffad8b677530670fdde22aa5c638"
+        },
+        "train_calls.csv": {
+          "rows": 21,
+          "sha256": "204a0ba0afb3e61c9524d697046a50c3634fdfa494ba3f62f3cade5fd7f427de"
+        }
+      }
+    },
+    {
+      "batch": "R06",
+      "tables": {
+        "construction_events.csv": {
+          "rows": 4,
+          "sha256": "7547e185e09e7c5710292f11399e8e1e9e4a6ec5bb4f13565567aa8a0d304713"
+        },
+        "handoff_notes.csv": {
+          "rows": 5,
+          "sha256": "4cc8b0b4d65376ea1e79f0ead02b41a841e9a30a906f90e4beacbc18f639588f"
+        },
+        "line_stations.csv": {
+          "rows": 91,
+          "sha256": "e5a2766ac795845b547139a29d451e2e003a850bb8c03cb260d43b60ecf774e1"
+        },
+        "lines.csv": {
+          "rows": 4,
+          "sha256": "6215ef2e7e00cc109c15e20144fccd59a24708b00cec98eac41df6f86deca7e0"
+        },
+        "rail_route_evidence.csv": {
+          "rows": 12,
+          "sha256": "b831bb3bc6dca5751445881644cc435b7eb81c9d033e5c6cc4e29acf24b025c4"
+        },
+        "train_calls.csv": {
+          "rows": 22,
+          "sha256": "e9d7f66b0bedc977d2bb6822d7c7be43a4422dacbca910ad495d173b26399fc7"
+        }
+      }
+    },
+    {
+      "batch": "R07",
+      "tables": {
+        "train_calls.csv": {
+          "rows": 21,
+          "sha256": "bdd34ac90e344bf44dbf778e5ba420e24edc019294ed7ad9e52ceed65c482afc"
+        },
+        "rail_route_evidence.csv": {
+          "rows": 12,
+          "sha256": "6459b54ec67267ca21cefe2bb5dac7885890a875f7d7168dbfc98bae834653b9"
+        },
+        "lines.csv": {
+          "rows": 4,
+          "sha256": "cb339332737f8fe04fbf827e58b021b07fb032202108dec4bbf096077b3c1b07"
+        },
+        "line_stations.csv": {
+          "rows": 90,
+          "sha256": "abc19243abc3a76890f9a8ab766d2a6fcba89ccd94a3a66237e53f6d551df92e"
+        },
+        "construction_events.csv": {
+          "rows": 3,
+          "sha256": "2500727a635ecf57ca13a000b6b1d40afee332ef0180c89a8d73277ac4e9df21"
+        },
+        "handoff_notes.csv": {
+          "rows": 4,
+          "sha256": "ce0eeb9fc65de6c8a535cb0ccfc098a0a806d9f415744b6c684dc6e5b15c5845"
+        }
+      }
+    },
+    {
+      "batch": "R08",
+      "tables": {
+        "construction_events.csv": {
+          "rows": 5,
+          "sha256": "68ce863e47ee3ca20604695421e5949d2b71b38678f69dd0b4e71dc8e40cf2c0"
+        },
+        "handoff_notes.csv": {
+          "rows": 4,
+          "sha256": "02e7023944d2dc2570163052ffc27c514d55d0e91fcd862836feec22717bb2ad"
+        },
+        "line_stations.csv": {
+          "rows": 94,
+          "sha256": "41359464fc208231a7ed8d74fde9c45aff56b0ecfbc6ac0f9118acc1ece8895e"
+        },
+        "lines.csv": {
+          "rows": 4,
+          "sha256": "e8d00977e136a6f68f79ae4ede997ceae6dae57b275660692b4ec9140b77f50e"
+        },
+        "rail_route_evidence.csv": {
+          "rows": 12,
+          "sha256": "5eaa68c899ea7a24a0750167a7b2a9ab38c00a278a0fb29e58f94bb2762b3593"
+        },
+        "train_calls.csv": {
+          "rows": 20,
+          "sha256": "0ad587b3466218477df12c22946617213402cf3cda23bc9371b06b9682d33b5a"
+        }
+      }
+    },
+    {
+      "batch": "R09",
+      "tables": {
+        "construction_events.csv": {
+          "rows": 10,
+          "sha256": "51ff4d7ec508d2484741aa801d92931bbc4e559a6c7bf86e8796bdf1278c875d"
+        },
+        "handoff_notes.csv": {
+          "rows": 4,
+          "sha256": "d37f943227cd3c2f7b87ed98786835e2dfe2960061d7b1013441ea74ddeb1ac9"
+        },
+        "line_stations.csv": {
+          "rows": 81,
+          "sha256": "c04aadbeda174b044cbb0197d7a2d9a58bb2901513800d157b61aef89fe0a489"
+        },
+        "lines.csv": {
+          "rows": 4,
+          "sha256": "dc09dccac9de4bcddae3adff5281954241d20c90f41cf92e6c4e8d54f69ac315"
+        },
+        "rail_route_evidence.csv": {
+          "rows": 12,
+          "sha256": "a84844a61e19b2e33e7f144f9784f839026087bc0e9e6fe57f71aca5de8fe93e"
+        },
+        "train_calls.csv": {
+          "rows": 20,
+          "sha256": "d9e3fbd018a862baa0068dda78c0304dda9ec32f14a48cfe0d3afc2cf9a5983d"
+        }
+      }
+    },
+    {
+      "batch": "R10",
+      "tables": {
+        "construction_events.csv": {
+          "rows": 4,
+          "sha256": "ee6a2fd8b0f56c1306e6ee3315358bd10ca59dd105e21736906f851a25c99782"
+        },
+        "handoff_notes.csv": {
+          "rows": 4,
+          "sha256": "269a56e9c0428ca5be007e4e53bcc3fe6e671abfdc455745de690a601d0e9c02"
+        },
+        "line_stations.csv": {
+          "rows": 120,
+          "sha256": "b3e8c2b36c83671c463c0f9f6877bc8d24f1252ed3be50c7da89a4fe35935d57"
+        },
+        "lines.csv": {
+          "rows": 4,
+          "sha256": "22a3f27fbb23d30c150a4712ad60427acbf7ab586671cfd59c1f7434f378c89d"
+        },
+        "rail_route_evidence.csv": {
+          "rows": 12,
+          "sha256": "745f4939a08ff2c027479076b5cd3c7e3bcc7db1e735abbffe7418f2e6adf0b3"
+        },
+        "train_calls.csv": {
+          "rows": 21,
+          "sha256": "080e83828aad4c98d4e07827d2a32a3b107b975ba9f8efe1300e67a6d670088e"
+        }
+      }
+    },
+    {
+      "batch": "R11",
+      "tables": {
+        "construction_events.csv": {
+          "rows": 1,
+          "sha256": "e465e4d57739b435ec7630e2955b10cb0a15f78f2c8530d572223fb34a197bdf"
+        },
+        "handoff_notes.csv": {
+          "rows": 4,
+          "sha256": "721ba5ec033ac38ba8b00c084f5d6fcb22ba4b14ee6996a4936f6ee97ffbafc9"
+        },
+        "line_stations.csv": {
+          "rows": 74,
+          "sha256": "9e8f14032f4b91647aeac518c2180dc98ec124b9a8108829befbb06a95875bd9"
+        },
+        "lines.csv": {
+          "rows": 1,
+          "sha256": "3f9b719eb3fca09af39af1fad963566e08b79978318d08abb4ea6415d6ed182f"
+        },
+        "rail_route_evidence.csv": {
+          "rows": 12,
+          "sha256": "e92e41bc8295cc8d53a55bdc24870921b975645cbb57fab3d1b196ffc1101e6d"
+        },
+        "train_calls.csv": {
+          "rows": 22,
+          "sha256": "d49a6201a4eda167c6e566cc3ec329cf09a0dba559f9ce33d79e6aa599d94baf"
+        }
+      }
+    },
+    {
+      "batch": "R12",
+      "tables": {
+        "construction_events.csv": {
+          "rows": 7,
+          "sha256": "463bd13a3568d2de56c6342c580458214cd06245a008e34d37585ff101ed9ce2"
+        },
+        "handoff_notes.csv": {
+          "rows": 4,
+          "sha256": "6ae5ec912c3fa0a9853e9422025005e83c7106b529139840571199423e7362f7"
+        },
+        "line_stations.csv": {
+          "rows": 44,
+          "sha256": "69edf59f4355a7ef17316b7b1ce03c6e660f8b50eefae739faf826484b6af974"
+        },
+        "lines.csv": {
+          "rows": 3,
+          "sha256": "701ce3c92a747724e4456843fdfc46ec1357863f800fd53a878cbe353bcac871"
+        },
+        "rail_route_evidence.csv": {
+          "rows": 24,
+          "sha256": "431f2dff1cce115dc845c4a877199ef68f85e5830c4a27b92f8545c41733858e"
+        },
+        "train_calls.csv": {
+          "rows": 47,
+          "sha256": "bca89b034a62326a36a0e2c085e966a8fdc40049c73e79aa6ba88cadc6dfc036"
+        }
+      }
+    },
+    {
+      "batch": "R13",
+      "tables": {
+        "construction_events.csv": {
+          "rows": 4,
+          "sha256": "afd503a458e52a74b11ecc43054841cdf79525928c3ef00a22676d9ed4239f09"
+        },
+        "handoff_notes.csv": {
+          "rows": 4,
+          "sha256": "5afc1659718e4c29fab02d1f60bf70f5b032a0970f234b14eb94e6c46ed3ce4f"
+        },
+        "line_stations.csv": {
+          "rows": 28,
+          "sha256": "647faceeea9f6f81e2a6eb17744162555eaac568f05fb588e729413a793f2d76"
+        },
+        "lines.csv": {
+          "rows": 2,
+          "sha256": "2805ff786a37a6485e0d9de95874535ccdd21afdad878e94a8980fa3059890d6"
+        },
+        "rail_route_evidence.csv": {
+          "rows": 18,
+          "sha256": "17cd53798bdb8b41a3de022a15824e9cc8e89f6bccc584594af4050fb9408e6d"
+        },
+        "train_calls.csv": {
+          "rows": 35,
+          "sha256": "05579114a19a865bc33b256a24d79b991b7f42dbd7e3de0ecf1ffd7fe4e45659"
+        }
+      }
+    },
+    {
+      "batch": "R14",
+      "tables": {
+        "construction_events.csv": {
+          "rows": 10,
+          "sha256": "ac2176fa1fdd5831c2cd66698621707070e77f01c46bcb8ca3900353e327810b"
+        },
+        "handoff_notes.csv": {
+          "rows": 4,
+          "sha256": "7e003e51de4b4c8678e503f3c5c569be471974e8f45b9bfed0a139990361bb51"
+        },
+        "line_stations.csv": {
+          "rows": 33,
+          "sha256": "8acdf213e93b96d15951d59226aa8346f17319472b676a3689cbe1dd297bc27d"
+        },
+        "lines.csv": {
+          "rows": 2,
+          "sha256": "c5d763fb3feb31b077f7073be62059b753e562ecde1728f028b09b76375107ba"
+        },
+        "rail_route_evidence.csv": {
+          "rows": 18,
+          "sha256": "d1dd1654b17cef539eca70d5188be7e53d7cb197222d0513d88b9e79037462b2"
+        },
+        "train_calls.csv": {
+          "rows": 33,
+          "sha256": "93b54b7b2431dd5b9e5f7873914ebf085e6a18f5c414c21a96f62474b87662cc"
+        }
+      }
+    },
+    {
+      "batch": "R20",
+      "tables": {
+        "lines.csv": {
+          "rows": 3,
+          "sha256": "5387a346b0a046e938caa989906f697d611151bc3f23bc85f97047eacbf13fe7"
+        },
+        "line_stations.csv": {
+          "rows": 46,
+          "sha256": "4bf15faab61c8d8cea77cf8adced30872fc09fd8a81fc5475732e86d40ab40ff"
+        },
+        "stations.csv": {
+          "rows": 6,
+          "sha256": "f653b56b444eda5eff24aefbefc5e5c5e6a82a3eb1e4da18e2c8a8e210eaf1f1"
+        },
+        "construction_events.csv": {
+          "rows": 8,
+          "sha256": "12f0635eebd02003a59162a6397b77f1ee29eb760d8343fbcba59cf67d600ce8"
+        },
+        "readback.md": {
+          "rows": 1,
+          "sha256": "6e37268828e428a6fa7bbdf4deab9c219a97c5755481b4ba7133020ed4f3b275"
+        }
+      }
+    },
+    {
+      "batch": "R21",
+      "tables": {
+        "lines.csv": {
+          "rows": 4,
+          "sha256": "a6ec7d5beba4fd474f43eec40e3bdb162112e82cb2f8a0fc6ee6ccc6a4cd07a0"
+        },
+        "line_stations.csv": {
+          "rows": 61,
+          "sha256": "e8f9c19cf3f7897505a4635a70111e6d52e30ce4adf60a51813371fe91861165"
+        },
+        "stations.csv": {
+          "rows": 6,
+          "sha256": "30257225f354bcd1cc937ff49ee2b123689e5807b49fc3051d085703158347ad"
+        },
+        "construction_events.csv": {
+          "rows": 7,
+          "sha256": "4b70795bcc3feb7b77074993eef2e78dbf30daa28424eacbb245d8b6e5a112c0"
+        },
+        "readback.md": {
+          "rows": 0,
+          "sha256": "df57271bd73e6b02e67b3046caefbb8a56009acec3e1fdfb4e8c503a5197318d"
+        }
+      }
+    }
+  ]
+}

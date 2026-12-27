@@ -1,0 +1,13 @@
+system,city,line_name,branch,direction,seq,station_name,station_code,former_name,interchange_lines,longitude,latitude,coordinate_system,source_url,source_date,source_locator
+rail,全国,西康高速铁路,线路站序,西安东→安康西,1,西安东,,,,,,,https://www.zgjtb.com/m/2026-09/29/content_539381.html,2026-09-29,开通报道列出5座线路客站，非指定车次停站、不验证几何
+rail,全国,西康高速铁路,线路站序,西安东→安康西,2,牛背梁,,,,,,,https://www.zgjtb.com/m/2026-09/29/content_539381.html,2026-09-29,开通报道列出5座线路客站，非指定车次停站、不验证几何
+rail,全国,西康高速铁路,线路站序,西安东→安康西,3,柞水西,,,,,,,https://www.zgjtb.com/m/2026-09/29/content_539381.html,2026-09-29,开通报道列出5座线路客站，非指定车次停站、不验证几何
+rail,全国,西康高速铁路,线路站序,西安东→安康西,4,镇安西,,,,,,,https://www.zgjtb.com/m/2026-09/29/content_539381.html,2026-09-29,开通报道列出5座线路客站，非指定车次停站、不验证几何
+rail,全国,西康高速铁路,线路站序,西安东→安康西,5,安康西,,,,,,,https://www.zgjtb.com/m/2026-09/29/content_539381.html,2026-09-29,开通报道列出5座线路客站，非指定车次停站、不验证几何
+rail,全国,西十高速铁路,线路站序,西安东→十堰东,1,西安东,,,,,,,https://www.hubei.gov.cn/zwgk/hbyw/hbywqb/202607/t20260701_5967779.shtml,2026-07-01,开通报道列出7座线路客站，非指定车次停站、不验证几何
+rail,全国,西十高速铁路,线路站序,西安东→十堰东,2,蓝田,,,,,,,https://www.hubei.gov.cn/zwgk/hbyw/hbywqb/202607/t20260701_5967779.shtml,2026-07-01,开通报道列出7座线路客站，非指定车次停站、不验证几何
+rail,全国,西十高速铁路,线路站序,西安东→十堰东,3,商洛西,,,,,,,https://www.hubei.gov.cn/zwgk/hbyw/hbywqb/202607/t20260701_5967779.shtml,2026-07-01,开通报道列出7座线路客站，非指定车次停站、不验证几何
+rail,全国,西十高速铁路,线路站序,西安东→十堰东,4,山阳,,,,,,,https://www.hubei.gov.cn/zwgk/hbyw/hbywqb/202607/t20260701_5967779.shtml,2026-07-01,开通报道列出7座线路客站，非指定车次停站、不验证几何
+rail,全国,西十高速铁路,线路站序,西安东→十堰东,5,漫川关,,,,,,,https://www.hubei.gov.cn/zwgk/hbyw/hbywqb/202607/t20260701_5967779.shtml,2026-07-01,开通报道列出7座线路客站，非指定车次停站、不验证几何
+rail,全国,西十高速铁路,线路站序,西安东→十堰东,6,郧西,,,,,,,https://www.hubei.gov.cn/zwgk/hbyw/hbywqb/202607/t20260701_5967779.shtml,2026-07-01,开通报道列出7座线路客站，非指定车次停站、不验证几何
+rail,全国,西十高速铁路,线路站序,西安东→十堰东,7,十堰东,,,,,,,https://www.hubei.gov.cn/zwgk/hbyw/hbywqb/202607/t20260701_5967779.shtml,2026-07-01,开通报道列出7座线路客站，非指定车次停站、不验证几何
