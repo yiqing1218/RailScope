@@ -1,6 +1,6 @@
 import {useEffect,useId,useRef,useState,type ReactNode} from 'react'
 import {invoke} from '@tauri-apps/api/core'
-import {resolveRowWindow} from './channel-row-validation'
+import {mayAutoBind,resolveRowWindow,routeWindowChoiceLabel,selectRowPorts} from './channel-row-validation'
 import {tracePageCount,traceWindow} from './junction-trace-window'
 import type {FeatureCollection, Geometry, MultiLineString} from 'geojson'
 import type {PlanDetail} from './research-data'
@@ -33,7 +33,7 @@ type Readback={group?:string|null;reference_source?:string;refs:{code:string;run
 type Draft={key:number;end:End|null;line:Line|null;segment?:Segment;status:string}
 type BranchResult={options:{meters:number;tracks:[string,boolean,number,number][];line_runs:Line[][]}[];
   reason:string;limited:boolean;visited:number}
-type LocalCheck={row:number;messages:string[];choices?:{label:string;apply:()=>void;geometry:Geometry}[]}
+type LocalCheck={row:number;messages:string[];choices?:{label:string;applyLabel:string;apply:()=>void;geometry:Geometry}[]}
 type SignedCheck={ok:boolean;checked:number;issues:{index:number;reason:string;edge:string}[]}
 type SavedRow=Pick<Draft,"key"|"end"|"line"|"status">
 type Saved={revision:number;proposed:{signature:string;order:number[];edits:SavedRow[]}}
@@ -307,8 +307,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showSelection,
       const response=incoming&&outgoing&&incoming!==outgoing?
         await query<Response<End>>(snapshot,'transfer_points',{incoming,outgoing,group:place}):
         await query<Response<End>>(snapshot,'anchor_ports',{place,incoming:incoming??null,outgoing:outgoing??null})
-      const exact=response.options.filter(e=>!e.nearby&&!e.clip&&!e.group&&!e.fractional_junction)
-      return {limited:response.limited||exact.length>6,options:[...new Map(exact.map(e=>[endpointKey(e),e])).values()].slice(0,6)}
+      return selectRowPorts(response.options,response.limited,j===0||j===rows.length-1)
     }))
     let searchLimited=false,probeFailed=false
     const resolution=await resolveRowWindow(sets, async ports=>{
@@ -329,7 +328,8 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showSelection,
     const choice=({ports,result}:typeof resolution.matches[number])=>{
       const oldByKey=new Map(window.map((r,k)=>[r.key,k]))
       const label=window.flatMap((r,k)=>groupNeeded(r)?[r.end!.name+' '+(ports[k].point?.map(x=>x.toFixed(5)).join(', ')??ports[k].id)]:[]).join(' / ')
-      return {label,geometry:result.geometry,apply:()=>{
+      const tentative=ports.some(p=>p.nearby)
+      return {label:tentative?label+'（站台待核）':label,applyLabel:routeWindowChoiceLabel({nearby:tentative}),geometry:result.geometry,apply:()=>{
         change(rows.map(r=>{
           const k=oldByKey.get(r.key)
           if(k===undefined||!groupNeeded(r))return r
@@ -338,12 +338,13 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showSelection,
         showSelection?.(result.geometry)
       }}
     }
-    if(resolution.kind==='unique'&&!searchLimited&&!probeFailed){
+    if(resolution.matches.length&&mayAutoBind(resolution.matches[0].ports,resolution.kind,searchLimited,probeFailed)){
       choice(resolution.matches[0]).apply()
       return {messages:['前后接口：唯一通过试算的接轨组合已填入草稿，并在地图预览。未应用到车次。']}
     }
     if(resolution.kind==='multiple'||resolution.matches.length){
-      return {messages:[resolution.kind==='multiple'?
+      return {messages:[resolution.matches.some(match=>match.ports.some(p=>p.nearby))?
+        '前后接口：已找到通往附近真实股道的有向走法。可在地图预览并手动选为草稿端口，站台和实际用道待核。':resolution.kind==='multiple'?
         '前后接口：有多个可行接轨组合。可在地图预览后采用，原草稿未改。':
         '前后接口：已有一个可行组合，但搜索未尽。可预览后采用，原草稿未改。'],
         choices:resolution.matches.map(choice)}
@@ -519,7 +520,7 @@ export function SharedRouteTable({snapshot,day,run,highlight,show,showSelection,
       {localCheck.messages.map(msg=><div key={msg}>{msg}</div>)}
       {localCheck.choices?.map((c,i)=><div key={i}>{c.label}
         <button type="button" disabled={pending} onClick={()=>showSelection?.(c.geometry)}>地图预览 {i+1}</button>
-        <button type="button" disabled={pending} onClick={()=>{c.apply();setNotice('已填入选定接轨组合，仅修改草稿。')}}>采用 {i+1}</button>
+        <button type="button" disabled={pending} onClick={()=>{c.apply();setNotice('已填入选定接轨组合，仅修改草稿。')}}>{c.applyLabel} {i+1}</button>
       </div>)}
       <small>只核对此处有向拓扑，不等于整趟径路通过。</small>
     </div>}

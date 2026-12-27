@@ -70,6 +70,9 @@ if cf.exists():
  cohort_stats=dict(old_code_count=oldc[0],new_code_count=newc[0],old_initial_none=len(old_orig_none),old_none_current=len(old_none),old_initial_none_now_covered=len(old_orig_none-old_none),new_none=len(new_none),old_none_active_post=len(old_none&active_post),new_none_active_post=len(new_none&active_post))
  assert len(old_none)+len(new_none)==none
 
+from renumber_dashboard import render_renumber
+renumber_html,renumber_stats=render_renumber(R)
+
 # GTFS additive imports expand the denominator. Unsearched new plans must not be called failed loci.
 additive_filter="(r.source LIKE 'plan:GTFS-PASSENGER:%:pre1228-additive' OR r.source LIKE 'plan:GTFS-PASSENGER:%:post1228-additive')"
 additive_total=c.execute(f"select count(*) from run r where r.record='dated_plan' and {additive_filter}").fetchone()[0]
@@ -112,6 +115,8 @@ if cohortfile.exists():
    elif z[2]:historic+=1
   n=len(ids);lz_target_dates+=n;lz_target_done+=yes;lz_trains_done+=yes==n
   lanzhou_rows.append((code,num(yes),num(n-yes),num(sim),num(historic),num(n),'全部完成' if yes==n else '整车部分日期' if yes else '已局部通过，整车待攻克'))
+from identity_progress import identity_progress
+identity=identity_progress(R,c,codes)
 c.close()
 # Append-only logical stream, atomically rewritten; running updates do not append duplicate ids.
 eventlist=sorted(events.values(),key=lambda x:(x['at'],x['id']),reverse=True);atomic(J,'\n'.join(json.dumps(v,ensure_ascii=False,separators=(',',':')) for v in reversed(eventlist))+'\n')
@@ -153,20 +158,22 @@ except (OSError,ValueError,KeyError,AssertionError) as exc:
 css+=scan_css
 HML=f'''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RailScope 径路进度仪表盘</title><style>{css}</style></head><body>
 <header><h1>RailScope 国铁径路进度仪表盘</h1><p>当前正式底图：{e(pin['mapEditionName'])}　·　北京时间 {now}</p><p class="sub" style="color:#c4d6e6">数据来源：正式径路库＋已接受历史引用；只读汇总。{e(pin['mapDataVersion'])}</p></header>
-<div class="nav"><a href="#progress">总体进度</a><a href="#priorities">当前卡点</a><a href="#lanzhou39">定西—兰州39趟</a><a href="#clock-quality">时刻质量</a><a href="#partial-scan">部分日期明细</a><a href="#native-proof">原生核验</a><a href="#changes">修订日志</a><a href="#historical" onclick="document.querySelector('#historical-details').open=true">原始全量报告</a></div>
+<div class="nav"><a href="#progress">总体进度</a><a href="#train-renumber">改号归并</a><a href="#priorities">当前卡点</a><a href="#lanzhou39">定西—兰州39趟</a><a href="#clock-quality">时刻质量</a><a href="#partial-scan">部分日期明细</a><a href="#native-proof">原生核验</a><a href="#changes">修订日志</a><a href="#historical" onclick="document.querySelector('#historical-details').open=true">原始全量报告</a></div>
 <section id="progress"><h2>01 总体进度</h2><div class="grid">
-{card('全日期完成车次',num(full),f'{full/total:.2%} / 总计 {num(total)}','green')}
-{card('部分日期完成',num(part),f'仍缺 {num(partial_missing)} 个日期','orange')}
-{card('完全无正式径路',num(none),'需新搜整趟径路','red')}
-{card('正式覆盖日期',num(complete_dates),f'{complete_dates/dated:.2%} / {num(dated)}','green')}
-</div><h3>车次完整度（去重车次代码）</h3>{bar([full,part,none],['#168364','#d69629','#be5264'],total)}
-<div class="legend"><span>绿色 全日期 {num(full)}</span><span>黄色 部分 {num(part)}</span><span>红色 未入库 {num(none)}</span></div>
-<h3>日期覆盖率（每趟每日一条）</h3>{bar([complete_dates,missing],['#168364','#be5264'],dated)}
-<div class="legend"><span>已覆盖 {num(complete_dates)}</span><span>缺失 {num(missing)}</span><span>仅部分日期车次的缺失 {num(partial_missing)}</span></div>
+{card('全日期完成列车',num(identity['full']),f"{identity['full']/identity['total']:.2%} / 总计 {num(identity['total'])} 个身份",'green')}
+{card('部分日期完成',num(identity['partial']),f"仍缺 {num(identity['partial_missing'])} 个身份日期",'orange')}
+{card('完全无正式径路',num(identity['none']),'新旧号按同一列车身份统计','red')}
+{card('已覆盖运行日',num(identity['covered']),f"{identity['covered']/identity['dated']:.2%} / {num(identity['dated'])}",'green')}
+</div><h3>列车完整度（已匹配新旧车次合并）</h3>{bar([identity['full'],identity['partial'],identity['none']],['#168364','#d69629','#be5264'],identity['total'])}
+<div class="legend"><span>绿色 全日期 {num(identity['full'])}</span><span>黄色 部分 {num(identity['partial'])}</span><span>红色 无径路 {num(identity['none'])}</span></div>
+<h3>日期覆盖率（同一列车身份、同一运行日只计一次）</h3>{bar([identity['covered'],identity['missing']],['#168364','#be5264'],identity['dated'])}
+<div class="legend"><span>已覆盖 {num(identity['covered'])}</span><span>缺失 {num(identity['missing'])}</span><span>仅部分日期列车的缺失 {num(identity['partial_missing'])}</span></div>
+<p class="scan-note"><strong>统计口径：</strong>优先按已匹配的列车身份计数，不按新旧号重复计数。{num(identity['pairs'])} 对新旧车次包括此前无径路组 {num(identity['new_uncovered_aliases'])} 对，以及已经精确复用径路且旧号退出新图的 {num(identity['prior_reuse_aliases'])} 对，及本轮全站时刻与改号边界一致的 {num(identity['pairs']-identity['new_uncovered_aliases']-identity['prior_reuse_aliases'])} 对；其中 {num(identity['old_code_reassigned_instances'])} 个旧号在12月28日后明确指向另一运行区段，分开计为独立身份。旧新号同日重复计划合并 {num(identity['same_identity_date_overlap'])} 条，生效日前优先旧号、其后优先新号，未入库的新号日不冒算为已覆盖。仍待确认对应关系不归并。</p>
+<p class="sub"><a href="%E9%93%81%E8%B7%AF%E6%AF%8F%E6%97%A5%E6%83%85%E6%8A%A5/2026-12-25/%E8%BD%A6%E6%AC%A1%E6%94%B9%E5%8F%B7%E5%AF%B9%E7%85%A7/train_identity_aliases_20261225.csv">下载全部已归并的新旧号身份对应表（CSV，{num(identity['pairs'])} 对）</a></p><h3>无径路列车专项复核（12月25日快照，按12月28日调图分界）</h3><p class="sub">上轮4817个身份独立重算一致，新增29对全站时刻一致且改号日期无重叠的映射。27对双方无路径，2对旧号已有路径，不重复认定。全历史无径路降为4788；其中721个仅历史日期、4067个调图后仍有计划且历史无径路。另3434个调图后无覆盖但历史曾有覆盖，应优先核查复用；新图计划日期全部无覆盖共7501个身份。上述为本轮快照，主页总体实时更新。</p><p class="sub"><a href="%E9%93%81%E8%B7%AF%E6%AF%8F%E6%97%A5%E6%83%85%E6%8A%A5/2026-12-25/%E8%BD%A6%E6%AC%A1%E6%94%B9%E5%8F%B7%E5%AF%B9%E7%85%A7/4817_exact_db_recheck.csv">下载29对补充改号及排除候选核查明细</a> · <a href="%E9%93%81%E8%B7%AF%E6%AF%8F%E6%97%A5%E6%83%85%E6%8A%A5/2026-12-25/%E8%BD%A6%E6%AC%A1%E6%94%B9%E5%8F%B7%E5%AF%B9%E7%85%A7/4817_identity_audit.csv">下载本轮无径路身份清单</a></p><details><summary>原始车次号与运行记录统计（审计口径）</summary><div class="grid">{card('全日期完成车次号',num(full),f'总计 {num(total)}','green')}{card('部分日期完成车次号',num(part),f'缺失 {num(partial_missing)} 条','orange')}{card('完全无径路车次号',num(none),'保留历史及新旧车次号','red')}{card('已覆盖原始运行记录',num(complete_dates),f'{num(dated)} 条原始计划','green')}</div><p>以下原始车次号/运行记录口径与正式库一一对应，供数据质量和移植审计使用。</p>
 <p class="sub">正式径路绑定日期 {num(native_count)}；其余已接受旧正式引用另计为覆盖。初始计划范围缺失日期减少 {num(base_missing-(missing-additive_pending))}；新增 GTFS 计划 {num(additive_total)} 日期，其中 {num(additive_pending)} 待正式径路核验。新增计划扩大分母，整体覆盖率不宜与旧分母直接比较。</p><p class="sub"><strong>证据分级：</strong>原库覆盖中有 {num(sim_covered)} 个日期（{len(sim_codes)} 个车次）由恢复记录明确注明为仅模拟（含历史接受的模拟引用）。如排除这些明确模拟参考，全日期 {num(strict_full)}、部分 {num(strict_partial)}、无正式 {num(strict_none)}，覆盖 {num(complete_dates-sim_covered)} 日期。原记录和历史引用保留；两种口径均不等同实际调度确认。</p>
-<h3>2027年一季度调图：原有任务与新增车次号分开</h3>
+</details><h3>2027年一季度调图：原有任务与新增车次号分开（原始号口径）</h3>
 {(table(['车次来源','总数','全日期完成','部分完成','完全无径路','新图仍出现且完全无径路'],[('GTFS更新前已有车次',num(oldc[0]),num(oldc[1]),num(oldc[2]),num(oldc[3]),num(cohort_stats['old_none_active_post'])),('12/24包新加入的车次号',num(newc[0]),num(newc[1]),num(newc[2]),num(newc[3]),num(cohort_stats['new_none_active_post']))]) + '<p class="sub">原有无径路基线 '+num(cohort_stats['old_initial_none'])+' 个，已有 '+num(cohort_stats['old_initial_none_now_covered'])+' 个获得径路。新加入车次号含改号，并非全部新开列车；原有历史数据保留。新图仍出现以12/24 GTFS调图后服务日为依据，持续更新需更换最新数据基线。</p>') if cohort_stats else '<p class="sub">暂无新图车次基线。</p>'}
-</section><section id="priorities"><h2>02 当前卡点与影响范围</h2>
+</section>{renumber_html}<section id="priorities"><h2>02 当前卡点与影响范围</h2>
 {table(['局部','状态','实际证据及待办'],focus)}
 <p class="sub">新导入且尚未进行径路搜索的 {num(new_unsearched)} 日期计入总体待核，但不纳入已识别卡点的旧筛查统计，避免把未尝试的时刻计划误认为区间/车站通不过。</p>{loci_sections}
 </section><section id="lanzhou39"><h2>03 定西—兰州：39趟逐一攻关</h2><p><strong>目标车次全部日期完成：{lz_trains_done}/39</strong>　·　严格正式绑定日期：{num(lz_target_done)}/{num(lz_target_dates)}</p>{bar([lz_target_done,lz_target_dates-lz_target_done],['#168364','#be5264'],max(lz_target_dates,1))}<p class="sub">固定原始3521日期队列，直接正式绑定才计完成，明确模拟与仅历史接受引用单列（不在完成数中）。本组局部双向39/39已通过，但局部不等于整车。</p>{table(['车次','正式完成日期','仍待整车核验','模拟参考','仅历史接受','目标日期总数','状态'],lanzhou_rows)}</section>{scan_sections}<section id="changes"><h2>04 修改与核验日志</h2><p class="sub">仅保留实际修改、原因、核验及影响；批量日期只写一条，自动通过入库回执去重。同一文件连续更新。</p>
@@ -175,5 +182,5 @@ HML=f'''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name
 </section><section id="historical"><details id="historical-details"><summary>05 原始全量卡点报告（完整保留原功能，点击展开）</summary><p class="sub">以下是15:23历史扫描原有搜索、表格和说明，内容未用新数值覆盖。以本页顶部实时统计为当前进度。</p>{content}</details></section>
 <script>function filterLogs(){{let q=document.querySelector('#logq').value.toLowerCase(),k=document.querySelector('#kind').value;document.querySelectorAll('#log-table tbody tr').forEach(t=>t.hidden=!!((k&&t.dataset.kind!==k)||!t.textContent.toLowerCase().includes(q)))}}</script></body></html>'''
 atomic(OUT,HML)
-atomic(summary_out,json.dumps(dict(timetable_scan=scan_status,loci=loci_status,at=now,version=pin['mapDataVersion'],total=total,full=full,partial=part,none=none,dated=dated,complete_dates=complete_dates,missing=missing,partial_missing=partial_missing,native_formal_dates=native_count,gtfs_code_cohorts=cohort_stats,gtfs_additive_dates=additive_total,gtfs_additive_pending=additive_pending,gtfs_additive_unsearched=new_unsearched,logs=len(eventlist),lanzhou_target_dates=lz_target_dates,lanzhou_formal_done=lz_target_done,lanzhou_codes_done=lz_trains_done,explicit_simulated_covered=sim_covered,explicit_simulated_codes=len(sim_codes),exclude_explicit_sim_full=strict_full,exclude_explicit_sim_partial=strict_partial,exclude_explicit_sim_none=strict_none,html_sha=sha(OUT),historical_report_sha=sha(H)),ensure_ascii=False,indent=2))
+atomic(summary_out,json.dumps(dict(timetable_scan=scan_status,loci=loci_status,at=now,version=pin['mapDataVersion'],total=total,full=full,partial=part,none=none,dated=dated,complete_dates=complete_dates,missing=missing,partial_missing=partial_missing,native_formal_dates=native_count,gtfs_code_cohorts=cohort_stats,gtfs_renumber_snapshot=renumber_stats,train_identity_progress=identity,gtfs_additive_dates=additive_total,gtfs_additive_pending=additive_pending,gtfs_additive_unsearched=new_unsearched,logs=len(eventlist),lanzhou_target_dates=lz_target_dates,lanzhou_formal_done=lz_target_done,lanzhou_codes_done=lz_trains_done,explicit_simulated_covered=sim_covered,explicit_simulated_codes=len(sim_codes),exclude_explicit_sim_full=strict_full,exclude_explicit_sim_partial=strict_partial,exclude_explicit_sim_none=strict_none,html_sha=sha(OUT),historical_report_sha=sha(H)),ensure_ascii=False,indent=2))
 print(json.loads(summary_out.read_bytes()),flush=True)

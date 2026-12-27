@@ -8,9 +8,9 @@
   "executableSha256": "E5F52409C772E6B4BAF8C50E183CDD0BE66E6B3137A5AC37EDDD516BC9485AF5",
   "snapshot": "china-osm-202609-v3",
   "nationalSidebar": "compact-24h",
-  "mapEditionName": "2026年12月增量兼容版",
-  "mapDataVersion": "china-osm-20261219-incremental-v1",
-  "mapCompatibilityReceipt": "workspaces\\intermediate-common-id-20261222-v1\\formal-compatible-release.json",
-  "mapCompatibilityReceiptSha256": "C3F4CC65D66C02E5E2BB491ADF1AEA2223EF6538CED1C3A7D19B3A0D0A1112E2",
-  "mapPackRoot": "data\\processed\\railscope-next\\packs-20261219-incremental-compatible"
+  "mapEditionName": "2026-12-26 new openings - endpoint compatibility v2",
+  "mapDataVersion": "china-osm-20261219-incremental-v3-opened-v2-gyln1-lzdir1-ayyzi1-jhdir1-nxst1-open1226-endpoint-compat-v2",
+  "mapCompatibilityReceipt": "workspaces\\opened-lines-20261227-jibin-yucen-geometry-compat-v2\\formal-compatible-geometry-v2-20261227-130209.json",
+  "mapCompatibilityReceiptSha256": "DD16F48CF975C24DAE823CC761B44944149BE5529F6EEA18FF5A6C939A67532D",
+  "mapPackRoot": "workspaces\\opened-lines-20261227-jibin-yucen-geometry-compat-v2\\preview-packs"
 }

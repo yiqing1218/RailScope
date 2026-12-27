@@ -15,3 +15,18 @@ assert.equal((await resolveRowWindow(entries,async x=>x,2)).kind,'multiple');
 assert.equal((await resolveRowWindow(entries,async x=>x[1]==='T1'&&x[2]==='N1'?x:null,2)).kind,'limited');
 assert.equal((await resolveRowWindow([port('p'),port()],async()=>{throw Error('must not try')})).kind,'none');
 console.log('Channel row validation assertions pass');
+
+
+const {selectRowPorts,mayAutoBind,routeWindowChoiceLabel}=await import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText).toString('base64'));
+const standard={id:'known'}, near={id:'at-station-west',nearby:true};
+assert.equal(typeof selectRowPorts,'function','fixed station terminals must support preview of surveyed nearby track nodes');
+assert.deepEqual(selectRowPorts([near],false,false),{options:[],limited:false},'nearby cannot be a line transfer');
+assert.deepEqual(selectRowPorts([near,{id:'bad',fractional_junction:true,nearby:true}],false,true),{options:[near],limited:false});
+assert.deepEqual(selectRowPorts([near,standard],false,true),{options:[standard],limited:false},'exact ports take precedence');
+assert.deepEqual(selectRowPorts([near,near],true,true),{options:[near],limited:true},'candidate identity and truncation remain');
+assert.equal(mayAutoBind([near],'unique',false,false),false,'the only nearby result cannot auto-bind');
+assert.equal(mayAutoBind([standard],'unique',false,false),true);
+assert.equal(mayAutoBind([standard],'unique',true,false),false);
+assert.equal(routeWindowChoiceLabel({name:'Tianjin',nearby:true}),'用作草稿端口');
+const actual=await resolveRowWindow([selectRowPorts([{id:'north'}],false,false),selectRowPorts([near],false,true)],async nodes=>nodes);
+assert.equal(actual.kind,'unique');assert.equal(mayAutoBind(actual.matches[0],actual.kind,false,false),false);

@@ -257,6 +257,23 @@ mod tests{
  }
 }
 
+// Verified date-specific renumbering: preserve all previous classes; T/K alone never implies a fast train.
+fn dated_verified_fast(t:&Connection,day:&str,key:&str,code:&str)->bool {
+ if matches!(code.as_bytes().first(),Some(b'G'|b'D'|b'C'|b'S')) {return true}
+ if day<"2026-12-28" || !matches!(code.as_bytes().first(),Some(b'T'|b'K')) || !key.starts_with("GTFS:") {return false}
+ let Some(template)=key.splitn(3,':').nth(2) else {return false};
+ let meta=t.query_row("SELECT category,source FROM run WHERE id=?1 AND day=?2 AND code=?3 AND record='dated_plan'",params![key,day,code],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?)));
+ let Ok((cat,source))=meta else{return false};
+ if cat!=format!("高速动车({})",&code[0..1]) || source!="plan:GTFS-PASSENGER:20261224:post1228-additive" {return false}
+ let Ok(mut stmt)=t.prepare_cached("SELECT station,arrival,departure FROM stop WHERE run=?1 ORDER BY seq") else{return false};
+ let Ok(iter)=stmt.query_map([key],|r|Ok((r.get::<_,String>(0)?,r.get::<_,Option<i64>>(1)?,r.get::<_,Option<i64>>(2)?))) else{return false};
+ let Ok(stops)=iter.collect::<rusqlite::Result<Vec<_>>>() else{return false};
+ let Ok(raw)=serde_json::to_vec(&stops) else{return false};
+ let token=format!("{}\t{}\t{:x}",code,template,Sha256::digest(raw));
+ static TOKENS:std::sync::OnceLock<std::collections::HashSet<&'static str>>=std::sync::OnceLock::new();
+ TOKENS.get_or_init(||include_str!("dated_verified_fast.tsv").lines().collect()).contains(token.as_str())
+}
+
 pub(crate) fn run(g:&Connection,timetable:&Connection,day:&str,run:&str,focus:Option<u32>)->Result<Value>{
  ensure!(chrono::NaiveDate::parse_from_str(day,"%Y-%m-%d").is_ok_and(|d|d.to_string()==day),"invalid_operating_day");
  let (code,count):(String,u32)=timetable.query_row("SELECT code,stop_count FROM run WHERE id=?1 AND day=?2 AND record='dated_plan'",params![run,day],|r|Ok((r.get(0)?,r.get(1)?))).optional()?.context("run_not_found_for_exact_operating_day")?;
@@ -270,7 +287,7 @@ pub(crate) fn run(g:&Connection,timetable:&Connection,day:&str,run:&str,focus:Op
  let catalog=facility::Catalog::open(g);
  let place_ids=calls.iter().map(|c|c.rail.clone().unwrap_or_default()).collect::<Vec<_>>();
  let facility_calls=catalog.as_ref().map(|c|c.calls(g,&place_ids)).unwrap_or_else(||(0..count).map(|_|facility::CallEvidence::default()).collect());
- let fast=matches!(code.as_bytes().first(),Some(b'G'|b'D'|b'C'|b'S'));
+ let fast=dated_verified_fast(timetable,day,run,&code);
  let (saved,ordinary_saved,saved_reference_audit)=add_verified_cuts(g,timetable,day,run,&calls,&mut sp,fast)?;
  let stored_corridor:Option<String>=timetable.query_row("SELECT corridor FROM run WHERE id=? AND day=?",params![run,day],|r|r.get(0))?;
  let preserved_chain=chain(g,&saved);
@@ -384,7 +401,7 @@ pub(crate) fn verify_pilot(g:&Connection,t:&Connection,day:&str,key:&str,legs:Ve
  let mut q=t.prepare("SELECT seq, arrival, departure, station FROM stop WHERE run=?1 ORDER BY seq")?;
  let stops=q.query_map([key],|r| Ok((r.get::<_,u32>(0)?,r.get::<_,Option<i64>>(1)?,r.get::<_,Option<i64>>(2)?,r.get::<_,String>(3)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
  ensure!(stops.len()==count as usize && stops.iter().enumerate().all(|(i,z)|i==z.0 as usize),"invalid_stop_sequence");
- let fast=matches!(code.as_bytes().first(),Some(b'G'|b'D'|b'C'|b'S'));
+ let fast=dated_verified_fast(t,day,key,&code);
  let mut n=seam::Network::new(g);
  let mut reports=Vec::new();let mut joins=Vec::new();let mut compatible=true;
  for (i,c) in legs.iter().enumerate(){
@@ -392,7 +409,15 @@ pub(crate) fn verify_pilot(g:&Connection,t:&Connection,day:&str,key:&str,legs:Ve
   ensure!(c.len()<=6000,"invalid_clip_count");
   if let Some(s)=secs.filter(|_|!c.is_empty()){
    let yard_label_only=std::env::var_os("RAILSCOPE_SIX_STEP_OPERATING_YARD_NOTE").is_some_and(|v|v=="1");
-   let ((m,sec),hold,notes)=recheck_with_passenger_lead(g,&mut n,day,c,fast,s,&BTreeSet::new(),yard_label_only)?;
+   let ((m,mut sec),mut hold,notes)=recheck_with_passenger_lead(g,&mut n,day,c,fast,s,&BTreeSet::new(),yard_label_only)?;
+   // For newly verified T/K identities preserve the stricter, separately tested speed ceilings.
+   if hold.is_none() && fast && matches!(code.as_bytes().first(),Some(b'T'|b'K')) {
+    let cap=if code.starts_with('T'){300.0_f64}else{250.0_f64};
+    let mut actual=0.0_f64;
+    for x in c {let tr=super::track(g,&x.0)?;let speed=tr.max_speed.unwrap_or(if matches!(tr.class.as_str(),"siding"|"yard"){45.0}else{cap}).min(cap);actual+=3.6*tr.meters*(x.3-x.2).abs()/speed;}
+    sec=sec.max(actual);
+    if !sec.is_finite()||sec>s as f64{hold=Some("dated_running_bound_rejected_new_speed_class");}
+   }
    let baseline=if yard_label_only {n.validates_partial_with_yard_label(c,fast,s)} else {n.validates_partial(c,fast,s,&BTreeSet::new())};
    reports.push(json!({"index":i,"strict":hold.is_none()&&baseline,"reason":hold,"ordinary":baseline,"scheduled_seconds":s,"meters":m,"time_lower_s":sec,"notes":notes}));
   }else{
@@ -416,4 +441,28 @@ pub(crate) fn verify_pilot(g:&Connection,t:&Connection,day:&str,key:&str,legs:Ve
  }
  let full=compatible&&reports.iter().all(|x|x["strict"].as_bool()==Some(true));
  Ok(json!({"run":key,"day":day,"strict_track_and_clock_chain":full,"station_seams_compatible":compatible,"legs":reports,"joins":joins,"read_only":true,"publishable":false}))
+}
+
+#[cfg(test)]
+#[test]
+fn dated_verified_fast_scope() -> Result<()> {
+ let t=Connection::open_in_memory()?;
+ t.execute_batch("CREATE TABLE run(id,day,code,category,source,record); CREATE TABLE stop(run,seq,station,arrival,departure);")?;
+ let key="GTFS:20261228:67000T643100";let day="2026-12-28";
+ t.execute("INSERT INTO run VALUES(?1,?2,'T6431','高速动车(T)','plan:GTFS-PASSENGER:20261224:post1228-additive','dated_plan')",params![key,day])?;
+ let calls:Vec<(String,i64,i64)>=serde_json::from_str(r#"[["OTQ",25320,25320],["OGQ",27720,27840],["KDA",29160,29220],["KNA",29940,30000],["XWQ",31680,31800],["GGQ",33180,33180]]"#)?;
+ for (i,z) in calls.iter().enumerate(){t.execute("INSERT INTO stop VALUES(?1,?2,?3,?4,?5)",params![key,i as i64,z.0,z.1,z.2])?;}
+ assert!(dated_verified_fast(&t,day,key,"T6431"));
+ assert!(dated_verified_fast(&t,"2026-12-01",key,"G8401"));
+ assert!(!dated_verified_fast(&t,"2026-12-27",key,"T6431"));
+ assert!(!dated_verified_fast(&t,day,key,"K7256"));
+ assert!(!dated_verified_fast(&t,day,"GTFS:20261228:not-listed","T6431"));
+ t.execute("UPDATE stop SET departure=departure+1 WHERE seq=0",[])?;
+ assert!(!dated_verified_fast(&t,day,key,"T6431"));
+ t.execute("UPDATE stop SET departure=departure-1 WHERE seq=0",[])?;
+ t.execute("UPDATE run SET category='普通特快(T)'",[])?;
+ assert!(!dated_verified_fast(&t,day,key,"T6431"));
+ t.execute("UPDATE run SET category='高速动车(T)',source='unverified-source'",[])?;
+ assert!(!dated_verified_fast(&t,day,key,"T6431"));
+ Ok(())
 }

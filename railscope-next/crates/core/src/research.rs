@@ -697,6 +697,27 @@ pub(crate) fn read_with_tracks(path: &Path, request: Request, line_tracks: Optio
 #[cfg(test)]
 mod tests {
     #[test]
+    #[ignore = "requires the independent routing audit SQLite and an exact operating instance ID"]
+    fn audit_shadow_uses_plan_detail_and_playback_commands() -> Result<()> {
+        use std::path::PathBuf;
+        let path = PathBuf::from(std::env::var_os("RAILSCOPE_AUDIT_SHADOW").unwrap());
+        let id = std::env::var("RAILSCOPE_AUDIT_RUN").unwrap();
+        let run = read(&path, Request::Run { id: id.clone() })?;
+        assert_eq!(run["id"],id);
+        assert_eq!(run["day"],"2026-12-03");
+        assert!(run["corridor"].is_string());
+        assert!(run["geometry"].is_object());
+        assert!(run["stops"].as_array().unwrap().len()>1);
+        assert!(run["source"].is_object());
+        let seconds = run["departure"].as_i64().unwrap()+30;
+        let frame=read(&path, Request::Frame {day:"2026-12-03".to_owned(),seconds})?;
+        let point=frame.as_array().unwrap().iter().find(|point|point["id"]==id).unwrap();
+        assert_eq!(point["point"].as_array().unwrap().len(),2);
+        eprintln!("audit shadow replay {} at {} seconds", id,seconds);
+        Ok(())
+    }
+
+    #[test]
     fn section_chart_keeps_directions_service_days_and_repeated_visits() -> Result<()> {
         let db = Connection::open_in_memory()?;
         db.execute_batch(
